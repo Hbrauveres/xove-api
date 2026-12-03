@@ -1,4 +1,5 @@
-# The API's deploy or rollback on the VPS, through its own key (spec 0063).
+# The API's deploy or rollback on the server, through its own key (spec 0063), reaching the
+# server through a Cloudflare Tunnel with Access (spec 0266): no SSH port is open to the internet.
 # Called by stage.yml and release.yml, never on its own: only they pass the
 # 1Password token, and branch checks never get it.
 #
@@ -35,6 +36,13 @@ on:
 permissions:
   contents: read
 
+env:
+  # The tunnel's public name. Cloudflare lets through only a run with this app's Access token.
+  DEPLOY_TUNNEL: deploy.xove.app
+  # cloudflared, the tunnel's client, pinned by version and checksum.
+  CLOUDFLARED_VERSION: 2026.11.2
+  CLOUDFLARED_SHA256: 420c785222100e1e6bf9f692aca24ce0971d7918f642c52cf8ad8b6af5b41d2d
+
 jobs:
   run:
     name: ${{ inputs.app }}
@@ -45,7 +53,7 @@ jobs:
     steps:
       # Secrets come from the 1Password vault "Xove API CI" (ADR-0065); the only
       # secret stored in GitHub is the read-only token of the xove-api-ci service account.
-      - name: Load the app's deploy key from 1Password
+      - name: Load the app's deploy key and Access token from 1Password
         id: vault
         uses: 1password/load-secrets-action@70062d7a876d3eb6334754fa26efd2fbd90c32f2 # v5.0.1
         with:
@@ -59,6 +67,9 @@ jobs:
           DEPLOY_HOST: op://Xove API CI/${{ inputs.key }}/host
           DEPLOY_PORT: op://Xove API CI/${{ inputs.key }}/port
           DEPLOY_USER: op://Xove API CI/${{ inputs.key }}/user
+          # The app's Access service token (one per app, no expiry): Cloudflare's door.
+          ACCESS_ID: op://Xove API CI/cloudflare-access-deploy/username
+          ACCESS_SECRET: op://Xove API CI/cloudflare-access-deploy/password
 
       - name: Set up the deploy key
         env:
@@ -71,6 +82,14 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
 
+      - name: Install cloudflared (pinned)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/cloudflared.deb" \
+            "https://github.com/cloudflare/cloudflared/releases/download/$CLOUDFLARED_VERSION/cloudflared-linux-amd64.deb"
+          echo "$CLOUDFLARED_SHA256  $RUNNER_TEMP/cloudflared.deb" | sha256sum -c -
+          sudo dpkg -i "$RUNNER_TEMP/cloudflared.deb" > /dev/null
+          cloudflared --version
+
       - name: ${{ inputs.command }} (${{ inputs.app }})
         id: run
         env:
@@ -79,19 +98,41 @@ jobs:
           DEPLOY_USER: ${{ steps.vault.outputs.DEPLOY_USER }}
           COMMAND: ${{ inputs.command }}
           APP: ${{ inputs.app }}
+          # Read by cloudflared from its environment, never from a command line.
+          TUNNEL_SERVICE_TOKEN_ID: ${{ steps.vault.outputs.ACCESS_ID }}
+          TUNNEL_SERVICE_TOKEN_SECRET: ${{ steps.vault.outputs.ACCESS_SECRET }}
         run: |
-          # Up to 5 connection attempts, 20 s each: a passing network problem between
-          # the runner and the VPS doesn't fail the release. Only connecting is retried;
-          # the command is sent once, when a connection exists.
+          # ssh goes through the tunnel: cloudflared carries it to deploy.xove.app, where
+          # Cloudflare checks the Access token, then to the server's own SSH. The server's host
+          # key is checked under the name in the item (HostKeyAlias), so the item stays as it is.
+          # ssh doesn't retry through a ProxyCommand, so the connection is tried first with
+          # `status` (read-only, allowed by the key), up to 5 times, 20 s apart: a passing
+          # network problem doesn't fail the release. The command is then sent once.
           # Exit 2 means the new version ran and wasn't healthy: only then are its
           # images deleted (stage.yml). Any other failure (refused, connection) changed nothing.
           # This step always succeeds and hands the result to the next one, so the
           # job's outputs reach the caller whatever happened.
+          # The alias in the shape the item's known-hosts line has: "[host]:port" when the
+          # port isn't 22 (ssh-keyscan's), since ssh looks an alias up without adding the port.
+          if [[ $DEPLOY_PORT == 22 ]]; then key_alias=$DEPLOY_HOST; else key_alias="[$DEPLOY_HOST]:$DEPLOY_PORT"; fi
+          ssh_deploy() {
+            ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" \
+              -o HostKeyAlias="$key_alias" \
+              -o ProxyCommand="cloudflared access ssh --hostname $DEPLOY_TUNNEL" \
+              -o IdentitiesOnly=yes -o BatchMode=yes -o ServerAliveInterval=30 -o ConnectTimeout=20 \
+              "$DEPLOY_USER@$DEPLOY_TUNNEL" "$@"
+          }
           status=0
-          ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" \
-            -o IdentitiesOnly=yes -o BatchMode=yes -o ServerAliveInterval=30 \
-            -o ConnectTimeout=20 -o ConnectionAttempts=5 \
-            "$DEPLOY_USER@$DEPLOY_HOST" "$COMMAND" || status=$?
+          for attempt in 1 2 3 4 5; do
+            if ssh_deploy status > /dev/null; then break; fi
+            if [[ $attempt == 5 ]]; then status=255; break; fi
+            echo "the tunnel didn't answer (attempt $attempt of 5); trying again in 20 s"
+            sleep 20
+          done
+          if [[ $status == 0 ]]; then
+            echo "connected through $DEPLOY_TUNNEL"
+            ssh_deploy "$COMMAND" || status=$?
+          fi
           echo "status=$status" >> "$GITHUB_OUTPUT"
           if [[ $status == 2 ]]; then echo "unhealthy=true" >> "$GITHUB_OUTPUT"; fi
           if [[ $status == 0 ]]; then
