@@ -11,10 +11,10 @@ import org.junit.jupiter.api.Test;
 
 class RoomSeatsTest {
 
-    private static final Long ANA = 1L;
-    private static final Long BRUNO = 2L;
-    private static final Long CAIO = 3L;
-    private static final Long DORA = 4L;
+    private static final String ANA = "ANA00001";
+    private static final String BRUNO = "BRN00002";
+    private static final String CAIO = "CA100003";
+    private static final String DORA = "DRA00004";
 
     private MutableClock clock;
     /** Two seats, so the queue is easy to reach. */

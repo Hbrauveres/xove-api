@@ -92,17 +92,16 @@
         "tags" : [ "admin-controller" ]
       }
     },
-    "/api/admin/access-requests/{id}/approve" : {
+    "/api/admin/access-requests/{code}/approve" : {
       "post" : {
         "description" : "Admins.",
         "operationId" : "approve",
         "parameters" : [ {
           "in" : "path",
-          "name" : "id",
+          "name" : "code",
           "required" : true,
           "schema" : {
-            "type" : "integer",
-            "format" : "int64"
+            "type" : "string"
           }
         } ],
         "responses" : {
@@ -139,21 +138,20 @@
         "security" : [ {
           "session" : [ ]
         } ],
-        "summary" : "Approve a request: the person becomes a member",
+        "summary" : "Approve the person's request (by their code): they become a member",
         "tags" : [ "admin-controller" ]
       }
     },
-    "/api/admin/access-requests/{id}/decline" : {
+    "/api/admin/access-requests/{code}/decline" : {
       "post" : {
         "description" : "Admins.",
         "operationId" : "decline",
         "parameters" : [ {
           "in" : "path",
-          "name" : "id",
+          "name" : "code",
           "required" : true,
           "schema" : {
-            "type" : "integer",
-            "format" : "int64"
+            "type" : "string"
           }
         } ],
         "responses" : {
@@ -190,7 +188,7 @@
         "security" : [ {
           "session" : [ ]
         } ],
-        "summary" : "Decline a request: the person may ask again",
+        "summary" : "Decline the person's request (by their code): they may ask again",
         "tags" : [ "admin-controller" ]
       }
     },
@@ -226,17 +224,16 @@
         "tags" : [ "admin-controller" ]
       }
     },
-    "/api/admin/members/{id}" : {
+    "/api/admin/members/{code}" : {
       "delete" : {
         "description" : "Admins.",
         "operationId" : "removeMember",
         "parameters" : [ {
           "in" : "path",
-          "name" : "id",
+          "name" : "code",
           "required" : true,
           "schema" : {
-            "type" : "integer",
-            "format" : "int64"
+            "type" : "string"
           }
         } ],
         "responses" : {
@@ -273,7 +270,7 @@
         "security" : [ {
           "session" : [ ]
         } ],
-        "summary" : "Remove a member and end all their sessions",
+        "summary" : "Remove a member (by their code) and end all their sessions",
         "tags" : [ "admin-controller" ]
       }
     },
@@ -757,16 +754,15 @@
           "avatarUrl" : {
             "type" : "string"
           },
+          "code" : {
+            "type" : "string"
+          },
           "createdAt" : {
             "type" : "string",
             "format" : "date-time"
           },
           "email" : {
             "type" : "string"
-          },
-          "id" : {
-            "type" : "integer",
-            "format" : "int64"
           },
           "message" : {
             "type" : "string"
@@ -788,23 +784,28 @@
       "Here" : {
         "type" : "object",
         "properties" : {
+          "code" : {
+            "type" : "string"
+          },
           "mine" : {
             "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "picture" : {
+            "type" : "string"
           },
           "since" : {
             "type" : "string",
             "format" : "date-time"
-          },
-          "userId" : {
-            "type" : "integer",
-            "format" : "int64"
           }
         }
       },
       "Item" : {
         "type" : "object",
         "properties" : {
-          "avatarUrl" : {
+          "code" : {
             "type" : "string"
           },
           "kind" : {
@@ -816,16 +817,15 @@
           "name" : {
             "type" : "string"
           },
+          "picture" : {
+            "type" : "string"
+          },
           "settings" : {
             "$ref" : "#/components/schemas/StreamSettings"
           },
           "since" : {
             "type" : "string",
             "format" : "date-time"
-          },
-          "userId" : {
-            "type" : "integer",
-            "format" : "int64"
           }
         }
       },
@@ -852,13 +852,16 @@
           "admin" : {
             "type" : "boolean"
           },
-          "avatarUrl" : {
+          "code" : {
             "type" : "string"
           },
           "email" : {
             "type" : "string"
           },
           "name" : {
+            "type" : "string"
+          },
+          "picture" : {
             "type" : "string"
           },
           "status" : {
@@ -876,12 +879,11 @@
           "avatarUrl" : {
             "type" : "string"
           },
-          "email" : {
+          "code" : {
             "type" : "string"
           },
-          "id" : {
-            "type" : "integer",
-            "format" : "int64"
+          "email" : {
+            "type" : "string"
           },
           "name" : {
             "type" : "string"
@@ -1054,9 +1056,8 @@
             "type" : "string",
             "enum" : [ "screen", "camera" ]
           },
-          "sharerId" : {
-            "type" : "integer",
-            "format" : "int64",
+          "sharerCode" : {
+            "type" : "string",
             "description" : "Whose stream is on my stage; leave both out for an empty stage"
           }
         }
@@ -1064,19 +1065,17 @@
       "Watcher" : {
         "type" : "object",
         "properties" : {
+          "code" : {
+            "type" : "string"
+          },
           "kind" : {
             "type" : "string"
           },
           "mine" : {
             "type" : "boolean"
           },
-          "sharerId" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "userId" : {
-            "type" : "integer",
-            "format" : "int64"
+          "sharerCode" : {
+            "type" : "string"
           }
         }
       }

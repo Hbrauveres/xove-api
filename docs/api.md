@@ -25,10 +25,10 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `GET /api/me` | Signed in | Who I am, and the CSRF cookie |
 | `POST /api/access-requests` | Signed in, not a member | Asks for access, with an optional message |
 | `GET /api/admin/access-requests` | Admins | The requests waiting |
-| `POST /api/admin/access-requests/{id}/approve` | Admins | Makes the person a member |
-| `POST /api/admin/access-requests/{id}/decline` | Admins | Declines; the person may ask again |
+| `POST /api/admin/access-requests/{code}/approve` | Admins | Makes the person (by their code) a member |
+| `POST /api/admin/access-requests/{code}/decline` | Admins | Declines the person's request; they may ask again |
 | `GET /api/admin/members` | Admins | The members |
-| `DELETE /api/admin/members/{id}` | Admins | Removes a member and ends all their sessions |
+| `DELETE /api/admin/members/{code}` | Admins | Removes a member (by their code) and ends all their sessions |
 | `POST /api/room/enter` | Members | Asks for a seat, or polls my place in the queue |
 | `POST /api/room/accept` | Members | Takes the seat offered |
 | `POST /api/room/cancel` | Members | Leaves the queue, or turns the offer down |

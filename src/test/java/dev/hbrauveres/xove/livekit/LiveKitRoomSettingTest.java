@@ -51,7 +51,7 @@ class LiveKitRoomSettingTest {
         friend.changeStatus(UserStatus.MEMBER);
         users.save(friend);
         seats.clear();
-        seats.enter(friend.getId());
+        seats.enter(friend.getCode());
 
         String body = mvc.perform(post("/api/livekit/token")
                         .with(oidcLogin().idToken(t -> t.subject("sub-friend"))).with(csrf()))

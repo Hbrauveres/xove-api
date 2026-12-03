@@ -1,0 +1,110 @@
+package dev.hbrauveres.xove;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+/**
+ * V3 on today's data: a fresh database of its own is taken to V2, given rows shaped like
+ * production's, then migrated, and every person and request must keep their links.
+ */
+@SpringBootTest
+@Import(TestcontainersConfiguration.class)
+class MigrationTest {
+
+    @Autowired PostgreSQLContainer postgres;
+
+    private String url;
+
+    @BeforeEach
+    void freshDatabaseAtV2() throws SQLException {
+        String name = "migration_" + UUID.randomUUID().toString().replace("-", "");
+        try (Connection admin = connect(postgres.getJdbcUrl())) {
+            admin.createStatement().execute("create database " + name);
+        }
+        url = postgres.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + name + "$1");
+        flyway("2").migrate();
+        try (Connection db = connect(url)) {
+            db.createStatement().execute("""
+                    insert into users (email, name, status, google_subject) values
+                      ('ana@x.com', 'Ana Lima', 'MEMBER', 'g-ana'),
+                      ('bia@x.com', null, 'PENDING', 'g-bia'),
+                      ('caio@x.com', 'Caio Augusto de Albuquerque Vasconcelos Filho', 'DECLINED', 'g-caio'),
+                      ('dora@x.com', 'Marília', 'MEMBER', 'g-dora');
+                    insert into access_requests (user_id, status, decided_by)
+                      select id, 'APPROVED', (select id from users where email = 'ana@x.com')
+                      from users where email = 'dora@x.com';
+                    insert into access_requests (user_id, status, decided_by)
+                      select id, 'DECLINED', (select id from users where email = 'ana@x.com')
+                      from users where email = 'caio@x.com';
+                    insert into access_requests (user_id, status)
+                      select id, 'PENDING' from users where email = 'bia@x.com';
+                    """);
+        }
+    }
+
+    @Test
+    void v3KeepsPeopleRequestsAndLinks() throws SQLException {
+        flyway("3").migrate();
+
+        try (Connection db = connect(url)) {
+            assertThat(rows(db, "select email || ' ' || name || ' ' || status from users order by email")).containsExactly(
+                    "ana@x.com Ana Lima MEMBER",
+                    "bia@x.com Member PENDING",
+                    "caio@x.com Caio Augusto de Albuquerque Vasc DECLINED",
+                    "dora@x.com Marília MEMBER");
+            assertThat(rows(db, """
+                    select u.email || ' ' || r.status || ' ' || coalesce(d.email, '-')
+                    from access_requests r join users u on u.id = r.user_id left join users d on d.id = r.decided_by
+                    order by u.email""")).containsExactly(
+                    "bia@x.com PENDING -",
+                    "caio@x.com DECLINED ana@x.com",
+                    "dora@x.com APPROVED ana@x.com");
+            assertThat(rows(db, "select pg_typeof(id)::text from users limit 1")).containsExactly("uuid");
+            assertThat(rows(db, "select pg_typeof(id)::text || pg_typeof(user_id)::text from access_requests limit 1"))
+                    .containsExactly("uuiduuid");
+            assertThat(rows(db, "select name_key from users where email = 'dora@x.com'")).containsExactly("marilia");
+        }
+    }
+
+    @Test
+    void everyUserGetsAUniqueValidCode() throws SQLException {
+        flyway("3").migrate();
+
+        try (Connection db = connect(url)) {
+            List<String> codes = rows(db, "select code from users");
+            assertThat(codes).hasSize(4).doesNotHaveDuplicates()
+                    .allSatisfy(code -> assertThat(code).matches("[0-9A-HJKMNP-TV-Z]{8}"));
+        }
+    }
+
+    private Flyway flyway(String target) {
+        return Flyway.configure().dataSource(url, postgres.getUsername(), postgres.getPassword())
+                .target(target).load();
+    }
+
+    private Connection connect(String jdbcUrl) throws SQLException {
+        return DriverManager.getConnection(jdbcUrl, postgres.getUsername(), postgres.getPassword());
+    }
+
+    private static List<String> rows(Connection db, String sql) throws SQLException {
+        var result = db.createStatement().executeQuery(sql);
+        var rows = new ArrayList<String>();
+        while (result.next()) {
+            rows.add(result.getString(1));
+        }
+        return rows;
+    }
+}

@@ -13,14 +13,14 @@ import org.junit.jupiter.api.Test;
 /** Who has which stream on their stage (spec 0104). */
 class WatchingTest {
 
-    private static final Long ANA = 1L;
-    private static final Long BRUNO = 2L;
-    private static final Long CAIO = 3L;
+    private static final String ANA = "ANA00001";
+    private static final String BRUNO = "BRN00002";
+    private static final String CAIO = "CA100003";
 
     private Streams streams;
     private Watching watching;
     /** Everyone in these tests is seated, unless a test says otherwise. */
-    private Set<Long> seated;
+    private Set<String> seated;
 
     @BeforeEach
     void setUp() {
@@ -29,9 +29,9 @@ class WatchingTest {
         seated = Set.of(ANA, BRUNO, CAIO);
     }
 
-    private void live(Long userId, StreamKind kind) {
-        streams.start(userId, "User " + userId, null, kind,
-                new SharingConnection("PA_" + userId, "TR_" + userId + kind), StreamSettings.defaultFor(kind));
+    private void live(String code, StreamKind kind) {
+        streams.start(code, kind,
+                new SharingConnection("PA_" + code, "TR_" + code + kind), StreamSettings.defaultFor(kind));
     }
 
     @Test

@@ -3,14 +3,17 @@ package dev.hbrauveres.xove.access;
 import dev.hbrauveres.xove.user.User;
 import jakarta.persistence.*;
 import java.time.Instant;
+import java.util.UUID;
+import org.hibernate.annotations.UuidGenerator;
 
 @Entity
 @Table(name = "access_requests")
 public class AccessRequest {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue
+    @UuidGenerator(style = UuidGenerator.Style.RANDOM)
+    private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id")
@@ -41,7 +44,7 @@ public class AccessRequest {
         this.message = message;
     }
 
-    public Long getId() { return id; }
+    public UUID getId() { return id; }
     public User getUser() { return user; }
     public String getMessage() { return message; }
     public AccessRequestStatus getStatus() { return status; }

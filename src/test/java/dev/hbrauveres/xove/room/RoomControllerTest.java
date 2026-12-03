@@ -83,7 +83,7 @@ class RoomControllerTest {
                         .contentType("application/json").content("{\"participantSid\":\"PA_m1\"}"))
                 .andExpect(jsonPath("$.status").value("in"));
 
-        org.assertj.core.api.Assertions.assertThat(seats.keptUntil(m1.getId())).isEmpty();
+        org.assertj.core.api.Assertions.assertThat(seats.keptUntil(m1.getCode())).isEmpty();
     }
 
     @Test

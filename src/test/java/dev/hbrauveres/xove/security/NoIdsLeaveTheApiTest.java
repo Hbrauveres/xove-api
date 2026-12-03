@@ -1,0 +1,118 @@
+package dev.hbrauveres.xove.security;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+
+import dev.hbrauveres.xove.TestcontainersConfiguration;
+import dev.hbrauveres.xove.access.AccessRequest;
+import dev.hbrauveres.xove.access.AccessRequestRepository;
+import dev.hbrauveres.xove.room.RoomSeats;
+import dev.hbrauveres.xove.stream.SharingConnection;
+import dev.hbrauveres.xove.stream.StreamKind;
+import dev.hbrauveres.xove.stream.StreamSettings;
+import dev.hbrauveres.xove.stream.Streams;
+import dev.hbrauveres.xove.stream.Watching;
+import dev.hbrauveres.xove.user.User;
+import dev.hbrauveres.xove.user.UserRepository;
+import dev.hbrauveres.xove.user.UserService;
+import dev.hbrauveres.xove.user.UserStatus;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.WebApplicationContext;
+
+/**
+ * No answer the browser gets holds a database id, a counting number for a person, or
+ * someone else's email: a person is only ever their code.
+ */
+@SpringBootTest
+@Import(TestcontainersConfiguration.class)
+@TestPropertySource(properties = "xove.admin-emails=admin@example.com")
+@Transactional
+class NoIdsLeaveTheApiTest {
+
+    private static final Pattern UUID = Pattern.compile(
+            "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ID_FIELD = Pattern.compile("\"(id|userId|sharerId)\"\\s*:");
+
+    @Autowired WebApplicationContext context;
+    @Autowired UserService userService;
+    @Autowired UserRepository users;
+    @Autowired AccessRequestRepository requests;
+    @Autowired Streams streams;
+    @Autowired RoomSeats seats;
+    @Autowired Watching watching;
+
+    MockMvc mvc;
+    User ana;
+    User bruno;
+
+    @BeforeEach
+    void aRoomWithAStreamAWatcherAndARequest() {
+        mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        streams.clear();
+        seats.clear();
+        watching.reset();
+        userService.recordGoogleLogin("sub-admin", "admin@example.com", "Admin", null);
+        ana = member("sub-ana", "ana@example.com");
+        bruno = member("sub-bruno", "bruno@example.com");
+        User asking = userService.recordGoogleLogin("sub-asking", "asking@example.com", "Asking", null);
+        requests.saveAndFlush(new AccessRequest(asking, "hi"));
+        asking.changeStatus(UserStatus.PENDING);
+
+        seats.enter(ana.getCode());
+        seats.enter(bruno.getCode());
+        streams.start(ana.getCode(), StreamKind.SCREEN, new SharingConnection("PA_ana", "TR_ana"),
+                StreamSettings.defaultFor(StreamKind.SCREEN));
+        watching.watch(bruno.getCode(), ana.getCode(), StreamKind.SCREEN);
+    }
+
+    @Test
+    void theRoomKnowsPeopleOnlyByCode() throws Exception {
+        String body = body("/api/streams", "sub-bruno");
+
+        assertThat(body).contains(ana.getCode(), bruno.getCode());
+        assertNoIds(body);
+        assertThat(body).doesNotContain("ana@example.com");
+    }
+
+    @Test
+    void myAccountHoldsMyCodeAndNoId() throws Exception {
+        String body = body("/api/me", "sub-ana");
+
+        assertThat(body).contains(ana.getCode());
+        assertNoIds(body);
+    }
+
+    @Test
+    void theAdminScreensUseCodes() throws Exception {
+        for (String path : new String[] {"/api/admin/access-requests", "/api/admin/members"}) {
+            assertNoIds(body(path, "sub-admin"));
+        }
+    }
+
+    private void assertNoIds(String body) {
+        assertThat(UUID.matcher(body).find()).as("a UUID in %s", body).isFalse();
+        assertThat(ID_FIELD.matcher(body).find()).as("an id field in %s", body).isFalse();
+    }
+
+    private String body(String path, String subject) throws Exception {
+        return mvc.perform(get(path).with(oidcLogin().idToken(t -> t.subject(subject))))
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    private User member(String subject, String email) {
+        User user = userService.recordGoogleLogin(subject, email, email.substring(0, 4), null);
+        user.changeStatus(UserStatus.MEMBER);
+        return users.saveAndFlush(user);
+    }
+}

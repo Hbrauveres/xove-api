@@ -1,0 +1,73 @@
+package dev.hbrauveres.xove.user;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class NameRulesTest {
+
+    @Test
+    void trimsAndMakesRunsOfSpacesOne() {
+        assertThat(NameRules.name("  Ana \t  Lima  ")).isEqualTo("Ana Lima");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Jo", "Marília", "Łukasz", "東京の友達", "Ana 🎮", "👩‍💻👩‍💻", "Dr. O'Neil-Smith, Jr."})
+    void acceptsAnyLanguagePunctuationAndEmoji(String name) {
+        assertThat(NameRules.name(name)).isEqualTo(name);
+    }
+
+    @Test
+    void countsAnEmojiAsOneCharacter() {
+        assertThat(NameRules.name("👩‍💻" .repeat(32))).isNotEmpty();
+        assertThatThrownBy(() -> NameRules.name("👩‍💻".repeat(33))).hasMessage("A name needs 2 to 32 characters.");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "A", "  B  "})
+    void refusesNamesShorterThanTwo(String name) {
+        assertThatThrownBy(() -> NameRules.name(name)).hasMessage("A name needs 2 to 32 characters.");
+    }
+
+    @Test
+    void refusesNamesLongerThan32() {
+        assertThatThrownBy(() -> NameRules.name("x".repeat(33))).hasMessage("A name needs 2 to 32 characters.");
+    }
+
+    @Test
+    void refusesMarkup() {
+        assertThatThrownBy(() -> NameRules.name("<b>Ana</b>")).hasMessage("A name can't have < or >.");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Ana​", "‮anA", "Ana⁦x", "A‏na", "ㅤㅤ", "Ana\u0007"})
+    void refusesInvisibleAndDirectionCharacters(String name) {
+        assertThatThrownBy(() -> NameRules.name(name))
+                .hasMessage("A name can't have invisible or direction-changing characters.");
+    }
+
+    @Test
+    void anAboutKeepsLineBreaksAndIsOptional() {
+        assertThat(NameRules.about("  Games  \n\n  and films ")).isEqualTo("Games\n\nand films");
+        assertThat(NameRules.about("   ")).isNull();
+        assertThat(NameRules.about(null)).isNull();
+    }
+
+    @Test
+    void anAboutHoldsUpTo160Characters() {
+        assertThat(NameRules.about("a".repeat(160))).hasSize(160);
+        assertThatThrownBy(() -> NameRules.about("a".repeat(161))).hasMessage("About holds up to 160 characters.");
+        assertThatThrownBy(() -> NameRules.about("<script>")).hasMessage("About can't have < or >.");
+    }
+
+    @Test
+    void aNewAccountTakesGooglesNameOrMember() {
+        assertThat(NameRules.firstName("Ana Lima")).isEqualTo("Ana Lima");
+        assertThat(NameRules.firstName(null)).isEqualTo("Member");
+        assertThat(NameRules.firstName("A")).isEqualTo("Member");
+        assertThat(NameRules.firstName("x".repeat(40))).isEqualTo("x".repeat(32));
+    }
+}
