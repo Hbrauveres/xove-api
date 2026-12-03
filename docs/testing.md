@@ -53,7 +53,7 @@ void removingAMemberRevokesAccessAndSignsThemOut() throws Exception {
     saveSessionFor("sub-friend");
     assertThat(sessions.findByPrincipalName("sub-friend")).hasSize(1);
 
-    mvc.perform(delete("/api/admin/members/" + friend.getId()).with(asAdmin()).with(csrf()))
+    mvc.perform(delete("/api/admin/members/" + friend.getCode()).with(asAdmin()).with(csrf()))
             .andExpect(status().isNoContent());
 
     assertThat(statusOf(friend)).isEqualTo(UserStatus.NONE);
@@ -61,7 +61,7 @@ void removingAMemberRevokesAccessAndSignsThemOut() throws Exception {
 }
 ```
 
-`asAdmin()` is `oidcLogin()` as the admin's Google id with the `ADMIN` role; the test class lists the admin's email in `xove.admin-emails` (`@TestPropertySource`) and signs the admin in once before each test. Also: `StreamsControllerTest`, `RoomControllerTest`, `LiveKitControllerTest`, `LiveKitWebhookControllerTest` (events signed with a test key by `WebhookSigner`), `AuthTest`.
+`asAdmin()` is `oidcLogin()` as the admin's Google id with the `ADMIN` role; the test class lists the admin's email in `xove.admin-emails` (`@TestPropertySource`) and signs the admin in once before each test. Also: `StreamsControllerTest`, `RoomControllerTest`, `LiveKitControllerTest`, `LiveKitWebhookControllerTest` (events signed with a test key by `WebhookSigner`), `AuthTest`, `ProfileControllerTest`, `ImageEndpointsTest`, `PeopleSearchTest`, and `NoIdsLeaveTheApiTest` (no id or email of anyone else in any answer). A test that counts time (the rename limit) gets the `Clock` bean replaced by a `MutableClock` (`@Primary`), which each test sets to its own time, since the context is shared.
 
 Tests that need a real server start the app on a random port and send plain HTTP: `HealthEndpointTest`, and `ErrorStatusTest`, since MockMvc never forwards a refused request to the error page as a running server does (a signed-out change without the CSRF token gets 403, not a 401 for the error page).
 
@@ -74,14 +74,14 @@ From `PersistenceTest`:
 ```java
 @Test
 void allowsOnlyOnePendingRequestPerUser() {
-    User user = users.saveAndFlush(new User("b@gmail.com", "B", null));
+    User user = users.saveAndFlush(new User("b@gmail.com", "B", null, "TEST0004"));
     requests.saveAndFlush(new AccessRequest(user, "let me in"));
     assertThatThrownBy(() -> requests.saveAndFlush(new AccessRequest(user, "again")))
             .isInstanceOf(DataIntegrityViolationException.class);
 }
 ```
 
-The partial unique index from `V1` refuses the second pending request ([Data model](data-model.md#what-the-database-guarantees-itself)). Every test that starts the app with its database applies these migrations first, so a migration that doesn't apply fails them all.
+The partial unique index from `V1` refuses the second pending request ([Data model](data-model.md#what-the-database-guarantees-itself)). Every test that starts the app with its database applies these migrations first, so a migration that doesn't apply fails them all. `MigrationTest` goes further for a migration that reshapes data: it creates a fresh database, takes it to the version before, adds rows shaped like today's, runs the migration and checks every row kept its data and links. `CodeLookupTest` reads a query's plan to prove a code is found by its index.
 
 ### The description matches the code
 

@@ -8,7 +8,7 @@ How the API decides who gets in and what they may do, and what it trusts. Each p
 flowchart TD
   G[Google sign-in] --> V{Email verified<br/>by Google?}
   V -->|no| X["signed out again,<br/>sent to /?error=email-not-verified"]
-  V -->|yes| U[User saved or updated<br/>by Google's id]
+  V -->|yes| U[User found by Google's id,<br/>or created with a code]
   U --> S{Status?}
   S -->|MEMBER| R["/room"]
   S -->|NONE, PENDING, DECLINED| Q["/request-access"]
@@ -24,7 +24,7 @@ Xovê is invite-only: anyone with a Google account can sign in and ask, but only
 
 - **OpenID Connect through Spring Security** (`oauth2Login`): the `state` parameter, PKCE and a new session id after sign-in come from the framework, not from this code. Every URL is under `/api` (`/api/oauth2/authorization/google`, `/api/login/oauth2/code/google`), so the proxy sends them to the API: `AuthTest.loginStartsAtGoogleWithOurCallback`.
 - **Only verified emails.** An account whose email Google hasn't verified is signed out again and sent back to `/?error=email-not-verified` (`LoginSuccessHandler`). `LoginSuccessHandlerTest.unverifiedEmailsAreTurnedAway` checks where it's sent.
-- **A person is Google's id.** The user is found by Google's `sub` (`google_subject`), which never changes; signing in again updates the same user's name and picture. `AuthTest.repeatedLoginsUpdateTheSameUser`. A Google account the API doesn't know yet is matched by email instead (see [Known trust boundaries](#known-trust-boundaries)).
+- **A person is Google's id.** The user is found by Google's `sub` (`google_subject`), which never changes. A new account takes Google's name once and gets its code; signing in again never changes the name, which is the person's own. `AuthTest.signingInAgainKeepsAChosenName`, `aNewAccountStartsWithGooglesNameOrMember`. A Google account the API doesn't know yet is matched by email instead (see [Known trust boundaries](#known-trust-boundaries)).
 - After sign-in, members go to `/room` and everyone else to `/request-access`. `LoginSuccessHandlerTest.membersGoToTheRoom`, `nonMembersGoToRequestAccess`.
 
 ## Sessions
@@ -55,7 +55,21 @@ This is Spring Security's setup for single-page apps (`csrf.spa()`). The one exc
 
 ## Members only, checked on every request
 
-Every member endpoint turns the signed-in account into the user on the server (`CurrentUser.member`) and answers 403 to anyone who isn't a member. The API never takes a user id from the browser: "me" is always the session's user, and only a stream's own person can change or stop it. `LiveKitControllerTest.nonMembersGet403`.
+Every member endpoint turns the signed-in account into the user on the server (`CurrentUser.member`) and answers 403 to anyone who isn't a member. "Me" is always the session's user: only a stream's own person can change or stop it, and only you change your profile (`/api/me/…`). `LiveKitControllerTest.nonMembersGet403`; `ProfileControllerTest.onlyYourOwnProfileChangesAndWithTheCsrfToken`.
+
+## People are codes, never ids or emails
+
+- **No id leaves the API.** Ids are random UUIDs, kept inside; every response, path and LiveKit identity names a person by their code, which is random too, so nothing tells how many people there are or who came first. `NoIdsLeaveTheApiTest` reads the room, `/api/me` and the admin lists and finds no UUID and no id field.
+- **No one's email reaches anyone else.** Only your own account (`/api/me`) and the admin pages hold emails; a person with no usable name is "Member", never their email, in the room and in LiveKit's token.
+- **A code alone opens nothing.** Profiles, images and the search answer members only; a code that's no member's is "No one has this code" (404), the same as a code no one has. `ProfileControllerTest.anUnknownCodeOrANonMembersIsNoOne`, `onlyMembersReadProfiles`.
+- **Codes can't be browsed.** The search takes a whole code (part of one finds no one) or a name from 2 characters, returns 20 at most, and allows 30 searches a minute per person (429 with `Retry-After` after that). `PeopleSearchTest`, `SearchLimitTest`.
+
+## Profiles
+
+- **Names and About** follow one set of rules (`NameRules`): 2 to 32 characters for a name and up to 160 for an About, counted as people see them; any language, punctuation and emoji; never `<` or `>`, and never invisible or direction-changing characters, which could make one name look like another. `NameRulesTest`.
+- **At most 3 renames in any 30 minutes**, so a name can't be swapped back and forth to confuse people; the 4th gets 429 with when the next is allowed. Every rename is kept, so others see a person's last 5 names; hiding one hides it from everyone but admins, and doesn't give a rename back. `ProfileControllerTest.theFourthRenameIn30MinutesIsRefusedSayingWhen`, `aHiddenNameIsGoneForMembersAndShownToAdmins`, `hidingDoesNotGiveRenamesBack`.
+- **Accounts on other networks** are a name and an optional link: `https` only (checked by the API and by the database), one per network, 8 at most. Nothing connects to those services. `ProfileControllerTest.accountsAreEightAtMostOnePerNetworkHttpsLinksOnly`.
+- **Images** (`ImageCheck`): only a real PNG or JPEG, told from its bytes, not its name; up to 5 MB; exactly the size the page crops to (512 × 512, or 1500 × 500), read from the header before anything is decoded, so an image claiming a huge size is refused before it costs memory. It's then drawn into a new file, so no metadata (a location, a camera), and nothing hidden after the image, is kept. It's served to members only, with `X-Content-Type-Options: nosniff`, and cached privately. `ImageCheckTest`, `ImageEndpointsTest`.
 
 ## LiveKit tokens
 
@@ -63,7 +77,7 @@ To join the video room, a browser needs a token the API signs (`LiveKitTokens`),
 
 | The token says | So |
 | --- | --- |
-| Issued by the API's key, for identity `user-<id>`, with the person's name | LiveKit knows who it is; the same identity on another device replaces the first connection |
+| Issued by the API's key, for the person's code as its identity, with their name (never their email) | LiveKit knows who it is; the same identity on another device replaces the first connection |
 | One room only, this environment's (`LIVEKIT_ROOM`) | It can't join any other room |
 | May publish only `screen_share`, `screen_share_audio`, `camera` and `microphone` | No data messages, no changing its own metadata. The web app sends the microphone only alongside a screen or a camera, by the sharer's choice ([known trust boundaries](#known-trust-boundaries)) |
 | Valid from now for 1 hour | An old token stops working |
