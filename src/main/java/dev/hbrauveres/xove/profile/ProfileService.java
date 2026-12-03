@@ -2,6 +2,7 @@ package dev.hbrauveres.xove.profile;
 
 import dev.hbrauveres.xove.user.Codes;
 import dev.hbrauveres.xove.user.ImageAddress;
+import dev.hbrauveres.xove.user.NameKeys;
 import dev.hbrauveres.xove.user.NameRules;
 import dev.hbrauveres.xove.user.PeopleDirectory;
 import dev.hbrauveres.xove.user.User;
@@ -14,6 +15,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +30,8 @@ public class ProfileService {
     static final int PREVIOUS_NAMES = 5;
     static final int MAX_ACCOUNTS = 8;
     static final String NO_ONE = "No one has this code";
+    static final int SEARCH_MIN = 2;
+    static final int SEARCH_RESULTS = 20;
 
     private final UserRepository users;
     private final NameChangeRepository nameChanges;
@@ -106,6 +110,27 @@ public class ProfileService {
         images.deleteById(new ProfileImage.Key(me.getId(), kind));
         setVersion(me, kind, 0);
         return mine(me);
+    }
+
+    /** Members by a whole code, or by a name (from 2 characters, any case or accent), 20 at most. */
+    @Transactional(readOnly = true)
+    public List<PersonResult> search(String typed) {
+        String text = typed == null ? "" : typed.strip();
+        var byCode = Codes.read(text).flatMap(users::findByCode).filter(u -> u.getStatus() == UserStatus.MEMBER);
+        if (byCode.isPresent()) {
+            return List.of(result(byCode.get()));
+        }
+        String key = NameKeys.of(text);
+        if (NameRules.length(key) < SEARCH_MIN) {
+            return List.of();
+        }
+        String escaped = key.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+        return users.findMembersNamed(escaped, PageRequest.of(0, SEARCH_RESULTS)).stream().map(this::result).toList();
+    }
+
+    private PersonResult result(User person) {
+        return new PersonResult(person.getCode(), person.getName(),
+                ImageAddress.of(person.getCode(), "picture", person.getPictureVersion()));
     }
 
     /** A member's picture or banner, to members; empty when there's none. */

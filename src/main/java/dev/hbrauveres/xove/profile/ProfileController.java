@@ -37,12 +37,30 @@ public class ProfileController {
     private final CurrentUser currentUser;
     private final UserService userService;
     private final Clock clock;
+    private final SearchLimit searchLimit;
 
-    public ProfileController(ProfileService profiles, CurrentUser currentUser, UserService userService, Clock clock) {
+    public ProfileController(ProfileService profiles, CurrentUser currentUser, UserService userService, Clock clock,
+                             SearchLimit searchLimit) {
+        this.searchLimit = searchLimit;
         this.profiles = profiles;
         this.currentUser = currentUser;
         this.userService = userService;
         this.clock = clock;
+    }
+
+    @Operation(summary = "Find members by a whole code or by name (from 2 characters), 20 at most",
+            description = "Members. At most 30 searches a minute.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "429", description = "Over 30 searches a minute; retryAt says when")
+    @GetMapping("/api/people")
+    public java.util.List<PersonResult> search(@AuthenticationPrincipal OidcUser google,
+                                               @RequestParam(name = "q", defaultValue = "") String q) {
+        User me = currentUser.member(google);
+        searchLimit.take(me.getCode()).ifPresent(retryAt -> {
+            long seconds = Math.max(1, Duration.between(clock.instant(), retryAt).toSeconds());
+            throw new TooManySearches(retryAt, "Too many searches. Try again in " + seconds + " s.");
+        });
+        return profiles.search(q);
     }
 
     @Operation(summary = "A member's profile, by their code (any case, hyphen or not)",
@@ -138,11 +156,30 @@ public class ProfileController {
         return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage());
     }
 
+    @ExceptionHandler(TooManySearches.class)
+    ResponseEntity<ProblemDetail> tooManySearches(TooManySearches ex) {
+        return tooMany(ex.getMessage(), ex.retryAt);
+    }
+
+    /** Over the search limit; {@code retryAt} is when the oldest search of the minute leaves it. */
+    static final class TooManySearches extends RuntimeException {
+        final java.time.Instant retryAt;
+
+        TooManySearches(java.time.Instant retryAt, String message) {
+            super(message);
+            this.retryAt = retryAt;
+        }
+    }
+
     @ExceptionHandler(NameLimitException.class)
     ResponseEntity<ProblemDetail> tooManyRenames(NameLimitException ex) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
-        problem.setProperty("retryAt", ex.retryAt());
-        long seconds = Math.max(1, Duration.between(clock.instant(), ex.retryAt()).toSeconds());
+        return tooMany(ex.getMessage(), ex.retryAt());
+    }
+
+    private ResponseEntity<ProblemDetail> tooMany(String message, java.time.Instant retryAt) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, message);
+        problem.setProperty("retryAt", retryAt);
+        long seconds = Math.max(1, Duration.between(clock.instant(), retryAt).toSeconds());
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                 .header(HttpHeaders.RETRY_AFTER, Long.toString(seconds)).body(problem);
     }

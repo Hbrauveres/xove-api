@@ -111,7 +111,7 @@ public final class NameRules {
         }
     }
 
-    static int length(String text) {
+    public static int length(String text) {
         return (int) GRAPHEME.matcher(text).results().count();
     }
 
