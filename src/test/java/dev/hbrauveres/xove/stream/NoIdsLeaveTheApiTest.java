@@ -1,4 +1,4 @@
-package dev.hbrauveres.xove.security;
+package dev.hbrauveres.xove.stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
@@ -9,11 +9,6 @@ import dev.hbrauveres.xove.TestcontainersConfiguration;
 import dev.hbrauveres.xove.access.AccessRequest;
 import dev.hbrauveres.xove.access.AccessRequestRepository;
 import dev.hbrauveres.xove.room.RoomSeats;
-import dev.hbrauveres.xove.stream.SharingConnection;
-import dev.hbrauveres.xove.stream.StreamKind;
-import dev.hbrauveres.xove.stream.StreamSettings;
-import dev.hbrauveres.xove.stream.Streams;
-import dev.hbrauveres.xove.stream.Watching;
 import dev.hbrauveres.xove.user.User;
 import dev.hbrauveres.xove.user.UserRepository;
 import dev.hbrauveres.xove.user.UserService;

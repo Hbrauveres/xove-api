@@ -15,6 +15,11 @@ public final class MutableClock extends Clock {
         this.now = now;
     }
 
+    /** For a clock shared by a test context: each test starts it at its own time. */
+    public void set(Instant instant) {
+        now = instant;
+    }
+
     public void advance(Duration duration) {
         now = now.plus(duration);
     }

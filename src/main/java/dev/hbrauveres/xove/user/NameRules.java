@@ -14,6 +14,8 @@ public final class NameRules {
     public static final int NAME_MIN = 2;
     public static final int NAME_MAX = 32;
     public static final int ABOUT_MAX = 160;
+    public static final int HANDLE_MAX = 64;
+    public static final int LINK_MAX = 512;
     static final String FALLBACK_NAME = "Member";
 
     /** Joins emoji into one (👩‍💻) and picks their look: kept inside an emoji. */
@@ -52,6 +54,35 @@ public final class NameRules {
             throw new RuleBroken("About holds up to " + ABOUT_MAX + " characters.");
         }
         return about;
+    }
+
+    /** A name on another network (1 to 64 characters, the name's rules), or why it's refused. */
+    public static String handle(String typed) {
+        String handle = SPACES.matcher(typed == null ? "" : typed).replaceAll(" ").strip();
+        checkCharacters(handle, false, "An account's name");
+        int length = length(handle);
+        if (length < 1 || length > HANDLE_MAX) {
+            throw new RuleBroken("An account's name needs 1 to " + HANDLE_MAX + " characters.");
+        }
+        return handle;
+    }
+
+    /** A link to an account: {@code https} only, up to 512 characters; null when empty. */
+    public static String link(String typed) {
+        if (typed == null || typed.isBlank()) {
+            return null;
+        }
+        String link = typed.strip();
+        try {
+            var uri = new java.net.URI(link);
+            if (!"https".equals(uri.getScheme()) || uri.getHost() == null || link.length() > LINK_MAX
+                    || link.chars().anyMatch(c -> c <= ' ' || c == '<' || c == '>' || c == '"')) {
+                throw new RuleBroken("A link must start with https:// and hold up to " + LINK_MAX + " characters.");
+            }
+            return link;
+        } catch (java.net.URISyntaxException e) {
+            throw new RuleBroken("A link must start with https:// and hold up to " + LINK_MAX + " characters.");
+        }
     }
 
     /** The name a new account starts with: Google's, if it follows the rules, else "Member". */
