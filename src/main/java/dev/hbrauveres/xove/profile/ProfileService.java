@@ -32,11 +32,13 @@ public class ProfileService {
     private final UserRepository users;
     private final NameChangeRepository nameChanges;
     private final ProfileAccountRepository accounts;
+    private final ProfileImageRepository images;
     private final PeopleDirectory people;
     private final Clock clock;
 
     public ProfileService(UserRepository users, NameChangeRepository nameChanges, ProfileAccountRepository accounts,
-                          PeopleDirectory people, Clock clock) {
+                          ProfileImageRepository images, PeopleDirectory people, Clock clock) {
+        this.images = images;
         this.users = users;
         this.nameChanges = nameChanges;
         this.accounts = accounts;
@@ -87,6 +89,45 @@ public class ProfileService {
     public MyProfileView hideAll(User me) {
         nameChanges.findByUserIdAndHiddenFalse(me.getId()).forEach(NameChange::hide);
         return mine(me);
+    }
+
+    /** A new picture or banner: checked, re-encoded, kept, and given a new address. */
+    @Transactional
+    public MyProfileView upload(User me, ImageKind kind, byte[] upload) {
+        ImageCheck.Encoded image = ImageCheck.check(upload, kind);
+        images.save(new ProfileImage(me.getId(), kind, image));
+        setVersion(me, kind, versionOf(me, kind) + 1);
+        return mine(me);
+    }
+
+    /** Back to the initial on the person's hue (or the hue, darker, for the banner). */
+    @Transactional
+    public MyProfileView remove(User me, ImageKind kind) {
+        images.deleteById(new ProfileImage.Key(me.getId(), kind));
+        setVersion(me, kind, 0);
+        return mine(me);
+    }
+
+    /** A member's picture or banner, to members; empty when there's none. */
+    @Transactional(readOnly = true)
+    public java.util.Optional<ProfileImage> imageOf(String typedCode, ImageKind kind) {
+        return Codes.read(typedCode).flatMap(users::findByCode)
+                .filter(u -> u.getStatus() == UserStatus.MEMBER)
+                .flatMap(u -> images.findById(new ProfileImage.Key(u.getId(), kind)));
+    }
+
+    private static int versionOf(User me, ImageKind kind) {
+        return kind == ImageKind.PICTURE ? me.getPictureVersion() : me.getBannerVersion();
+    }
+
+    private void setVersion(User me, ImageKind kind, int version) {
+        if (kind == ImageKind.PICTURE) {
+            me.pictureVersion(version);
+            people.pictureChanged(me.getCode(), version);
+        } else {
+            me.bannerVersion(version);
+        }
+        users.save(me);
     }
 
     private void rename(User me, String name) {

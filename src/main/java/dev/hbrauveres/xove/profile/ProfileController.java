@@ -8,19 +8,26 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import java.time.Clock;
 import java.time.Duration;
+import java.io.IOException;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 /** Members' profiles: anyone's to read, your own to change. Members only. */
 @RestController
@@ -73,6 +80,57 @@ public class ProfileController {
     @PostMapping("/api/me/previous-names/hide-all")
     public MyProfileView hideAll(@AuthenticationPrincipal OidcUser google) {
         return profiles.hideAll(currentUser.member(google));
+    }
+
+    @Operation(summary = "A member's picture or banner", description = "Members. Cached for good: a new image has a new address.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "404", description = "None")
+    @GetMapping("/api/people/{code}/{kind:picture|banner}")
+    public ResponseEntity<byte[]> image(@AuthenticationPrincipal OidcUser google, @PathVariable String code,
+                                        @PathVariable String kind) {
+        currentUser.member(google);
+        ProfileImage image = profiles.imageOf(code, kindOf(kind))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No image"));
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(image.getContentType()))
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePrivate().immutable())
+                .header("X-Content-Type-Options", "nosniff")
+                .body(image.getBytes());
+    }
+
+    @Operation(summary = "Upload my picture (512 × 512) or banner (1500 × 500), PNG or JPEG", description = "Members.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "413", description = "Over 5 MB")
+    @ApiResponse(responseCode = "415", description = "Not a PNG or JPEG image")
+    @ApiResponse(responseCode = "422", description = "Not the size the page crops to")
+    @PutMapping(path = "/api/me/{kind:picture|banner}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public MyProfileView upload(@AuthenticationPrincipal OidcUser google, @PathVariable String kind,
+                                @RequestParam("file") MultipartFile file) throws IOException {
+        User me = currentUser.member(google);
+        if (file.getSize() > ImageCheck.MAX_BYTES) {
+            throw new ImageCheck.Refused("tooBig", "An image can be up to 5 MB.");
+        }
+        return profiles.upload(me, kindOf(kind), file.getBytes());
+    }
+
+    @Operation(summary = "Remove my picture or banner", description = "Members.")
+    @DeleteMapping("/api/me/{kind:picture|banner}")
+    public MyProfileView removeImage(@AuthenticationPrincipal OidcUser google, @PathVariable String kind) {
+        return profiles.remove(currentUser.member(google), kindOf(kind));
+    }
+
+    private static ImageKind kindOf(String kind) {
+        return "banner".equals(kind) ? ImageKind.BANNER : ImageKind.PICTURE;
+    }
+
+    @ExceptionHandler(ImageCheck.Refused.class)
+    ProblemDetail imageRefused(ImageCheck.Refused ex) {
+        HttpStatus status = switch (ex.reason) {
+            case "tooBig" -> HttpStatus.CONTENT_TOO_LARGE;
+            case "notAnImage" -> HttpStatus.UNSUPPORTED_MEDIA_TYPE;
+            default -> HttpStatus.UNPROCESSABLE_CONTENT;
+        };
+        return ProblemDetail.forStatusAndDetail(status, ex.getMessage());
     }
 
     @ExceptionHandler(NameRules.RuleBroken.class)

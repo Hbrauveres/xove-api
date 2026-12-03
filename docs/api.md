@@ -30,10 +30,13 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `GET /api/admin/members` | Admins | The members |
 | `DELETE /api/admin/members/{code}` | Admins | Removes a member (by their code) and ends all their sessions |
 | `GET /api/people/{code}` | Members | A member's profile by their code (any case, hyphen or not); admins also get the names a person hid |
+| `GET /api/people/{code}/{kind}` | Members | A member's `picture` or `banner`; cached for good, since a new image has a new address |
 | `GET /api/me/profile` | Members | My profile, with the renames I have left |
 | `PUT /api/me/profile` | Members | Saves my name, About and accounts; 422 for a broken rule, 429 for a 4th rename within 30 minutes |
 | `POST /api/me/previous-names/hide` | Members | Hides one of my previous names from everyone but admins |
 | `POST /api/me/previous-names/hide-all` | Members | Hides all of them |
+| `PUT /api/me/{kind}` | Members | Uploads my `picture` (512 × 512) or `banner` (1500 × 500), PNG or JPEG up to 5 MB, re-encoded without its metadata |
+| `DELETE /api/me/{kind}` | Members | Removes my picture or banner |
 | `POST /api/room/enter` | Members | Asks for a seat, or polls my place in the queue |
 | `POST /api/room/accept` | Members | Takes the seat offered |
 | `POST /api/room/cancel` | Members | Leaves the queue, or turns the offer down |
