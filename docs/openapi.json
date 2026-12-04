@@ -274,6 +274,46 @@
         "tags" : [ "admin-controller" ]
       }
     },
+    "/api/comments/{code}" : {
+      "delete" : {
+        "description" : "Its author, the profile's owner or an admin.",
+        "operationId" : "delete",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "code",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Deleted"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Not its author, the profile's owner or an admin"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "No such comment"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Delete a comment and its replies",
+        "tags" : [ "comment-controller" ]
+      }
+    },
     "/api/events" : {
       "get" : {
         "description" : "Signed in. The contract: docs/events.md.",
@@ -421,6 +461,45 @@
         } ],
         "summary" : "Who is signed in; also sets the XSRF-TOKEN cookie",
         "tags" : [ "me-controller" ]
+      }
+    },
+    "/api/me/comments" : {
+      "put" : {
+        "description" : "Members.",
+        "operationId" : "turn",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CommentsSwitch"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CommentsView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Turn my profile's comments off (hidden, kept) or on",
+        "tags" : [ "comment-controller" ]
       }
     },
     "/api/me/previous-names/hide" : {
@@ -791,6 +870,128 @@
         } ],
         "summary" : "A member's profile, by their code (any case, hyphen or not)",
         "tags" : [ "profile-controller" ]
+      }
+    },
+    "/api/people/{code}/comments" : {
+      "get" : {
+        "description" : "Members. None, with on false, when the owner turned them off.",
+        "operationId" : "list",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "code",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CommentsView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Not allowed: problem details for a member call from a non-member; Spring's error body for an admin call"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "No one has this code"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "A member's profile comments, oldest first, replies under theirs",
+        "tags" : [ "comment-controller" ]
+      },
+      "post" : {
+        "description" : "Members. A reply to a reply goes under the first comment of its thread.",
+        "operationId" : "add",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "code",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/NewComment"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CommentsView"
+                }
+              }
+            },
+            "description" : "OK: the comments now"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "No one has this code"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Comments are off on this profile"
+          },
+          "422" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "A rule broken; the detail says which"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Leave a comment (1 to 500 characters), or a reply to one",
+        "tags" : [ "comment-controller" ]
       }
     },
     "/api/people/{code}/{kind}" : {
@@ -1202,6 +1403,65 @@
           }
         }
       },
+      "CommentView" : {
+        "type" : "object",
+        "properties" : {
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "author" : {
+            "type" : "string"
+          },
+          "canDelete" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "picture" : {
+            "type" : "string"
+          },
+          "replies" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CommentView"
+            }
+          },
+          "text" : {
+            "type" : "string"
+          }
+        }
+      },
+      "CommentsSwitch" : {
+        "type" : "object",
+        "properties" : {
+          "on" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "CommentsView" : {
+        "type" : "object",
+        "properties" : {
+          "comments" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CommentView"
+            }
+          },
+          "count" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "on" : {
+            "type" : "boolean"
+          }
+        }
+      },
       "EnterRequest" : {
         "type" : "object",
         "properties" : {
@@ -1354,6 +1614,17 @@
           }
         }
       },
+      "NewComment" : {
+        "type" : "object",
+        "properties" : {
+          "replyTo" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        }
+      },
       "PersonResult" : {
         "type" : "object",
         "properties" : {
@@ -1435,6 +1706,10 @@
             "items" : {
               "type" : "string"
             }
+          },
+          "joined" : {
+            "type" : "string",
+            "format" : "date"
           },
           "name" : {
             "type" : "string"

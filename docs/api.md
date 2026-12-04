@@ -31,7 +31,9 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `GET /api/admin/members` | Admins | The members |
 | `DELETE /api/admin/members/{code}` | Admins | Removes a member (by their code) and ends all their sessions |
 | `GET /api/people` | Members | `?q=`: finds members by a whole code, or by name from 2 characters (any case or accent, names that start with it first), 20 at most; 30 searches a minute, then 429 |
-| `GET /api/people/{code}` | Members | A member's profile by their code (any case, hyphen or not); admins also get the names a person hid |
+| `GET /api/people/{code}` | Members | A member's profile by their code (any case, hyphen or not), with `joined` (the day the account was made); admins also get the names a person hid |
+| `GET /api/people/{code}/comments` | Members | The profile's comments, oldest first, replies under theirs, each saying whether I may delete it; none, with `on: false`, when the owner turned them off |
+| `POST /api/people/{code}/comments` | Members | Leaves a comment, 1 to 500 characters, or a reply (`replyTo`, the code of the comment answered; a reply to a reply goes under the first comment); 409 when they're off, 422 for a broken rule |
 | `GET /api/people/{code}/{kind}` | Members | A member's `picture` or `banner`; cached for good, since a new image has a new address |
 | `GET /api/me/profile` | Members | My profile, with the renames I have left |
 | `PUT /api/me/profile` | Members | Saves my name, About and accounts; 422 for a broken rule, 429 for a 4th rename within 30 minutes |
@@ -39,6 +41,8 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `POST /api/me/previous-names/hide-all` | Members | Hides all of them |
 | `PUT /api/me/{kind}` | Members | Uploads my `picture` (512 × 512) or `banner` (1500 × 500), PNG or JPEG up to 5 MB, re-encoded without its metadata |
 | `DELETE /api/me/{kind}` | Members | Removes my picture or banner |
+| `PUT /api/me/comments` | Members | Turns my profile's comments off (hidden, kept) or on |
+| `DELETE /api/comments/{code}` | Its author, the profile's owner or an admin | Deletes a comment and its replies; 403 for anyone else |
 | `POST /api/room/enter` | Members | Asks for a seat, or my place in the queue; then they come as events |
 | `POST /api/room/accept` | Members | Takes the seat offered |
 | `POST /api/room/cancel` | Members | Leaves the queue, or turns the offer down |

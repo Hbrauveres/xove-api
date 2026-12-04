@@ -49,6 +49,10 @@ public class User {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
+    /** Whether others may read and leave comments on this person's profile (on by default). */
+    @Column(name = "comments_on", nullable = false)
+    private boolean commentsOn = true;
+
     protected User() {
         // required by JPA
     }
@@ -75,6 +79,7 @@ public class User {
     public String getGoogleSubject() { return googleSubject; }
     public UserStatus getStatus() { return status; }
     public Instant getCreatedAt() { return createdAt; }
+    public boolean isCommentsOn() { return commentsOn; }
 
     /** Google's picture, kept for the admin page; the person's own picture is their profile's. */
     public void updateGooglePicture(String avatarUrl) {
@@ -105,5 +110,9 @@ public class User {
 
     public void changeStatus(UserStatus status) {
         this.status = status;
+    }
+
+    public void turnComments(boolean on) {
+        this.commentsOn = on;
     }
 }

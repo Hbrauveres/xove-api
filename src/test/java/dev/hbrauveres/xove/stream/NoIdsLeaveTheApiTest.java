@@ -137,6 +137,16 @@ class NoIdsLeaveTheApiTest {
         }
         assertNoIds(send(put("/api/me/profile").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"Bruno B\"}"), "sub-bruno"));
+        // Comments (workspace spec 0283): a comment and a reply, as their writers and readers get them.
+        String first = send(post("/api/people/" + ana.getCode() + "/comments").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"text\":\"hello\"}"), "sub-bruno");
+        assertNoIds(first);
+        String code = com.jayway.jsonpath.JsonPath.read(first, "$.comments[0].code");
+        assertNoIds(send(post("/api/people/" + ana.getCode() + "/comments").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"text\":\"hi\",\"replyTo\":\"" + code + "\"}"), "sub-ana"));
+        for (String subject : new String[] {"sub-bruno", "sub-admin"}) {
+            assertNoIds(body("/api/people/" + ana.getCode() + "/comments", subject));
+        }
         assertNoIds(send(post("/api/room/enter"), "sub-bruno"));
         assertNoIds(send(post("/api/livekit/token"), "sub-ana"));
     }
