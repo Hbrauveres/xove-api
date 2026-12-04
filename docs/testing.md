@@ -16,7 +16,7 @@ Three kinds, from fastest to slowest, each testing what it must at the lowest co
 
 ### Plain unit tests
 
-No Spring, no database: a class and its rules. Used for the room's logic (`RoomSeats`, `Streams`, `Watching`) and LiveKit's tokens and signatures (`LiveKitTokens`, `LiveKitWebhookVerifier`). They run in milliseconds.
+No Spring, no database: a class and its rules. Used for the room's logic (`RoomSeats`, `Streams`, `Watching`), the room's events and deadlines (`RoomStateTest`, `RoomEventsTest`, with a scheduler the test runs by hand), the event streams (`EventHubTest`, with fake tabs) and LiveKit's tokens and signatures (`LiveKitTokens`, `LiveKitWebhookVerifier`). They run in milliseconds.
 
 Time is a constructor argument of `RoomSeats` and `Streams`: the tests pass a `MutableClock` and move it, so a 30-second rule is tested without waiting 30 seconds. From `RoomSeatsTest` (two seats; Ana and Bruno are in, Caio waits):
 
@@ -83,6 +83,12 @@ void allowsOnlyOnePendingRequestPerUser() {
 
 The partial unique index from `V1` refuses the second pending request ([Data model](data-model.md#what-the-database-guarantees-itself)). Every test that starts the app with its database applies these migrations first, so a migration that doesn't apply fails them all. `MigrationTest` goes further for a migration that reshapes data: it creates a fresh database, takes it to the version before, adds rows shaped like today's, runs the migration and checks every row kept its data and links. `CodeLookupTest` reads a query's plan to prove a code is found by its index.
 
+### Events through Kafka
+
+`TestcontainersConfiguration` also starts a real Kafka (`apache/kafka:4.4.0`), and points Spring at it the same way. `EventFlowTest` and `RoomEventsFlowTest` make a change (a seat, a rename, an approval) and wait, with [Awaitility](http://www.awaitility.org) and a time limit, until its events come back from Kafka, read by a `CapturedEvents` sink in place of the open streams. `EventsControllerTest` reads `GET /api/events` with MockMvc's async mode: the snapshot first, then the events. `KafkaHealthTest` checks the health follows the broker. `EventsDocTest` checks [Events](events.md)' table names every event the code has.
+
+When the tests end, several contexts close after their broker is gone; the tests' Kafka clients give up after 2 seconds instead of a minute, so the run ends quickly.
+
 ### The description matches the code
 
 `OpenApiDescriptionTest` starts the API with its description on, asks for it, and compares it with the committed [`openapi.json`](openapi.json); it also checks that [API](api.md)'s table lists the same endpoints. When an endpoint changes, it fails until the file is written again:
@@ -95,7 +101,7 @@ So a pull request that changes the API also shows the change in `openapi.json`. 
 
 ### Running them
 
-Docker must be running for Testcontainers. The first run downloads the `postgres:17-alpine` image.
+Docker must be running for Testcontainers. The first run downloads the `postgres:17-alpine` and `apache/kafka:4.4.0` images.
 
 ```bash
 ./mvnw test                          # everything

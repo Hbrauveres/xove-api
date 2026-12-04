@@ -19,13 +19,15 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.json.JsonMapper;
+import dev.hbrauveres.xove.events.RoomEvents;
 
 /**
  * LiveKit calls this when something happens in the room. When a person's
  * connection leaves, their streams end; when a screen or camera track stops,
  * that stream ends. Nobody is left looking at a frozen picture (specs 0038, 0060).
- * Joining and leaving also tell the room's seats who is really there: a seat is
- * kept 30 seconds after a closed tab, 60 seconds after a dropped connection.
+ * Joining and leaving also tell the room's seats who is really there: for a page without an event
+ * stream, a seat is kept 30 seconds after a closed tab, 60 seconds after a dropped connection (a page
+ * with its stream open keeps its seat: workspace spec 0282). Every change is told to the room as events.
  *
  * Only LiveKit can call it: every request must carry LiveKit's signature
  * (see {@link LiveKitWebhookVerifier}); no login, no CSRF token.
@@ -47,9 +49,12 @@ public class LiveKitWebhookController {
     private final Watching watching;
     private final JsonMapper json;
     private final LiveKitProperties properties;
+    private final RoomEvents events;
 
     public LiveKitWebhookController(LiveKitWebhookVerifier verifier, Streams streams, RoomSeats seats,
-                                    Watching watching, JsonMapper json, LiveKitProperties properties) {
+                                    Watching watching, JsonMapper json, LiveKitProperties properties,
+                                    RoomEvents events) {
+        this.events = events;
         this.verifier = verifier;
         this.streams = streams;
         this.seats = seats;
@@ -83,6 +88,7 @@ public class LiveKitWebhookController {
         String code = event.participant() == null ? null : codeOf(event.participant().identity());
         if (event.event() != null && code != null) {
             handle(event, code);
+            events.changed();
         }
         return ResponseEntity.ok().build();
     }
@@ -98,7 +104,7 @@ public class LiveKitWebhookController {
                 String reason = event.participant().disconnectReason();
                 log.info("{} left ({}), reason {}", code, participantSid, reason);
                 seats.left(code, participantSid, CLOSED_TAB.equals(reason));
-                // A page that's still there reports it again on its next poll (spec 0104).
+                // A page that's still there hears it cleared, and reports it again (spec 0104).
                 watching.clear(code);
             }
             case "track_unpublished" -> {

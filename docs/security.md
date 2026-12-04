@@ -96,9 +96,16 @@ To join the video room, a browser needs a token the API signs (`LiveKitTokens`),
 
 `LiveKitWebhookVerifierTest` covers each case (`refusesAnotherSecret`, `refusesAnotherKey`, `refusesAnExpiredSignature`, `refusesASignatureFromTheFuture`, `refusesABodyChangedAfterSigning`); `LiveKitWebhookControllerTest.refusesUnsignedOrForgedEventsAndChangesNothing`. Events from any other room are ignored (`ignoresEventsFromAnotherRoom`), so one environment's LiveKit can't affect another's API.
 
+## The event stream
+
+- **Each page hears only what its person may see** ([Events](events.md)): every event has an audience (members, the seated, admins, one person), and the API checks it against the stream's person before writing. A waiting member gets no room; only admins hear the access requests; my seat and my access are mine alone. `EventHubTest.eventsGoToWhoMayHearThem`, `EventsControllerTest`.
+- **What someone may see changing** (let in, removed, a seat gained or lost) sends them a fresh snapshot; a removed member's streams are closed.
+- **Signed in only, 5 tabs at most** per person (429 past that), so one person can't hold the API's streams open by the hundred.
+- **Codes, never ids,** on the stream as everywhere: `NoIdsLeaveTheApiTest.theEventStreamUsesCodes`.
+
 ## Around the API
 
-- **The database** has no public port: only the API reaches it, on a private network.
+- **The database and Kafka** have no public port: only the API reaches them, each on its own private network.
 - **The API publishes no port** either: only the reverse proxy (HTTPS) and LiveKit's media ports face the internet.
 - **The API's description and its page** (OpenAPI, Swagger UI) are served only when `XOVE_API_DOCS=true`, which only a developer's machine sets: on the servers both addresses answer 404 (`ApiDocsOffTest`). The description is a file in this repo ([API](api.md#reading-the-description)), as public as the code it comes from.
 - **Settings and secrets** come from environment variables, set per environment outside this repo; none are in the code or the image.

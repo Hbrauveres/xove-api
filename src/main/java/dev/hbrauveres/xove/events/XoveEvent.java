@@ -1,0 +1,145 @@
+package dev.hbrauveres.xove.events;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import dev.hbrauveres.xove.access.AccessRequestView;
+import dev.hbrauveres.xove.access.MemberView;
+import dev.hbrauveres.xove.profile.ProfileView;
+import dev.hbrauveres.xove.room.SeatStatus;
+import dev.hbrauveres.xove.stream.StreamSettings;
+import dev.hbrauveres.xove.user.UserStatus;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+import java.time.Instant;
+
+/**
+ * Everything the API tells the open tabs (workspace spec 0282, ADR-0122; the contract: docs/events.md).
+ * Each event describes a state, not a step ("this stream now has these settings", "this person left"),
+ * so a tab that hears one twice is still right. Its fields are what a tab gets; {@link #type()} names it
+ * on the event stream and {@link #audience()} says who may hear it.
+ */
+public sealed interface XoveEvent {
+
+    /** The event's name on the stream, as the contract writes it. */
+    @Retention(RetentionPolicy.RUNTIME)
+    @Target(ElementType.TYPE)
+    @interface Name {
+        String value();
+    }
+
+    /** The name of this event on the stream. */
+    @JsonIgnore
+    default String type() {
+        return nameOf(getClass());
+    }
+
+    /** The name of a kind of event on the stream. */
+    static String nameOf(Class<?> kind) {
+        return kind.getAnnotation(Name.class).value();
+    }
+
+    @JsonIgnore
+    Audience audience();
+
+    /** A live stream, as it is now: started, or changed (its settings, its person's name or picture). */
+    @Name("stream.updated")
+    record StreamUpdated(String kind, String code, String name, String picture, Instant since,
+                         StreamSettings settings) implements XoveEvent {
+        public Audience audience() { return Audience.members(); }
+    }
+
+    /** That person's stream of that kind ended. */
+    @Name("stream.ended")
+    record StreamEnded(String code, String kind) implements XoveEvent {
+        public Audience audience() { return Audience.members(); }
+    }
+
+    /** How full the room is: its seats, those taken (kept ones too), and how many people wait. */
+    @Name("seats.updated")
+    record SeatsUpdated(int total, int taken, int waiting) implements XoveEvent {
+        public Audience audience() { return Audience.members(); }
+    }
+
+    /** {@code code} has {@code sharerCode}'s {@code kind} on their stage. */
+    @Name("watch.updated")
+    record WatchUpdated(String code, String sharerCode, String kind) implements XoveEvent {
+        public Audience audience() { return Audience.seated(); }
+    }
+
+    /** {@code code} watches nothing (an empty stage, or they left). */
+    @Name("watch.cleared")
+    record WatchCleared(String code) implements XoveEvent {
+        public Audience audience() { return Audience.seated(); }
+    }
+
+    /** {@code code} has had a seat since {@code since}. */
+    @Name("person.arrived")
+    record PersonArrived(String code, String name, String picture, Instant since) implements XoveEvent {
+        public Audience audience() { return Audience.seated(); }
+    }
+
+    /** {@code code} no longer has a seat. */
+    @Name("person.left")
+    record PersonLeft(String code) implements XoveEvent {
+        public Audience audience() { return Audience.seated(); }
+    }
+
+    /** A person's name and picture now, wherever the room shows them. */
+    @Name("person.changed")
+    record PersonChanged(String code, String name, String picture) implements XoveEvent {
+        public Audience audience() { return Audience.members(); }
+    }
+
+    /** A person's profile now, as {@code GET /api/people/{code}} answers it for its audience. */
+    @Name("profile.changed")
+    record ProfileChanged(ProfileView profile, @JsonIgnore Audience audience) implements XoveEvent {
+    }
+
+    /**
+     * Where this person stands with the room: {@code in}, {@code waiting} at a place, {@code offered}
+     * until a time, or {@code out} (no seat and no place: their page asks again).
+     */
+    @Name("seat.updated")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record SeatUpdated(@JsonIgnore String code, String status, Integer place, Instant until, Long seconds)
+            implements XoveEvent {
+        public static SeatUpdated of(String code, SeatStatus seat) {
+            return seat == null
+                    ? new SeatUpdated(code, "out", null, null, null)
+                    : new SeatUpdated(code, seat.status(), seat.place(), seat.until(), seat.seconds());
+        }
+        public Audience audience() { return Audience.person(code); }
+    }
+
+    /** This person's access now: a request sent, let in, declined, or taken away. */
+    @Name("access.updated")
+    record AccessUpdated(@JsonIgnore String code, UserStatus status) implements XoveEvent {
+        public Audience audience() { return Audience.person(code); }
+    }
+
+    /** A new access request, as the admin's list shows it. */
+    @Name("access.requested")
+    record AccessRequested(AccessRequestView request) implements XoveEvent {
+        public Audience audience() { return Audience.admins(); }
+    }
+
+    /** {@code code}'s request was approved or declined: it leaves the list. */
+    @Name("access.decided")
+    record AccessDecided(String code) implements XoveEvent {
+        public Audience audience() { return Audience.admins(); }
+    }
+
+    /** A new member, as the admin's members list shows them. */
+    @Name("member.added")
+    record MemberAdded(MemberView member) implements XoveEvent {
+        public Audience audience() { return Audience.admins(); }
+    }
+
+    /** {@code code} is no longer a member. */
+    @Name("member.removed")
+    record MemberRemoved(String code) implements XoveEvent {
+        public Audience audience() { return Audience.admins(); }
+    }
+}

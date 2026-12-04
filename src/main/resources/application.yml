@@ -1,5 +1,7 @@
 server:
   port: 8080
+  # At a stop, requests under way finish first; the event streams are closed by the hub (spec 0282).
+  shutdown: graceful
   forward-headers-strategy: framework
   servlet:
     session:
@@ -20,6 +22,12 @@ spring:
       # a picture or a banner, already cropped by the page: never more than 5 MB
       max-file-size: 5MB
       max-request-size: 6MB
+  kafka:
+    producer:
+      properties:
+        # With Kafka out of reach, a send gives up after 2 s instead of a minute: an action still
+        # answers, and every open tab gets a fresh snapshot once it's back.
+        "[max.block.ms]": 2000
   jpa:
     open-in-view: false
     hibernate:
@@ -52,6 +60,11 @@ springdoc:
   # Keys in order, so the committed file only changes when the API does
   writer-with-order-by-keys: true
   default-produces-media-type: application/json
+
+logging:
+  level:
+    # Kafka's clients print every setting they start with; their warnings and errors are enough.
+    org.apache.kafka: WARN
 
 management:
   endpoints:

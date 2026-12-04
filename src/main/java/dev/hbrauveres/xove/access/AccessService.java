@@ -1,6 +1,8 @@
 package dev.hbrauveres.xove.access;
 
 import dev.hbrauveres.xove.config.XoveProperties;
+import dev.hbrauveres.xove.events.EventPublisher;
+import dev.hbrauveres.xove.events.XoveEvent;
 import dev.hbrauveres.xove.user.Codes;
 import dev.hbrauveres.xove.user.User;
 import dev.hbrauveres.xove.user.UserRepository;
@@ -23,9 +25,11 @@ public class AccessService {
     private final UserRepository users;
     private final XoveProperties properties;
     private final FindByIndexNameSessionRepository<? extends Session> sessions;
+    private final EventPublisher events;
 
     public AccessService(AccessRequestRepository requests, UserRepository users, XoveProperties properties,
-                         FindByIndexNameSessionRepository<? extends Session> sessions) {
+                         FindByIndexNameSessionRepository<? extends Session> sessions, EventPublisher events) {
+        this.events = events;
         this.requests = requests;
         this.users = users;
         this.properties = properties;
@@ -46,9 +50,12 @@ public class AccessService {
                     "Message is too long (max " + MAX_MESSAGE_LENGTH + " characters)");
         }
 
-        requests.save(new AccessRequest(user, cleaned == null || cleaned.isEmpty() ? null : cleaned));
+        AccessRequest request = requests.save(new AccessRequest(user, cleaned == null || cleaned.isEmpty() ? null : cleaned));
         user.changeStatus(UserStatus.PENDING);
         users.save(user);
+        // Once saved, the admins' list has it, and the person's own tabs know (workspace spec 0282).
+        events.publish(new XoveEvent.AccessUpdated(user.getCode(), UserStatus.PENDING));
+        events.publish(new XoveEvent.AccessRequested(AccessRequestView.from(request)));
     }
 
     @Transactional(readOnly = true)
@@ -89,6 +96,8 @@ public class AccessService {
         }
         member.changeStatus(UserStatus.NONE);
         users.save(member);
+        events.publish(new XoveEvent.AccessUpdated(member.getCode(), UserStatus.NONE));
+        events.publish(new XoveEvent.MemberRemoved(member.getCode()));
 
         if (member.getGoogleSubject() != null) {
             sessions.findByPrincipalName(member.getGoogleSubject()).keySet().forEach(sessions::deleteById);
@@ -104,6 +113,11 @@ public class AccessService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "This request was already decided"));
         request.decide(decision, admin);
         request.getUser().changeStatus(newUserStatus);
+        events.publish(new XoveEvent.AccessUpdated(person.getCode(), newUserStatus));
+        events.publish(new XoveEvent.AccessDecided(person.getCode()));
+        if (newUserStatus == UserStatus.MEMBER) {
+            events.publish(new XoveEvent.MemberAdded(MemberView.from(person, properties.isAdmin(person.getEmail()))));
+        }
     }
 
     /** Second line of defense: the security config already blocks non-admins from /api/admin. */

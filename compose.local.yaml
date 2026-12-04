@@ -1,12 +1,13 @@
-# The API with a throwaway database, locally and in the checks' "Validate build":
+# The API with a throwaway database and Kafka, locally and in the checks' "Validate build":
 # compose.yaml plus this file. The servers never read it; their database runs
 # outside these files (spec 0062).
 #
 #   docker network create web                       # once
 #   docker network create "xove-${APP_ENV}-db"       # once per APP_ENV
+#   docker network create "xove-${APP_ENV}-kafka"    # once per APP_ENV
 #   docker compose -f compose.yaml -f compose.local.yaml up -d --build
 #
-# Set POSTGRES_HOST=db: the API finds this database by its service name.
+# Set POSTGRES_HOST=db and KAFKA_BOOTSTRAP_SERVERS=kafka:9092: the API finds both by their service names.
 
 services:
   db:
@@ -27,9 +28,36 @@ services:
     networks:
       - db
 
+  # A single Kafka node with no volume, as on the servers: it carries only live events.
+  kafka:
+    image: apache/kafka:4.4.0
+    container_name: xove-${APP_ENV:-prod}-kafka
+    mem_limit: 768m
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx384m
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+    networks:
+      - kafka
+
   api:
     depends_on:
       db:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
 
 volumes:

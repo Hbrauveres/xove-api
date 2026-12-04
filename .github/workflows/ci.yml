@@ -87,10 +87,11 @@ jobs:
       APP_ENV: ci
       IMAGE_TAG: ci
       POSTGRES_HOST: db
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       POSTGRES_DB: xove
       POSTGRES_USER: xove
       POSTGRES_PASSWORD: ci-only-password
-      # compose.yaml (the API, as the servers deploy it) plus compose.local.yaml (a throwaway database).
+      # compose.yaml (the API, as the servers deploy it) plus compose.local.yaml (a throwaway database and Kafka).
       COMPOSE_FILE: compose.yaml:compose.local.yaml
       GOOGLE_CLIENT_ID: ci-placeholder
       GOOGLE_CLIENT_SECRET: ci-placeholder
@@ -114,12 +115,13 @@ jobs:
       - name: Load the image
         run: docker load -i "$RUNNER_TEMP/images/api.tar"
 
-      - name: Start the database and the API, and wait until healthy
+      - name: Start the database, Kafka and the API, and wait until healthy
         # "Healthy" is defined in compose.yaml, the same check the server's deploy waits for.
         run: |
           docker network create web
           docker network create xove-ci-db
-          docker compose up -d --no-build --wait --wait-timeout 150 db api
+          docker network create xove-ci-kafka
+          docker compose up -d --no-build --wait --wait-timeout 150 db kafka api
 
       - name: Check that the API refuses anonymous requests
         run: docker compose exec -T api sh -c 'wget -S -qO- http://localhost:8080/api/me 2>&1 | grep -q " 401"'

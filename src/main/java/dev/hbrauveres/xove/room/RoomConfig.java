@@ -13,7 +13,7 @@ import org.springframework.context.annotation.Configuration;
 class RoomConfig {
 
     @Bean
-    RoomSeats roomSeats(XoveProperties properties) {
-        return new RoomSeats(properties.room().seats(), Clock.systemUTC());
+    RoomSeats roomSeats(XoveProperties properties, Clock clock) {
+        return new RoomSeats(properties.room().seats(), clock);
     }
 }

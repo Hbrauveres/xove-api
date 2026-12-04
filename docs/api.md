@@ -9,7 +9,7 @@ How to call the API, and where its exact description is. Every endpoint, its par
 - **CSRF on every change.** `GET /api/me` (among others) sets a readable `XSRF-TOKEN` cookie; every `POST`, `PUT` and `DELETE` sends its value back in the `X-XSRF-TOKEN` header. Without it: 403 ([Security](security.md#csrf)).
 - **Who may call it** is each operation's description: signed in, members, members with a seat, the stream's own person, admins. The wrong person gets 403.
 - **Errors** from the API's own rules are RFC 9457 problem details (`application/problem+json`): `status`, `title`, a `detail` for the person, and sometimes a `reason` for the web app (`"full"` when every stream place is taken). A malformed body or path value gets 400 the same way. Spring Security's answers are plainer: 401 (signed out) has no body, and a 403 for a missing CSRF token or a non-admin calling an admin endpoint has Spring's error body; a non-member calling a member endpoint gets problem details.
-- **Polled every 2 seconds:** `POST /api/room/enter` while waiting for a seat, and `GET /api/streams` by every open room. A new field there reaches every open tab within a poll.
+- **Changes come as events, not polls.** Each open page holds one event stream (`GET /api/events`): a snapshot, then every change it may see, the moment it happens. The events, their audiences and their data are in [Events](events.md). `GET /api/streams` and `POST /api/room/leave` remain only for pages still on the previous version.
 - **Changes are additive:** new fields and endpoints are fine; renaming or removing one takes a release where both exist, since the web app and the API are released separately. The web app ignores fields it doesn't know.
 
 ## The endpoints
@@ -23,6 +23,7 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `GET /api/login/oauth2/code/google` | Anyone | Google's callback; redirects to `/room` or `/request-access` |
 | `POST /api/auth/logout` | Signed in | Ends the session; 204 |
 | `GET /api/me` | Signed in | Who I am, and the CSRF cookie |
+| `GET /api/events` | Signed in | My tab's event stream (`text/event-stream`): a snapshot, then every change I may see ([events](events.md)); 429 past 5 open tabs |
 | `POST /api/access-requests` | Signed in, not a member | Asks for access, with an optional message |
 | `GET /api/admin/access-requests` | Admins | The requests waiting |
 | `POST /api/admin/access-requests/{code}/approve` | Admins | Makes the person (by their code) a member |
@@ -38,7 +39,7 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `POST /api/me/previous-names/hide-all` | Members | Hides all of them |
 | `PUT /api/me/{kind}` | Members | Uploads my `picture` (512 × 512) or `banner` (1500 × 500), PNG or JPEG up to 5 MB, re-encoded without its metadata |
 | `DELETE /api/me/{kind}` | Members | Removes my picture or banner |
-| `POST /api/room/enter` | Members | Asks for a seat, or polls my place in the queue |
+| `POST /api/room/enter` | Members | Asks for a seat, or my place in the queue; then they come as events |
 | `POST /api/room/accept` | Members | Takes the seat offered |
 | `POST /api/room/cancel` | Members | Leaves the queue, or turns the offer down |
 | `POST /api/room/leave` | Members | The waiting page is closing: keeps my place 30 seconds |

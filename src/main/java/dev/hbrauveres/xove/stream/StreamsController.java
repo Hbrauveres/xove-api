@@ -1,13 +1,12 @@
 package dev.hbrauveres.xove.stream;
 
 import dev.hbrauveres.xove.auth.CurrentUser;
+import dev.hbrauveres.xove.events.RoomEvents;
 import dev.hbrauveres.xove.room.RoomSeats;
 import dev.hbrauveres.xove.user.Codes;
-import dev.hbrauveres.xove.user.PeopleDirectory;
 import dev.hbrauveres.xove.user.User;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -34,11 +33,13 @@ public class StreamsController {
     private final RoomSeats seats;
     private final Watching watching;
     private final CurrentUser currentUser;
-    private final PeopleDirectory people;
+    private final RoomViews views;
+    private final RoomEvents events;
 
     public StreamsController(Streams streams, RoomSeats seats, Watching watching, CurrentUser currentUser,
-                             PeopleDirectory people) {
-        this.people = people;
+                             RoomViews views, RoomEvents events) {
+        this.views = views;
+        this.events = events;
         this.streams = streams;
         this.seats = seats;
         this.watching = watching;
@@ -46,7 +47,7 @@ public class StreamsController {
     }
 
     @Operation(summary = "The live streams, the seats, who watches what and who's here",
-            description = "Members. Polled every 2 seconds by every open room.")
+            description = "Members. A tab's event stream (GET /api/events) starts with the same and follows every change.")
     @GetMapping
     public StreamsView current(@AuthenticationPrincipal OidcUser google) {
         User me = currentUser.member(google);
@@ -79,10 +80,11 @@ public class StreamsController {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Enter the room first.");
         }
         streams.start(me.getCode(), kind, request.connection(), settings);
+        events.changed();
         return view(me);
     }
 
-    /** Its person changes what a stream is sent with; everyone sees it on their next poll. */
+    /** Its person changes what a stream is sent with; everyone sees it at once, as an event. */
     @Operation(summary = "Change my stream's quality and mode", description = "Its person.")
     @ApiResponse(responseCode = "200", description = "OK")
     @ApiResponse(responseCode = "400", description = "An unknown kind, quality or mode")
@@ -96,6 +98,7 @@ public class StreamsController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, StreamSettings.invalidFor(streamKind));
         }
         streams.changeSettings(me.getCode(), streamKind, settings);
+        events.changed();
         return view(me);
     }
 
@@ -106,6 +109,7 @@ public class StreamsController {
     public StreamsView stop(@AuthenticationPrincipal OidcUser google, @PathVariable String kind) {
         User me = currentUser.member(google);
         streams.stop(me.getCode(), kindOf(kind));
+        events.changed();
         return view(me);
     }
 
@@ -121,6 +125,7 @@ public class StreamsController {
         User me = currentUser.member(google);
         if (request.sharerCode() == null && request.kind() == null) {
             watching.clear(me.getCode());
+            events.changed();
             return;
         }
         if (request.sharerCode() == null) {
@@ -135,13 +140,11 @@ public class StreamsController {
         } else {
             watching.clear(me.getCode());
         }
+        events.changed();
     }
 
     private StreamsView view(User me) {
-        boolean seated = seats.isSeated(me.getCode());
-        // Who's here, and since when, only for someone in the room (spec 0158).
-        return StreamsView.of(streams, me.getCode(), seated, seats.occupancy(),
-                watching.current(seats::isSeated, streams), seated ? seats.arrivals() : Map.of(), people);
+        return views.of(me.getCode());
     }
 
     private static StreamKind kindOf(String kind) {
