@@ -67,11 +67,19 @@ public class EventPublisher {
         String key = audience.code() == null ? audience.kind().name() : audience.code();
         ProducerRecord<String, String> record = new ProducerRecord<>(EventsConfig.TOPIC, key, value);
         record.headers().add(EventsCopy.HEADER, copy.id().getBytes(StandardCharsets.UTF_8));
-        kafka.send(record).whenComplete((sent, failure) -> {
-            if (failure != null) {
-                log.warn("event {} didn't reach Kafka; every open tab gets a fresh snapshot", event.type(), failure);
-                sink.ifAvailable(EventSink::resync);
-            }
-        });
+        try {
+            kafka.send(record).whenComplete((sent, failure) -> {
+                if (failure != null) lost(event, failure);
+            });
+        } catch (RuntimeException failure) {
+            // Kafka out of reach: the send gives up after max.block.ms (2 s), and the action that
+            // made the change still answers.
+            lost(event, failure);
+        }
+    }
+
+    private void lost(XoveEvent event, Throwable failure) {
+        log.warn("event {} didn't reach Kafka; every open tab gets a fresh snapshot", event.type(), failure);
+        sink.ifAvailable(EventSink::resync);
     }
 }

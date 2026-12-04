@@ -44,7 +44,7 @@ public class RoomController {
      * The body is optional: a page already connected to LiveKit sends its
      * {@code participantSid}, which confirms its seat after an API restart.
      */
-    @Operation(summary = "Ask for a seat, or poll my place in the queue",
+    @Operation(summary = "Ask for a seat, or a place in the queue",
             description = "Members. Once; then the place and the offer come as events (GET /api/events).")
     @PostMapping("/enter")
     public SeatStatus enter(@AuthenticationPrincipal OidcUser google,

@@ -1,7 +1,6 @@
 package dev.hbrauveres.xove.profile;
 
 import dev.hbrauveres.xove.user.Codes;
-import dev.hbrauveres.xove.user.ImageAddress;
 import dev.hbrauveres.xove.user.NameKeys;
 import dev.hbrauveres.xove.user.NameRules;
 import dev.hbrauveres.xove.events.EventPublisher;

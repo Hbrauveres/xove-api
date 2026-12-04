@@ -1,6 +1,7 @@
 package dev.hbrauveres.xove.stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -16,7 +17,14 @@ import dev.hbrauveres.xove.user.User;
 import dev.hbrauveres.xove.user.UserRepository;
 import dev.hbrauveres.xove.user.UserService;
 import dev.hbrauveres.xove.user.UserStatus;
+import dev.hbrauveres.xove.events.CapturedEvents;
+import dev.hbrauveres.xove.events.Delivered;
+import dev.hbrauveres.xove.events.RoomEvents;
+import java.time.Duration;
 import java.util.regex.Pattern;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,7 +43,7 @@ import org.springframework.web.context.WebApplicationContext;
  * someone else's email: a person is only ever their code.
  */
 @SpringBootTest
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, NoIdsLeaveTheApiTest.Captured.class})
 @TestPropertySource(properties = "xove.admin-emails=admin@example.com")
 @Transactional
 class NoIdsLeaveTheApiTest {
@@ -44,6 +52,18 @@ class NoIdsLeaveTheApiTest {
             "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", Pattern.CASE_INSENSITIVE);
     private static final Pattern ID_FIELD = Pattern.compile("\"(id|userId|sharerId)\"\\s*:");
 
+    /** The events this copy reads back from Kafka, kept for the test. */
+    @TestConfiguration(proxyBeanMethods = false)
+    static class Captured {
+        @Bean
+        @Primary
+        CapturedEvents capturedEvents() {
+            return new CapturedEvents();
+        }
+    }
+
+    @Autowired CapturedEvents captured;
+    @Autowired RoomEvents roomEvents;
     @Autowired WebApplicationContext context;
     @Autowired UserService userService;
     @Autowired UserRepository users;
@@ -128,6 +148,21 @@ class NoIdsLeaveTheApiTest {
             assertNoIds(stream);
         }
         assertThat(body("/api/events", "sub-bruno")).doesNotContain("ana@example.com");
+    }
+
+    /** The room's events, as they come back from Kafka to the tabs: codes, never ids. */
+    @Test
+    void theRoomsEventsUseCodes() {
+        captured.clear();
+        streams.start(bruno.getCode(), StreamKind.CAMERA, new SharingConnection("PA_bruno", "TR_bruno"),
+                StreamSettings.defaultFor(StreamKind.CAMERA));
+        roomEvents.changed();
+
+        await().atMost(Duration.ofSeconds(20)).until(() -> captured.ofType("stream.updated").stream()
+                .anyMatch(e -> e.data().contains(bruno.getCode())));
+        for (Delivered event : captured.all()) {
+            assertNoIds(event.data());
+        }
     }
 
     @org.junit.jupiter.api.AfterEach

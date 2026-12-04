@@ -943,7 +943,7 @@
         "security" : [ {
           "session" : [ ]
         } ],
-        "summary" : "Ask for a seat, or poll my place in the queue",
+        "summary" : "Ask for a seat, or a place in the queue",
         "tags" : [ "room-controller" ]
       }
     },
