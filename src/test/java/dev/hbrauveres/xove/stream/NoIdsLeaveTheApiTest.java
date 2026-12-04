@@ -3,7 +3,10 @@ package dev.hbrauveres.xove.stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import dev.hbrauveres.xove.TestcontainersConfiguration;
 import dev.hbrauveres.xove.access.AccessRequest;
@@ -19,8 +22,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
@@ -95,6 +100,22 @@ class NoIdsLeaveTheApiTest {
         }
     }
 
+    @Test
+    void everyAnswerAMemberOrAnAdminGetsUsesCodes() throws Exception {
+        String[] reads = {"/api/me", "/api/streams", "/api/me/profile", "/api/people?q=an",
+            "/api/people/" + ana.getCode()};
+        // An admin also gets a person's hidden names.
+        for (String subject : new String[] {"sub-bruno", "sub-admin"}) {
+            for (String path : reads) {
+                assertNoIds(body(path, subject));
+            }
+        }
+        assertNoIds(send(put("/api/me/profile").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Bruno B\"}"), "sub-bruno"));
+        assertNoIds(send(post("/api/room/enter"), "sub-bruno"));
+        assertNoIds(send(post("/api/livekit/token"), "sub-ana"));
+    }
+
     private void assertNoIds(String body) {
         assertThat(UUID.matcher(body).find()).as("a UUID in %s", body).isFalse();
         assertThat(ID_FIELD.matcher(body).find()).as("an id field in %s", body).isFalse();
@@ -102,6 +123,11 @@ class NoIdsLeaveTheApiTest {
 
     private String body(String path, String subject) throws Exception {
         return mvc.perform(get(path).with(oidcLogin().idToken(t -> t.subject(subject))))
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    private String send(MockHttpServletRequestBuilder request, String subject) throws Exception {
+        return mvc.perform(request.with(csrf()).with(oidcLogin().idToken(t -> t.subject(subject))))
                 .andReturn().getResponse().getContentAsString();
     }
 

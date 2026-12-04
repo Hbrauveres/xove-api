@@ -2,6 +2,7 @@ package dev.hbrauveres.xove.user;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.lang.reflect.Proxy;
 import java.util.HashSet;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
@@ -46,5 +47,18 @@ class CodesTest {
     @Test
     void writesACodeWithItsHyphen() {
         assertThat(Codes.written("K7Q4M2XP")).isEqualTo("K7Q4-M2XP");
+    }
+
+    @Test
+    void aCodeSomeoneAlreadyHasIsDrawnAgain() {
+        String taken = new Codes(new Random(3)).draw();
+        // Only "is this code taken?" is asked: the first draw is.
+        var users = (UserRepository) Proxy.newProxyInstance(UserRepository.class.getClassLoader(),
+                new Class<?>[] {UserRepository.class},
+                (proxy, method, args) -> "existsByCode".equals(method.getName()) && taken.equals(args[0]));
+
+        String code = new UserService(users, null, new Codes(new Random(3))).newCode();
+
+        assertThat(code).isNotEqualTo(taken).matches("[0-9A-HJKMNP-TV-Z]{8}");
     }
 }

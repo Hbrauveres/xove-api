@@ -59,7 +59,7 @@ Every member endpoint turns the signed-in account into the user on the server (`
 
 ## People are codes, never ids or emails
 
-- **No id leaves the API.** Ids are random UUIDs, kept inside; every response, path and LiveKit identity names a person by their code, which is random too, so nothing tells how many people there are or who came first. `NoIdsLeaveTheApiTest` reads the room, `/api/me` and the admin lists and finds no UUID and no id field.
+- **No id leaves the API.** Ids are random UUIDs, kept inside; every response, path and LiveKit identity names a person by their code, which is random too, so nothing tells how many people there are or who came first. `NoIdsLeaveTheApiTest` reads every answer a member and an admin get (the room, `/api/me`, profiles, the search, a profile save, entering the room, the LiveKit token, the admin lists) and finds no UUID and no id field.
 - **No one's email reaches anyone else.** Only your own account (`/api/me`) and the admin pages hold emails; a person with no usable name is "Member", never their email, in the room and in LiveKit's token.
 - **A code alone opens nothing.** Profiles, images and the search answer members only; a code that's no member's is "No one has this code" (404), the same as a code no one has. `ProfileControllerTest.anUnknownCodeOrANonMembersIsNoOne`, `onlyMembersReadProfiles`.
 - **Codes can't be browsed.** The search takes a whole code (part of one finds no one) or a name from 2 characters, returns 20 at most, and allows 30 searches a minute per person (429 with `Retry-After` after that). `PeopleSearchTest`, `SearchLimitTest`.
