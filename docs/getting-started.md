@@ -8,7 +8,7 @@ How to run the API on your own machine. On Windows, do all of this inside WSL.
 | --- | --- | --- |
 | Git | any recent | |
 | JDK | 21 (Temurin recommended) | The Maven wrapper (`./mvnw`) downloads Maven itself |
-| Docker | Docker Desktop with WSL integration, or Docker Engine on Linux | The tests start a real PostgreSQL with Testcontainers; the API with a database runs in Compose |
+| Docker | Docker Desktop with WSL integration, or Docker Engine on Linux | The tests start a real PostgreSQL and Kafka with Testcontainers; the API with a database runs in Compose |
 
 ## Clone
 
@@ -19,7 +19,7 @@ cd xove-api
 
 ## Settings
 
-The API reads its settings from environment variables (the table at the end). The maintainers export them into each new terminal with their private tools, the same way the servers get theirs; nothing is written to disk. Anyone else sets the same variables by hand: a Google OAuth client, a local PostgreSQL and a LiveKit server (`livekit-server --dev`).
+The API reads its settings from environment variables (the table at the end). The maintainers export them into each new terminal with their private tools, the same way the servers get theirs; nothing is written to disk. Anyone else sets the same variables by hand: a Google OAuth client, a local PostgreSQL, a local Kafka and a LiveKit server (`livekit-server --dev`).
 
 ## Run the API
 
@@ -33,7 +33,15 @@ docker run -d --name xove-dev-db -p 5432:5432 \
 
 An older `xove-dev-db` made with another password won't accept the new one: remove it first (`docker rm -f xove-dev-db`).
 
-**2. Start it:**
+**2. Kafka**, which carries the API's events to the open pages ([Events](events.md)), a throwaway single node:
+
+```bash
+docker run -d --name xove-dev-kafka -p 9092:9092 apache/kafka:4.4.0
+```
+
+With `KAFKA_BOOTSTRAP_SERVERS=localhost:9092` exported (the API reads it as `SPRING_KAFKA_BOOTSTRAP_SERVERS`, or finds `localhost:9092` by itself). Without Kafka the API starts, but `/api/health` says `DOWN` and no change reaches the pages.
+
+**3. Start it:**
 
 ```bash
 ./mvnw spring-boot:run          # http://localhost:8080/api/health
@@ -43,7 +51,7 @@ Flyway creates the tables on the first start. Your email in `ADMIN_EMAILS` makes
 
 With the web app running too (see [`xove-web`'s Getting started](https://github.com/Hbrauveres/xove-web/blob/main/docs/getting-started.md)), open http://localhost:5173, sign in with Google, and you land in the room.
 
-**3. Video (optional).** Sharing needs a LiveKit server. Run one in development mode with your dev key pair:
+**4. Video (optional).** Sharing needs a LiveKit server. Run one in development mode with your dev key pair:
 
 ```bash
 docker run -d --name xove-dev-livekit -p 7880:7880 -p 7881:7881 -p 7882:7882/udp \
@@ -55,16 +63,17 @@ Restart the API after starting it. Without LiveKit everything works except video
 
 ## Run it in Docker with a database
 
-`compose.yaml` is the file the servers deploy; `compose.local.yaml` adds a throwaway database (on servers the database runs outside this repo). With the variables exported above, and `POSTGRES_HOST=db`:
+`compose.yaml` is the file the servers deploy; `compose.local.yaml` adds a throwaway database and Kafka (on servers both run outside this repo). With the variables exported above, `POSTGRES_HOST=db` and `KAFKA_BOOTSTRAP_SERVERS=kafka:9092`:
 
 ```bash
 docker network create web                  # once; shared with the reverse proxy on servers
 docker network create "xove-${APP_ENV}-db"  # once; the database's private network
+docker network create "xove-${APP_ENV}-kafka"  # once; Kafka's private network
 docker compose -f compose.yaml -f compose.local.yaml up -d --build
 docker compose -f compose.yaml -f compose.local.yaml ps
 ```
 
-Its database is named `xove-${APP_ENV}-db`, like the one `docker run` started under "Run the API" when `APP_ENV` is `dev`: stop that one first (`docker stop xove-dev-db`), or use another `APP_ENV`. This is mainly useful to check that the image builds and starts healthy; the checks' "Validate build" does the same.
+Its database and Kafka are named `xove-${APP_ENV}-db` and `xove-${APP_ENV}-kafka`, like the ones `docker run` started under "Run the API" when `APP_ENV` is `dev`: stop those first (`docker stop xove-dev-db xove-dev-kafka`), or use another `APP_ENV`. This is mainly useful to check that the image builds and starts healthy; the checks' "Validate build" does the same.
 
 ## Environment variables
 
@@ -74,6 +83,7 @@ Its database is named `xove-${APP_ENV}-db`, like the one `docker run` started un
 | `IMAGE_TAG` | Compose | Which published image version to run; set by the deploy script, per app. Unset means "build locally" |
 | `POSTGRES_HOST` | Compose | Where the database is, for the API's `SPRING_DATASOURCE_URL`: on servers the database's host on its private network, with `compose.local.yaml` `db`. Run directly, the API reads `SPRING_DATASOURCE_URL` itself |
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | db, api | Database name and credentials |
+| `KAFKA_BOOTSTRAP_SERVERS` | Compose | Where the environment's Kafka is, for the API's `SPRING_KAFKA_BOOTSTRAP_SERVERS`: on servers the broker on its private network, with `compose.local.yaml` `kafka:9092`. Run directly, the API reads `SPRING_KAFKA_BOOTSTRAP_SERVERS` (default `localhost:9092`) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | api | Google OAuth client |
 | `ADMIN_EMAILS` | api | Comma-separated admin emails |
 | `LIVEKIT_URL` | api | Address browsers use to reach LiveKit (`wss://…` on servers) |

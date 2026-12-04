@@ -1,5 +1,7 @@
 server:
   port: 8080
+  # At a stop, requests under way finish first; the event streams are closed by the hub (spec 0282).
+  shutdown: graceful
   forward-headers-strategy: framework
   servlet:
     session:

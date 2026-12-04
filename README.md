@@ -46,7 +46,7 @@ This repo was split out of the original `xove` repo with its history: a commit's
 
 ```bash
 ./mvnw spring-boot:run          # the API (needs its settings, see Getting started)
-docker compose -f compose.yaml -f compose.local.yaml up   # with a throwaway database
+docker compose -f compose.yaml -f compose.local.yaml up   # with a throwaway database and Kafka
 ./mvnw test                     # JUnit, MockMvc, Testcontainers (needs Docker)
 ```
 

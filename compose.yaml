@@ -30,6 +30,9 @@ services:
       # People in the room at once, 1 to 20 (spec 0060); a test environment can use fewer to try the queue.
       XOVE_ROOM_SEATS: ${XOVE_ROOM_SEATS:-20}
       XOVE_STREAM_PLACES: ${XOVE_STREAM_PLACES:-6}
+      # The environment's Kafka, which carries the API's events (workspace spec 0282). It runs outside
+      # this file (on servers, one per environment; locally and in CI, from compose.local.yaml).
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:?is required (set per environment)}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8080/api/health | grep -q '\"status\":\"UP\"'"]
       interval: 5s
@@ -39,6 +42,7 @@ services:
     networks:
       - web
       - db
+      - kafka
 
 networks:
   web:
@@ -48,3 +52,7 @@ networks:
   db:
     external: true
     name: xove-${APP_ENV:-prod}-db
+  # The environment's private Kafka network: only the API and its broker join it (spec 0282).
+  kafka:
+    external: true
+    name: xove-${APP_ENV:-prod}-kafka
