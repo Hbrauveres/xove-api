@@ -53,6 +53,11 @@ springdoc:
   writer-with-order-by-keys: true
   default-produces-media-type: application/json
 
+logging:
+  level:
+    # Kafka's clients print every setting they start with; their warnings and errors are enough.
+    org.apache.kafka: WARN
+
 management:
   endpoints:
     web:

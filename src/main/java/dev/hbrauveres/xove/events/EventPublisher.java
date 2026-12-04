@@ -1,0 +1,67 @@
+package dev.hbrauveres.xove.events;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Publishes what happened to Kafka, as one JSON envelope per event ({@code type}, {@code audience},
+ * {@code data}), keyed by its audience, with this copy's name in a header. Inside a transaction, only
+ * once it's committed: a save that fails tells nobody.
+ */
+@Component
+public class EventPublisher {
+
+    private static final Logger log = LoggerFactory.getLogger(EventPublisher.class);
+
+    private final KafkaTemplate<String, String> kafka;
+    private final JsonMapper json;
+    private final EventsCopy copy;
+    private final ObjectProvider<EventSink> sink;
+
+    public EventPublisher(KafkaTemplate<String, String> kafka, JsonMapper json, EventsCopy copy,
+                          ObjectProvider<EventSink> sink) {
+        this.kafka = kafka;
+        this.json = json;
+        this.copy = copy;
+        this.sink = sink;
+    }
+
+    public void publish(XoveEvent event) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    send(event);
+                }
+            });
+        } else {
+            send(event);
+        }
+    }
+
+    private void send(XoveEvent event) {
+        String value = json.writeValueAsString(Map.of(
+                "type", event.type(),
+                "audience", event.audience(),
+                "data", event));
+        Audience audience = event.audience();
+        String key = audience.code() == null ? audience.kind().name() : audience.code();
+        ProducerRecord<String, String> record = new ProducerRecord<>(EventsConfig.TOPIC, key, value);
+        record.headers().add(EventsCopy.HEADER, copy.id().getBytes(StandardCharsets.UTF_8));
+        kafka.send(record).whenComplete((sent, failure) -> {
+            if (failure != null) {
+                log.warn("event {} didn't reach Kafka; every open tab gets a fresh snapshot", event.type(), failure);
+                sink.ifAvailable(EventSink::resync);
+            }
+        });
+    }
+}
