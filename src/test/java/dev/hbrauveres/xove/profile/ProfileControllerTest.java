@@ -87,6 +87,15 @@ class ProfileControllerTest {
     }
 
     @Test
+    void aProfileSaysTheDayItsAccountWasMade() throws Exception {
+        String day = java.time.LocalDate.ofInstant(ana.getCreatedAt(), java.time.ZoneOffset.UTC).toString();
+
+        mvc.perform(get("/api/people/" + ana.getCode()).with(as("sub-bruno")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.joined").value(day));
+    }
+
+    @Test
     void anUnknownCodeOrANonMembersIsNoOne() throws Exception {
         User stranger = userService.recordGoogleLogin("sub-stranger", "s@example.com", "Stranger", null);
 

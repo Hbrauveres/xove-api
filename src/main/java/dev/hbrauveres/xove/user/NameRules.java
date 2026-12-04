@@ -14,6 +14,7 @@ public final class NameRules {
     public static final int NAME_MIN = 2;
     public static final int NAME_MAX = 32;
     public static final int ABOUT_MAX = 160;
+    public static final int COMMENT_MAX = 500;
     public static final int HANDLE_MAX = 64;
     public static final int LINK_MAX = 512;
     static final String FALLBACK_NAME = "Member";
@@ -55,6 +56,19 @@ public final class NameRules {
             throw new RuleBroken("About holds up to " + ABOUT_MAX + " characters.");
         }
         return about;
+    }
+
+    /** A comment as it's kept: About's rules, 1 to 500 characters; or why it's refused. */
+    public static String comment(String typed) {
+        String text = LINES.matcher(SPACES.matcher(typed == null ? "" : typed).replaceAll(" ")).replaceAll("\n").strip();
+        if (text.isEmpty()) {
+            throw new RuleBroken("A comment needs some text.");
+        }
+        checkCharacters(text, true, "A comment");
+        if (longer(text, COMMENT_MAX)) {
+            throw new RuleBroken("A comment holds up to " + COMMENT_MAX + " characters.");
+        }
+        return text;
     }
 
     /** A name on another network (1 to 64 characters, the name's rules), or why it's refused. */

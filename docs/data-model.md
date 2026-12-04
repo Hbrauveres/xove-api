@@ -11,6 +11,8 @@ erDiagram
   users ||--o{ name_changes : "renamed"
   users ||--o{ profile_accounts : "finds me on"
   users ||--o{ profile_images : "picture, banner"
+  users ||--o{ profile_comments : "comments on my profile; comments I wrote"
+  profile_comments |o--o{ profile_comments : "replies (reply_to)"
   spring_session ||--o{ spring_session_attributes : "holds"
 
   users {
@@ -25,7 +27,8 @@ erDiagram
     varchar avatar_url "Google's picture, for admins"
     varchar google_subject UK "Google's stable id"
     varchar status "NONE, PENDING, MEMBER, DECLINED"
-    timestamptz created_at
+    timestamptz created_at "the profile shows its day as joined"
+    boolean comments_on "the owner's switch; on by default"
   }
   access_requests {
     uuid id PK
@@ -49,6 +52,15 @@ erDiagram
     varchar handle
     varchar url "https only, or null"
     smallint position "the owner's order"
+  }
+  profile_comments {
+    uuid id PK "random; never leaves the API"
+    varchar code UK "8 characters, the comment outside the API"
+    uuid profile_user_id FK "whose profile"
+    uuid author_user_id FK "who wrote it"
+    uuid reply_to FK "the comment it answers, or null"
+    varchar body "1 to 500 characters"
+    timestamptz created_at
   }
   profile_images {
     uuid user_id PK, FK
@@ -78,6 +90,7 @@ erDiagram
 | `access_requests` | Each request to get in, with its optional message and who decided it, when | `V1`; UUIDs in `V3` |
 | `name_changes` | Every rename: the name before it, when, and whether its owner hid it. Both the previous names and the rename limit read it | `V3` |
 | `profile_accounts` | "Find me on": up to 8 accounts on other networks, one per network, in the owner's order | `V3` |
+| `profile_comments` | Comments on profiles, and replies one level deep (a reply always points at a comment that answers nothing). The owner's switch is `users.comments_on`: off hides them, without deleting | `V4` |
 | `profile_images` | The picture and the banner, as the API re-encoded them; their versions are on `users`, so the room and `/api/me` read them without another query | `V3` |
 | `spring_session`, `spring_session_attributes` | Server-side sessions, in [Spring Session JDBC](https://docs.spring.io/spring-session/reference/)'s official schema | `V2` |
 
@@ -103,6 +116,8 @@ The code checks these too, but the database is the last word, even with two requ
 | **One code per person, and only letters of the alphabet** | `users.code` is `unique`, with a `check` on `^[0-9A-HJKMNP-TV-Z]{8}$` |
 | One account per network, `https` links only | `profile_accounts`' key is `(user_id, network)`; a `check` on `url` |
 | A person's names, accounts and images go with them | `… on delete cascade` on each |
+| A comment's replies go with it; comments go with the profile's owner and with their author | `profile_comments`' three keys are `on delete cascade` |
+| One code per comment, from the same alphabet | `profile_comments.code` is `unique`, with the same `check` |
 
 `PersistenceTest` checks the email and code rules and the pending-request index against a real PostgreSQL: lowercase emails, duplicate emails and codes refused, a code outside the alphabet refused, a second pending request refused, a new one allowed after a decline ([Testing](testing.md#persistence-tests)).
 

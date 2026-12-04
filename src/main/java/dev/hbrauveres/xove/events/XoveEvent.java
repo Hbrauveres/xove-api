@@ -97,6 +97,22 @@ public sealed interface XoveEvent {
     record ProfileChanged(ProfileView profile, @JsonIgnore Audience audience) implements XoveEvent {
     }
 
+    /** The comments on {@code code}'s profile changed (one added or deleted, or turned off or on): read them again. */
+    @Name("comments.changed")
+    record CommentsChanged(String code) implements XoveEvent {
+        public Audience audience() { return Audience.members(); }
+    }
+
+    /**
+     * Someone ({@code by}, with their {@code name} and {@code picture}) left a comment on the profile of
+     * {@code code}, who alone hears it, for their bell; {@code reply} when it answers another comment.
+     */
+    @Name("comment.added")
+    record CommentAdded(String code, String by, String name, String picture, Instant at, boolean reply)
+            implements XoveEvent {
+        public Audience audience() { return Audience.person(code); }
+    }
+
     /**
      * Where this person stands with the room: {@code in}, {@code waiting} at a place, {@code offered}
      * until a time, or {@code out} (no seat and no place: their page asks again).

@@ -15,6 +15,8 @@ import dev.hbrauveres.xove.user.UserStatus;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
@@ -252,6 +254,7 @@ public class ProfileService {
                 accounts.findByUserIdOrderByPositionAsc(person.getId()).stream().map(ProfileAccount::view).toList(),
                 ImageAddress.of(person.getCode(), "picture", person.getPictureVersion()),
                 ImageAddress.of(person.getCode(), "banner", person.getBannerVersion()),
+                LocalDate.ofInstant(person.getCreatedAt(), ZoneOffset.UTC),
                 hidden);
     }
 

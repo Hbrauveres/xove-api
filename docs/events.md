@@ -30,6 +30,8 @@ The audience says who hears it: **members**, **members not admins**, the **seate
 | `person.left` | seated | `code` | This person left the room |
 | `person.changed` | members | `code`, `name`, `picture` | This person's name or picture changed |
 | `profile.changed` | members not admins; admins | `profile` | This member's profile, as each reads it (admins also see hidden names) |
+| `comments.changed` | members | `code` | The comments on this person's profile changed (added, deleted, turned off or on): read them again |
+| `comment.added` | person (the profile's owner) | `code`, `by`, `name`, `picture`, `at`, `reply` | Someone (`by`) left a comment, or a reply, on my profile: for my bell. Not sent for my own |
 | `seat.updated` | person | `status`, `place`, `until`, `seconds` | Where I stand: `in`, `waiting` (with `place`), `offered` (until then) or `out` |
 | `access.updated` | person | `status` | My access: `PENDING`, `MEMBER`, `DECLINED` or `NONE` |
 | `access.requested` | admins | `request` | Someone asks for access |

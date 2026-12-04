@@ -42,6 +42,7 @@ One package per part of the domain, under `dev.hbrauveres.xove`. Each holds its 
 | `auth` | What happens after Google confirms who you are, `/api/me`, turning the signed-in account into a `User` | `LoginSuccessHandler`, `AdminAuthoritiesMapper`, `CurrentUser`, `MeController` |
 | `user` | Users, their status (`NONE`, `PENDING`, `MEMBER`, `DECLINED`) and their code; the name rules; who's in the room by name and picture | `User`, `UserService`, `Codes`, `NameRules`, `PeopleDirectory` |
 | `profile` | Profiles: reading a member's, changing your own (name with its limit, previous names, About, accounts, images), and the search | `ProfileService`, `ProfileController`, `ImageCheck`, `SearchLimit` |
+| `comment` | Comments on profiles: reading, leaving, replying, deleting, the owner's switch | `CommentService`, `CommentController`, `ProfileComment` |
 | `access` | Every rule about who gets in: requesting, approving, declining, removing | `AccessService`, `AccessRequestController`, `AccessRequest` |
 | `admin` | The admin endpoints, on top of `access` | `AdminController` |
 | `room` | The seats and the queue | `RoomSeats` (plain Java), `RoomController` |
