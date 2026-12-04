@@ -12,7 +12,6 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -44,14 +43,6 @@ public class StreamsController {
         this.seats = seats;
         this.watching = watching;
         this.currentUser = currentUser;
-    }
-
-    @Operation(summary = "The live streams, the seats, who watches what and who's here",
-            description = "Members. A tab's event stream (GET /api/events) starts with the same and follows every change.")
-    @GetMapping
-    public StreamsView current(@AuthenticationPrincipal OidcUser google) {
-        User me = currentUser.member(google);
-        return view(me);
     }
 
     /**

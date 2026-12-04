@@ -40,9 +40,6 @@ public class LiveKitWebhookController {
     /** The LiveKit track sources that are streams: their sound goes with the screen. */
     private static final Set<String> STREAM_SOURCES = Set.of("SCREEN_SHARE", "CAMERA");
 
-    /** LiveKit's reason when the browser left on purpose (the tab closed); anything else is a drop. */
-    private static final String CLOSED_TAB = "CLIENT_INITIATED";
-
     private final LiveKitWebhookVerifier verifier;
     private final Streams streams;
     private final RoomSeats seats;
@@ -101,9 +98,8 @@ public class LiveKitWebhookController {
                 if (streams.connectionLeft(code, participantSid)) {
                     log.info("streams ended: {} left ({})", code, participantSid);
                 }
-                String reason = event.participant().disconnectReason();
-                log.info("{} left ({}), reason {}", code, participantSid, reason);
-                seats.left(code, participantSid, CLOSED_TAB.equals(reason));
+                // Their seat follows their tab's event stream, not the video (workspace spec 0282).
+                log.info("{} left ({}), reason {}", code, participantSid, event.participant().disconnectReason());
                 // A page that's still there hears it cleared, and reports it again (spec 0104).
                 watching.clear(code);
             }

@@ -1,6 +1,8 @@
 package dev.hbrauveres.xove.stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -19,14 +21,21 @@ import dev.hbrauveres.xove.user.User;
 import dev.hbrauveres.xove.user.UserRepository;
 import dev.hbrauveres.xove.user.UserService;
 import dev.hbrauveres.xove.user.UserStatus;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.ResultHandler;
+import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,8 +53,16 @@ class StreamsControllerTest {
     @Autowired Streams streams;
     @Autowired RoomSeats seats;
     @Autowired Watching watching;
+    @Autowired dev.hbrauveres.xove.events.EventHub hub;
 
     MockMvc mvc;
+
+    /** Every tab opened by {@link #room} closes, so no test starts with someone else's streams. */
+    @AfterEach
+    void closeEveryTab() {
+        hub.stop();
+        hub.start();
+    }
 
     @BeforeEach
     void setUp() {
@@ -64,14 +81,23 @@ class StreamsControllerTest {
 
     // ---- who gets in ----
 
+    /**
+     * The room is followed on each tab's event stream; the old poll and its "leave" are gone (workspace
+     * spec 0282). The streams' path stays for starting one, so asking it for the room is a 405.
+     */
+    @Test
+    void theOldPollIsGone() throws Exception {
+        mvc.perform(get("/api/streams").with(as("sub-friend"))).andExpect(status().isMethodNotAllowed());
+        mvc.perform(post("/api/room/leave").with(as("sub-friend")).with(csrf())).andExpect(status().isNotFound());
+    }
+
     @Test
     void signedOutGets401() throws Exception {
-        mvc.perform(get("/api/streams")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/streams").with(csrf())).andExpect(status().isUnauthorized());
     }
 
     @Test
     void nonMembersGet403() throws Exception {
-        mvc.perform(get("/api/streams").with(as("sub-stranger"))).andExpect(status().isForbidden());
         start("sub-stranger", "screen").andExpect(status().isForbidden());
     }
 
@@ -88,11 +114,11 @@ class StreamsControllerTest {
     void listsEveryoneSeatedWithWhenTheyArrived() throws Exception {
         mvc.perform(post("/api/room/enter").with(as("sub-m1")).with(csrf()));
         // Not in the room yet: nothing about who's here.
-        mvc.perform(get("/api/streams").with(as("sub-friend"))).andExpect(jsonPath("$.here").isEmpty());
+        room("sub-friend").andExpect(jsonPath("$.here").isEmpty());
 
         mvc.perform(post("/api/room/enter").with(as("sub-friend")).with(csrf()));
 
-        mvc.perform(get("/api/streams").with(as("sub-friend")))
+        room("sub-friend")
                 .andExpect(jsonPath("$.here.length()").value(2))
                 .andExpect(jsonPath("$.here[?(@.mine == true)].code").value(idOf("sub-friend")))
                 .andExpect(jsonPath("$.here[?(@.mine == false)].code").value(idOf("sub-m1")))
@@ -103,17 +129,17 @@ class StreamsControllerTest {
 
     @Test
     void nobodyIsSharingAtFirst() throws Exception {
-        mvc.perform(get("/api/streams").with(as("sub-friend")))
+        room("sub-friend")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.streams").isEmpty())
                 .andExpect(jsonPath("$.free").value(6))
                 .andExpect(jsonPath("$.places").value(6));
     }
 
-    // Spec 0060: only someone in the room can start a stream, and the poll says if you're in.
+    // Spec 0060: only someone in the room can start a stream, and the room says if you're in.
     @Test
     void startingWithoutASeatIsRefused() throws Exception {
-        mvc.perform(get("/api/streams").with(as("sub-friend"))).andExpect(jsonPath("$.seated").value(false));
+        room("sub-friend").andExpect(jsonPath("$.seated").value(false));
 
         mvc.perform(post("/api/streams").with(as("sub-friend")).with(csrf())
                         .contentType("application/json").content(body("sub-friend", "screen", "")))
@@ -121,7 +147,7 @@ class StreamsControllerTest {
                 .andExpect(jsonPath("$.detail").value("Enter the room first."));
 
         mvc.perform(post("/api/room/enter").with(as("sub-friend")).with(csrf()));
-        mvc.perform(get("/api/streams").with(as("sub-friend"))).andExpect(jsonPath("$.seated").value(true));
+        room("sub-friend").andExpect(jsonPath("$.seated").value(true));
     }
 
     @Test
@@ -137,7 +163,7 @@ class StreamsControllerTest {
                 .andExpect(jsonPath("$.streams[0].mine").value(true))
                 .andExpect(jsonPath("$.free").value(5));
 
-        mvc.perform(get("/api/streams").with(as("sub-admin")))
+        room("sub-admin")
                 .andExpect(jsonPath("$.streams[0].name").value("Friend"))
                 .andExpect(jsonPath("$.streams[0].mine").value(false));
     }
@@ -175,7 +201,7 @@ class StreamsControllerTest {
 
         start("sub-admin", "screen");
 
-        mvc.perform(get("/api/streams").with(as("sub-friend")))
+        room("sub-friend")
                 .andExpect(jsonPath("$.streams.length()").value(2));
     }
 
@@ -241,7 +267,7 @@ class StreamsControllerTest {
                 .andExpect(jsonPath("$.streams[0].settings.quality").value("720p"))
                 .andExpect(jsonPath("$.streams[0].settings.mode").value("sharp"));
 
-        mvc.perform(get("/api/streams").with(as("sub-admin")))
+        room("sub-admin")
                 .andExpect(jsonPath("$.streams[0].settings.quality").value("720p"));
     }
 
@@ -270,7 +296,7 @@ class StreamsControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.streams[0].settings.quality").value("480p"));
 
-        mvc.perform(get("/api/streams").with(as("sub-admin")))
+        room("sub-admin")
                 .andExpect(jsonPath("$.streams[0].settings.quality").value("480p"))
                 .andExpect(jsonPath("$.streams[0].settings.mode").value("sharp"));
     }
@@ -310,7 +336,7 @@ class StreamsControllerTest {
         start("sub-m1", "screen").andExpect(status().isOk());
         mvc.perform(post("/api/room/enter").with(as("sub-m2")).with(csrf()));
 
-        mvc.perform(get("/api/streams").with(as("sub-friend")))
+        room("sub-friend")
                 .andExpect(jsonPath("$.seats.total").value(20))
                 .andExpect(jsonPath("$.seats.taken").value(2))
                 .andExpect(jsonPath("$.seats.waiting").value(0))
@@ -325,13 +351,13 @@ class StreamsControllerTest {
 
         watch("sub-m2", "{\"sharerCode\":\"" + m1 + "\",\"kind\":\"screen\"}").andExpect(status().isNoContent());
 
-        mvc.perform(get("/api/streams").with(as("sub-friend")))
+        room("sub-friend")
                 .andExpect(jsonPath("$.watching.length()").value(1))
                 .andExpect(jsonPath("$.watching[0].code").value(idOf("sub-m2")))
                 .andExpect(jsonPath("$.watching[0].sharerCode").value(m1))
                 .andExpect(jsonPath("$.watching[0].kind").value("screen"))
                 .andExpect(jsonPath("$.watching[0].mine").value(false));
-        mvc.perform(get("/api/streams").with(as("sub-m2"))).andExpect(jsonPath("$.watching[0].mine").value(true));
+        room("sub-m2").andExpect(jsonPath("$.watching[0].mine").value(true));
     }
 
     @Test
@@ -342,7 +368,7 @@ class StreamsControllerTest {
 
         watch("sub-m2", "{}").andExpect(status().isNoContent());
 
-        mvc.perform(get("/api/streams").with(as("sub-friend"))).andExpect(jsonPath("$.watching").isEmpty());
+        room("sub-friend").andExpect(jsonPath("$.watching").isEmpty());
     }
 
     @Test
@@ -351,10 +377,10 @@ class StreamsControllerTest {
 
         watch("sub-m3", "{\"sharerCode\":\"" + idOf("sub-m1") + "\",\"kind\":\"screen\"}").andExpect(status().isNoContent());
 
-        mvc.perform(get("/api/streams").with(as("sub-friend"))).andExpect(jsonPath("$.watching").isEmpty());
+        room("sub-friend").andExpect(jsonPath("$.watching").isEmpty());
         // Not even kept for later: seating them afterwards lists nothing.
         mvc.perform(post("/api/room/enter").with(as("sub-m3")).with(csrf()));
-        mvc.perform(get("/api/streams").with(as("sub-friend"))).andExpect(jsonPath("$.watching").isEmpty());
+        room("sub-friend").andExpect(jsonPath("$.watching").isEmpty());
     }
 
     @Test
@@ -384,6 +410,40 @@ class StreamsControllerTest {
         return users.findByGoogleSubject(subject).orElseThrow().getCode();
     }
 
+
+    /**
+     * The room as this person's tab sees it, the snapshot its event stream starts with (workspace spec
+     * 0282), answered as the old poll was, so the checks read it the same way.
+     */
+    private ResultActions room(String subject) throws Exception {
+        String stream = mvc.perform(get("/api/events").accept(MediaType.TEXT_EVENT_STREAM).with(as(subject)))
+                .andReturn().getResponse().getContentAsString();
+        String snapshot = stream.lines().filter(line -> line.startsWith("data:")).findFirst().orElseThrow();
+        Object room = JsonPath.parse(snapshot.substring("data:".length())).read("$.room");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.getWriter().write(JsonPath.parse(room).jsonString());
+        MvcResult result = mock(MvcResult.class);
+        when(result.getResponse()).thenReturn(response);
+        return new ResultActions() {
+            @Override
+            public ResultActions andExpect(ResultMatcher matcher) throws Exception {
+                matcher.match(result);
+                return this;
+            }
+
+            @Override
+            public ResultActions andDo(ResultHandler handler) throws Exception {
+                handler.handle(result);
+                return this;
+            }
+
+            @Override
+            public MvcResult andReturn() {
+                return result;
+            }
+        };
+    }
 
     private ResultActions start(String subject, String kind) throws Exception {
         return start(subject, kind, "");

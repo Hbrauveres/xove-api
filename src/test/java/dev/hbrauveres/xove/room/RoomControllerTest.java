@@ -102,7 +102,6 @@ class RoomControllerTest {
         enter("sub-m21");
 
         mvc.perform(post("/api/room/cancel").with(as("sub-m21")).with(csrf())).andExpect(status().isNoContent());
-        mvc.perform(post("/api/room/leave").with(as("sub-m21")).with(csrf())).andExpect(status().isNoContent());
 
         enter("sub-m21").andExpect(jsonPath("$.place").value(1));
     }

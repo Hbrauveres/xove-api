@@ -7,8 +7,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * The room as one person sees it: the streams, the seats, who watches what and, for someone with a
- * seat, who's here (spec 0158). The same for {@code GET /api/streams}, a stream's answer and a tab's
- * snapshot (workspace spec 0282).
+ * seat, who's here (spec 0158). The same for a stream action's answer and a tab's snapshot (workspace
+ * spec 0282).
  */
 @Component
 public class RoomViews {

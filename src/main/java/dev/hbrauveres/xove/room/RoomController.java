@@ -21,8 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Getting a seat in the room, or waiting for one (spec 0060). Members only.
  * Entering, once, makes the seat or the place; being here is having a tab's event stream open, and
- * every change is told to the room as events (workspace spec 0282). An older page still calls "enter"
- * every couple of seconds while it waits.
+ * every change is told to the room as events (workspace spec 0282).
  */
 @RestController
 @RequestMapping("/api/room")
@@ -79,16 +78,6 @@ public class RoomController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void cancel(@AuthenticationPrincipal OidcUser google) {
         seats.cancel(currentUser.member(google).getCode());
-        events.changed();
-    }
-
-    /** The waiting page is closing: the place is kept for 30 seconds. */
-    @Operation(summary = "The waiting page is closing: keep my place 30 seconds", description = "Members.")
-    @PostMapping("/leave")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void leave(@AuthenticationPrincipal OidcUser google) {
-        User me = currentUser.member(google);
-        seats.leave(me.getCode());
         events.changed();
     }
 

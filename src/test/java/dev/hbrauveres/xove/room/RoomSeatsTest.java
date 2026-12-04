@@ -54,7 +54,7 @@ class RoomSeatsTest {
     @Test
     void aKeptSeatStillCountsAsTaken() {
         fillTheRoom();
-        seats.left(ANA, "PA_ana", true);
+        seats.disconnected(ANA);
 
         assertThat(seats.occupancy().taken()).isEqualTo(2);
         wait(31);
@@ -80,8 +80,9 @@ class RoomSeatsTest {
         Instant at = clock.instant();
         fillTheRoom();
         wait(600);
-        seats.left(ANA, "PA_ana", true);
+        seats.disconnected(ANA);
         wait(10);
+        seats.connected(ANA);
         seats.enter(ANA);
         seats.joined(ANA, "PA_ana2");
 
@@ -91,7 +92,7 @@ class RoomSeatsTest {
     @Test
     void comingBackAfterTheSeatRanOutArrivesAgain() {
         fillTheRoom();
-        seats.left(ANA, "PA_ana", true);
+        seats.disconnected(ANA);
         wait(31);
         Instant back = clock.instant();
         seats.enter(ANA);
@@ -150,58 +151,6 @@ class RoomSeatsTest {
 
     // ---- leaving the room keeps the seat for a while ----
 
-    @Test
-    void closingTheTabKeepsTheSeatFor30Seconds() {
-        fillTheRoom();
-        seats.enter(CAIO);
-
-        seats.left(ANA, "PA_ana", true);
-        wait(29);
-        seats.enter(CAIO);
-        assertThat(seats.isSeated(ANA)).isTrue();
-        assertThat(seats.enter(CAIO)).isEqualTo(SeatStatus.waiting(1));
-
-        wait(1);
-        assertThat(seats.isSeated(ANA)).isFalse();
-    }
-
-    @Test
-    void aDroppedConnectionKeepsTheSeatFor60Seconds() {
-        fillTheRoom();
-
-        seats.left(ANA, "PA_ana", false);
-        wait(59);
-        assertThat(seats.isSeated(ANA)).isTrue();
-        wait(1);
-        assertThat(seats.isSeated(ANA)).isFalse();
-    }
-
-    @Test
-    void comingBackInTimeKeepsTheSameSeatAndNobodyMoves() {
-        fillTheRoom();
-        seats.enter(CAIO);
-        seats.left(ANA, "PA_ana", false);
-        wait(50);
-
-        assertThat(seats.enter(ANA)).isEqualTo(SeatStatus.in());
-        seats.joined(ANA, "PA_ana2");
-        wait(120);
-
-        assertThat(seats.isSeated(ANA)).isTrue();
-        assertThat(seats.enter(CAIO)).isEqualTo(SeatStatus.waiting(1));
-    }
-
-    @Test
-    void anOldConnectionLeavingDoesNotStartTheCountdown() {
-        seats.enter(ANA);
-        seats.joined(ANA, "PA_new_tab");
-
-        seats.left(ANA, "PA_old_tab", true);
-        wait(120);
-
-        assertThat(seats.isSeated(ANA)).isTrue();
-    }
-
     // After an API restart, LiveKit doesn't say "joined" again: the room's page says it's connected.
     @Test
     void enteringFromALiveConnectionConfirmsTheSeat() {
@@ -209,7 +158,7 @@ class RoomSeatsTest {
         wait(120);
         assertThat(seats.isSeated(ANA)).isTrue();
 
-        seats.left(ANA, "PA_ana", true);
+        seats.disconnected(ANA);
         wait(30);
         assertThat(seats.isSeated(ANA)).isFalse();
     }
@@ -230,7 +179,7 @@ class RoomSeatsTest {
     void anOfferSaysHowManySecondsAreLeft() {
         fillTheRoom();
         seats.enter(CAIO);
-        seats.left(ANA, "PA_ana", true);
+        seats.disconnected(ANA);
         wait(30);
         seats.enter(CAIO);
 
@@ -253,7 +202,7 @@ class RoomSeatsTest {
         fillTheRoom();
         seats.enter(CAIO);
         seats.enter(DORA);
-        seats.left(ANA, "PA_ana", true);
+        seats.disconnected(ANA);
         wait(30);
 
         assertThat(seats.enter(CAIO)).isEqualTo(SeatStatus.offered(clock.instant().plusSeconds(60), clock.instant()));
@@ -265,7 +214,7 @@ class RoomSeatsTest {
         fillTheRoom();
         seats.enter(CAIO);
         seats.enter(DORA);
-        seats.left(ANA, "PA_ana", true);
+        seats.disconnected(ANA);
         wait(30);
         seats.enter(CAIO);
 
@@ -288,7 +237,7 @@ class RoomSeatsTest {
         fillTheRoom();
         seats.enter(CAIO);
         seats.enter(DORA);
-        seats.left(ANA, "PA_ana", true);
+        seats.disconnected(ANA);
         wait(30);
         seats.enter(CAIO);
 
@@ -309,7 +258,7 @@ class RoomSeatsTest {
         seats.enter(CAIO);
         seats.enter(DORA);
         // Caio's connection drops: he stops polling, and keeps his place for 90 seconds.
-        seats.left(ANA, "PA_ana", true);
+        seats.disconnected(ANA);
         wait(30);
 
         assertThat(seats.enter(DORA)).isEqualTo(SeatStatus.waiting(2));
@@ -325,7 +274,7 @@ class RoomSeatsTest {
         fillTheRoom();
         seats.enter(CAIO);
         seats.enter(DORA);
-        seats.left(ANA, "PA_ana", true);
+        seats.disconnected(ANA);
         wait(30);
         seats.enter(CAIO);
 
@@ -341,8 +290,8 @@ class RoomSeatsTest {
         fillTheRoom();
         seats.enter(CAIO);
         seats.enter(DORA);
-        seats.left(ANA, "PA_ana", true);
-        seats.left(BRUNO, "PA_bruno", true);
+        seats.disconnected(ANA);
+        seats.disconnected(BRUNO);
         wait(30);
 
         assertThat(seats.enter(CAIO)).isEqualTo(SeatStatus.offered(clock.instant().plusSeconds(60), clock.instant()));
@@ -353,80 +302,28 @@ class RoomSeatsTest {
     void anOfferedSeatIsntGivenToSomeoneNew() {
         fillTheRoom();
         seats.enter(CAIO);
-        seats.left(ANA, "PA_ana", true);
+        seats.disconnected(ANA);
         wait(30);
         seats.enter(CAIO);
 
         assertThat(seats.enter(DORA)).isEqualTo(SeatStatus.waiting(2));
     }
 
-    // ---- leaving the queue keeps the place for a while ----
-
-    @Test
-    void closingTheWaitingTabKeepsThePlaceFor30Seconds() {
-        fillTheRoom();
-        seats.enter(CAIO);
-        seats.enter(DORA);
-
-        seats.leave(CAIO);
-        wait(29);
-        seats.enter(DORA);
-        assertThat(seats.enter(DORA)).isEqualTo(SeatStatus.waiting(2));
-        wait(1);
-
-        assertThat(seats.enter(DORA)).isEqualTo(SeatStatus.waiting(1));
-    }
-
-    @Test
-    void withoutPollsThePlaceIsKeptFor90Seconds() {
-        fillTheRoom();
-        seats.enter(CAIO);
-        seats.enter(DORA);
-
-        for (int i = 0; i < 44; i++) {
-            wait(2);
-            seats.enter(DORA);
-        }
-        assertThat(seats.enter(DORA)).isEqualTo(SeatStatus.waiting(2));
-        wait(2);
-
-        assertThat(seats.enter(DORA)).isEqualTo(SeatStatus.waiting(1));
-    }
-
-    // Chrome lets a tab hidden for 5 minutes poll about once a minute: it keeps its place.
-    @Test
-    void aBackgroundTabPollingOnceAMinuteKeepsItsPlace() {
-        fillTheRoom();
-        seats.enter(CAIO);
-        seats.enter(DORA);
-
-        for (int i = 0; i < 10; i++) {
-            wait(61);
-            seats.enter(DORA);
-            assertThat(seats.enter(CAIO)).isEqualTo(SeatStatus.waiting(1));
-        }
-    }
+    // ---- leaving the queue keeps the place for a while (its tab's stream, below) ----
 
     @Test
     void comingBackToTheQueueInTimeKeepsTheSamePlace() {
         fillTheRoom();
         seats.enter(CAIO);
         seats.enter(DORA);
-        seats.leave(CAIO);
+        seats.disconnected(CAIO);
         wait(20);
+        seats.connected(CAIO);
 
         assertThat(seats.enter(CAIO)).isEqualTo(SeatStatus.waiting(1));
         wait(40);
         seats.enter(CAIO);
         assertThat(seats.enter(DORA)).isEqualTo(SeatStatus.waiting(2));
-    }
-
-    @Test
-    void leavingWhenNotInTheQueueDoesNothing() {
-        seats.leave(ANA);
-        seats.cancel(ANA);
-
-        assertThat(seats.enter(ANA)).isEqualTo(SeatStatus.in());
     }
 
     // ---- presence: an open event stream (workspace spec 0282) ----
@@ -483,26 +380,6 @@ class RoomSeatsTest {
 
         assertThat(seats.standing(CAIO)).isNull();
         assertThat(seats.standing(DORA)).isEqualTo(SeatStatus.waiting(1));
-    }
-
-    @Test
-    void videoDroppingWhileTheStreamIsOpenKeepsTheSeat() {
-        fillTheRoom();
-        seats.connected(ANA);
-
-        seats.left(ANA, "PA_ana", false);
-        wait(600);
-
-        assertThat(seats.isSeated(ANA)).isTrue();
-    }
-
-    @Test
-    void someoneWithoutAStreamStillFollowsTheVideosRules() {
-        fillTheRoom();
-        seats.left(ANA, "PA_ana", true);
-        wait(30);
-
-        assertThat(seats.isSeated(ANA)).isFalse();
     }
 
     @Test

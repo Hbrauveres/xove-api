@@ -947,56 +947,7 @@
         "tags" : [ "room-controller" ]
       }
     },
-    "/api/room/leave" : {
-      "post" : {
-        "description" : "Members.",
-        "operationId" : "leave",
-        "responses" : {
-          "204" : {
-            "description" : "No Content"
-          },
-          "401" : {
-            "description" : "Not signed in (no body)"
-          },
-          "403" : {
-            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
-          }
-        },
-        "security" : [ {
-          "session" : [ ]
-        } ],
-        "summary" : "The waiting page is closing: keep my place 30 seconds",
-        "tags" : [ "room-controller" ]
-      }
-    },
     "/api/streams" : {
-      "get" : {
-        "description" : "Members. A tab's event stream (GET /api/events) starts with the same and follows every change.",
-        "operationId" : "current",
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/StreamsView"
-                }
-              }
-            },
-            "description" : "OK"
-          },
-          "401" : {
-            "description" : "Not signed in (no body)"
-          },
-          "403" : {
-            "description" : "Not allowed: problem details for a member call from a non-member; Spring's error body for an admin call"
-          }
-        },
-        "security" : [ {
-          "session" : [ ]
-        } ],
-        "summary" : "The live streams, the seats, who watches what and who's here",
-        "tags" : [ "streams-controller" ]
-      },
       "post" : {
         "description" : "Members with a seat.",
         "operationId" : "start",

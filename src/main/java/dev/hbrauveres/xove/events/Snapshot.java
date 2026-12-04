@@ -13,7 +13,7 @@ import java.util.List;
  *
  * @param me    who's signed in, as {@code GET /api/me} answers
  * @param seat  where they stand with the room; null with no seat and no place
- * @param room  the room as {@code GET /api/streams} answers; null for someone who isn't a member
+ * @param room  the room as a stream action answers it ({@link dev.hbrauveres.xove.stream.RoomViews}); null for someone who isn't a member
  * @param admin the admin's two lists; null for everyone else
  */
 public record Snapshot(MeResponse me, SeatStatus seat, StreamsView room, Admin admin) {
