@@ -32,6 +32,8 @@ public class TestcontainersConfiguration {
     DynamicPropertyRegistrar kafkaGivesUpQuickly() {
         return registry -> {
             registry.add("spring.kafka.properties.default.api.timeout.ms", () -> "2000");
+            // The admin client refuses a default.api.timeout.ms under its request timeout (30 s).
+            registry.add("spring.kafka.admin.properties.request.timeout.ms", () -> "2000");
             registry.add("spring.kafka.producer.properties.max.block.ms", () -> "2000");
             registry.add("spring.kafka.admin.close-timeout", () -> "2s");
         };

@@ -23,6 +23,8 @@ import dev.hbrauveres.xove.events.RoomEvents;
 import java.time.Duration;
 import java.util.regex.Pattern;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
+import org.springframework.kafka.test.utils.ContainerTestUtils;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.junit.jupiter.api.BeforeEach;
@@ -64,6 +66,7 @@ class NoIdsLeaveTheApiTest {
 
     @Autowired CapturedEvents captured;
     @Autowired RoomEvents roomEvents;
+    @Autowired KafkaListenerEndpointRegistry listeners;
     @Autowired WebApplicationContext context;
     @Autowired UserService userService;
     @Autowired UserRepository users;
@@ -153,6 +156,8 @@ class NoIdsLeaveTheApiTest {
     /** The room's events, as they come back from Kafka to the tabs: codes, never ids. */
     @Test
     void theRoomsEventsUseCodes() {
+        // The listener reads from the newest event: it must have joined the topic before the change.
+        ContainerTestUtils.waitForAssignment(listeners.getListenerContainer("xove-events"), 1);
         captured.clear();
         streams.start(bruno.getCode(), StreamKind.CAMERA, new SharingConnection("PA_bruno", "TR_bruno"),
                 StreamSettings.defaultFor(StreamKind.CAMERA));
