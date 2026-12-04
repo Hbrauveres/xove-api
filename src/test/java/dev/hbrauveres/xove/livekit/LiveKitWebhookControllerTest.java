@@ -1,11 +1,8 @@
 package dev.hbrauveres.xove.livekit;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import dev.hbrauveres.xove.TestcontainersConfiguration;
@@ -75,8 +72,7 @@ class LiveKitWebhookControllerTest {
 
         send(left(ana, "PA_ana")).andExpect(status().isOk());
 
-        mvc.perform(get("/api/streams").with(oidcLogin().idToken(t -> t.subject("sub-bruno"))))
-                .andExpect(jsonPath("$.streams").isEmpty());
+        assertThat(streams.all()).isEmpty();
     }
 
     // 0038 AC-2
@@ -218,33 +214,20 @@ class LiveKitWebhookControllerTest {
 
     // ---- seats (spec 0060) ----
 
-    // AC-4: the streams end at once, the seat is kept for 30 seconds after a closed tab.
+    // AC-4: the streams end at once. The seat follows its person's tab, their event stream (workspace
+    // spec 0282), not their video: LiveKit's "left" starts no countdown.
     @Test
-    void closingTheTabEndsTheStreamsAndKeepsTheSeatFor30Seconds() throws Exception {
+    void closingTheTabEndsTheStreamsAndLeavesTheSeatToTheEventStream() throws Exception {
         seats.enter(ana.getCode());
         send(joined(ana, "PA_ana")).andExpect(status().isOk());
         assertThat(seats.keptUntil(ana.getCode())).isEmpty();
         anaShares();
 
-        Instant before = Instant.now();
         send(left(ana, "PA_ana", "CLIENT_INITIATED")).andExpect(status().isOk());
 
         assertThat(streams.all()).isEmpty();
         assertThat(seats.isSeated(ana.getCode())).isTrue();
-        assertThat(seats.keptUntil(ana.getCode())).hasValueSatisfying(until ->
-                assertThat(until).isBetween(before.plusSeconds(30), Instant.now().plusSeconds(30)));
-    }
-
-    @Test
-    void aDroppedConnectionKeepsTheSeatFor60Seconds() throws Exception {
-        seats.enter(ana.getCode());
-        send(joined(ana, "PA_ana"));
-
-        Instant before = Instant.now();
-        send(left(ana, "PA_ana")).andExpect(status().isOk());
-
-        assertThat(seats.keptUntil(ana.getCode())).hasValueSatisfying(until ->
-                assertThat(until).isBetween(before.plusSeconds(60), Instant.now().plusSeconds(60)));
+        assertThat(seats.keptUntil(ana.getCode())).isEmpty();
     }
 
     @Test

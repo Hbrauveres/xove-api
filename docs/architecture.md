@@ -121,7 +121,6 @@ sequenceDiagram
 - **Entering:** the room page asks for a seat (`POST /api/room/enter`). With one free and nobody waiting, you're in. Otherwise the waiting screen shows your place, which moves as events (`seat.updated`); it asks once.
 - **A free seat is offered** to the first in the queue: a popup with "Enter room" and "Cancel", and 60 seconds to answer (the tab's title says "Your turn"). The seat is held for them meanwhile. "Cancel" leaves the queue; no answer moves them to the end, and the next person gets the popup.
 - **Being here is having the event stream open** ([Events](events.md)). While a person's page holds it, their seat or place is theirs with no other request, and the video dropping changes nothing (the page reconnects it). When their last stream closes (the tab closed, the connection dropped), both are **kept 30 seconds**, then given up.
-- **A page without an event stream** (one still on the version before it) keeps the older rules until it's updated: a seat kept 30 s after LiveKit's `participant_left` for a closed tab (`CLIENT_INITIATED`) and 60 s for a drop; a place in the queue kept 30 s after `POST /api/room/leave`, or 90 s after its last `POST /api/room/enter`.
 - **A seat never used** (a token handed out, nobody joined LiveKit) is given up after 60 seconds.
 - **Deadlines run out on time,** with no request: the API schedules the next one (a kept seat, an offer, a seat never used), and tells the room what changed then ([Events](events.md#inside-the-api)).
 
@@ -149,7 +148,7 @@ Where this state lives, and what a restart does to it: [Memory and the database]
 | Event | What the API does |
 | --- | --- |
 | `participant_joined` | The seat is used (`RoomSeats.joined`) |
-| `participant_left` | That connection's streams end (`Streams.connectionLeft`); what they watched is forgotten. For a page without an event stream, the seat is kept 30 s when the tab was closed (`CLIENT_INITIATED`), 60 s for anything else (`RoomSeats.left`) |
+| `participant_left` | That connection's streams end (`Streams.connectionLeft`); what they watched is forgotten. The seat isn't touched: it follows its person's event stream |
 | `track_unpublished` | That screen or camera ends (`Streams.trackUnpublished`) |
 
 After each one, the room's changes go out as events. Each environment has its own LiveKit server, key pair and room, so nothing signed for one is accepted by another. The API only needs `LIVEKIT_URL`, the key pair and `LIVEKIT_ROOM` ([Getting started](getting-started.md#environment-variables)).

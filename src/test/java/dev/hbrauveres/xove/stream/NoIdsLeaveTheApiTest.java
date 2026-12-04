@@ -102,7 +102,8 @@ class NoIdsLeaveTheApiTest {
 
     @Test
     void theRoomKnowsPeopleOnlyByCode() throws Exception {
-        String body = body("/api/streams", "sub-bruno");
+        // The room reaches a tab in its event stream's snapshot (workspace spec 0282).
+        String body = body("/api/events", "sub-bruno");
 
         assertThat(body).contains(ana.getCode(), bruno.getCode());
         assertNoIds(body);
@@ -126,7 +127,7 @@ class NoIdsLeaveTheApiTest {
 
     @Test
     void everyAnswerAMemberOrAnAdminGetsUsesCodes() throws Exception {
-        String[] reads = {"/api/me", "/api/streams", "/api/me/profile", "/api/people?q=an",
+        String[] reads = {"/api/me", "/api/me/profile", "/api/people?q=an",
             "/api/people/" + ana.getCode()};
         // An admin also gets a person's hidden names.
         for (String subject : new String[] {"sub-bruno", "sub-admin"}) {

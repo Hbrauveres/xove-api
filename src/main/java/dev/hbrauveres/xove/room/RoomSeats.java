@@ -22,19 +22,15 @@ import java.util.stream.Stream;
  * - a LiveKit token is only for someone with a seat, so the room never holds more
  *   than {@code capacity} people, sharers included;
  * - with a free seat and nobody waiting, you're in; otherwise you join the end of the queue;
- * - a seat whose person left is kept for them: 30 seconds after they closed the tab,
- *   60 seconds after their connection dropped; one never used, 60 seconds;
- * - a place in the queue is kept the same way: 30 seconds after "leave" (the tab
- *   closing), 90 seconds after the last poll (a tab in the background may poll only
- *   about once a minute in Chrome: 90 seconds leaves it a margin);
+ * - a seat or a place in the queue is kept 30 seconds after its person's last tab closes (below);
+ *   a seat never used (no LiveKit connection), 60 seconds;
  * - a free seat is offered to the first in the queue, and held for them for 60 seconds,
  *   even while they're away; they accept or cancel; with no answer they go to the
  *   end of the queue and the seat is offered to the next.
  *
  * Presence (workspace spec 0282): someone with a tab's event stream open is here. While they are,
  * their seat or place is theirs with no request at all, and the video dropping changes nothing (the
- * page reconnects it). When their last stream closes, both are kept 30 seconds, then given up. The
- * rules above about the video and the polls apply only to someone without a stream (an older page).
+ * page reconnects it). When their last stream closes, both are kept 30 seconds, then given up.
  *
  * Whatever has run out is tidied away each time someone asks, by the clock; {@link #nextDeadline()}
  * says when the next thing runs out, so the room's events can tidy it then. State lives in memory;
@@ -43,9 +39,6 @@ import java.util.stream.Stream;
 public class RoomSeats {
 
     static final Duration CLOSED_TAB = Duration.ofSeconds(30);
-    static final Duration DROPPED = Duration.ofSeconds(60);
-    /** A waiting page that stopped polling: Chrome lets a hidden tab poll about once a minute. */
-    static final Duration QUEUE_SILENCE = Duration.ofSeconds(90);
     static final Duration NEVER_USED = Duration.ofSeconds(60);
     static final Duration OFFER = Duration.ofSeconds(60);
 
@@ -107,7 +100,6 @@ public class RoomSeats {
             queue.add(waiting);
             makeOffers(now);
         }
-        waiting.lastSeen = now;
         waiting.awayUntil = null;
         return statusOf(waiting);
     }
@@ -131,15 +123,6 @@ public class RoomSeats {
         if (waiting != null) {
             queue.remove(waiting);
             makeOffers(now);
-        }
-    }
-
-    /** The waiting page is closing: the place is kept for 30 seconds. */
-    public synchronized void leave(String code) {
-        Instant now = tidy();
-        Waiting waiting = find(code);
-        if (waiting != null) {
-            waiting.awayUntil = now.plus(CLOSED_TAB);
         }
     }
 
@@ -182,20 +165,6 @@ public class RoomSeats {
     }
 
     /**
-     * LiveKit says this person's connection left the room.
-     *
-     * @param closedTab true when they left on purpose (closed the tab); false when the connection dropped
-     */
-    public synchronized void left(String code, String participantSid, boolean closedTab) {
-        Instant now = tidy();
-        Seat seat = seats.get(code);
-        // With their stream open, the page is there: it connects the video again by itself.
-        if (seat != null && !here.contains(code) && participantSid != null && participantSid.equals(seat.participantSid)) {
-            seat.until = now.plus(closedTab ? CLOSED_TAB : DROPPED);
-        }
-    }
-
-    /**
      * Where this person stands now, without asking for anything: a seat, a place, an offer; or null,
      * with none of these (workspace spec 0282: a tab's snapshot, the room's events).
      */
@@ -221,8 +190,7 @@ public class RoomSeats {
     public synchronized Optional<Instant> nextDeadline() {
         tidy();
         Stream<Instant> ofSeats = seats.values().stream().flatMap(s -> Stream.of(s.until, s.awayUntil));
-        Stream<Instant> ofQueue = queue.stream().flatMap(w -> Stream.of(w.awayUntil, w.offerUntil,
-                here.contains(w.code) ? null : w.lastSeen.plus(QUEUE_SILENCE)));
+        Stream<Instant> ofQueue = queue.stream().flatMap(w -> Stream.of(w.awayUntil, w.offerUntil));
         return Stream.concat(ofSeats, ofQueue).filter(Objects::nonNull).min(Instant::compareTo);
     }
 
@@ -269,8 +237,7 @@ public class RoomSeats {
         Instant now = clock.instant();
         seats.values().removeIf(seat -> (seat.until != null && !now.isBefore(seat.until))
                 || (seat.awayUntil != null && !now.isBefore(seat.awayUntil)));
-        queue.removeIf(w -> (w.awayUntil != null && !now.isBefore(w.awayUntil))
-                || (!here.contains(w.code) && !now.isBefore(w.lastSeen.plus(QUEUE_SILENCE))));
+        queue.removeIf(w -> w.awayUntil != null && !now.isBefore(w.awayUntil));
         List<Waiting> unanswered = queue.stream()
                 .filter(w -> w.offerUntil != null && !now.isBefore(w.offerUntil))
                 .toList();
@@ -334,7 +301,6 @@ public class RoomSeats {
 
     private static final class Waiting {
         final String code;
-        Instant lastSeen;
         Instant awayUntil;
         Instant offerUntil;
 
