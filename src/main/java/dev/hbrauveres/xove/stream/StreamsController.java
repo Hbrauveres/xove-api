@@ -3,11 +3,9 @@ package dev.hbrauveres.xove.stream;
 import dev.hbrauveres.xove.auth.CurrentUser;
 import dev.hbrauveres.xove.room.RoomSeats;
 import dev.hbrauveres.xove.user.Codes;
-import dev.hbrauveres.xove.user.PeopleDirectory;
 import dev.hbrauveres.xove.user.User;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -34,11 +32,11 @@ public class StreamsController {
     private final RoomSeats seats;
     private final Watching watching;
     private final CurrentUser currentUser;
-    private final PeopleDirectory people;
+    private final RoomViews views;
 
     public StreamsController(Streams streams, RoomSeats seats, Watching watching, CurrentUser currentUser,
-                             PeopleDirectory people) {
-        this.people = people;
+                             RoomViews views) {
+        this.views = views;
         this.streams = streams;
         this.seats = seats;
         this.watching = watching;
@@ -138,10 +136,7 @@ public class StreamsController {
     }
 
     private StreamsView view(User me) {
-        boolean seated = seats.isSeated(me.getCode());
-        // Who's here, and since when, only for someone in the room (spec 0158).
-        return StreamsView.of(streams, me.getCode(), seated, seats.occupancy(),
-                watching.current(seats::isSeated, streams), seated ? seats.arrivals() : Map.of(), people);
+        return views.of(me.getCode());
     }
 
     private static StreamKind kindOf(String kind) {

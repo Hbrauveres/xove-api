@@ -1,0 +1,50 @@
+package dev.hbrauveres.xove.events;
+
+import dev.hbrauveres.xove.access.AccessService;
+import dev.hbrauveres.xove.auth.MeResponse;
+import dev.hbrauveres.xove.room.RoomSeats;
+import dev.hbrauveres.xove.stream.RoomViews;
+import dev.hbrauveres.xove.user.User;
+import dev.hbrauveres.xove.user.UserRepository;
+import dev.hbrauveres.xove.user.UserService;
+import dev.hbrauveres.xove.user.UserStatus;
+import java.util.Optional;
+import org.springframework.stereotype.Component;
+
+/**
+ * A snapshot holds what the person's requests would read, by the same rules: the room for members,
+ * the admin's lists for admins, and their own seat and access for everyone.
+ */
+@Component
+public class SnapshotFactory implements Snapshots {
+
+    private final UserRepository users;
+    private final UserService userService;
+    private final RoomSeats seats;
+    private final RoomViews rooms;
+    private final AccessService access;
+
+    public SnapshotFactory(UserRepository users, UserService userService, RoomSeats seats, RoomViews rooms,
+                           AccessService access) {
+        this.users = users;
+        this.userService = userService;
+        this.seats = seats;
+        this.rooms = rooms;
+        this.access = access;
+    }
+
+    @Override
+    public Optional<Snapshot> of(String code) {
+        return users.findByCode(code).map(this::of);
+    }
+
+    private Snapshot of(User user) {
+        boolean admin = userService.isAdmin(user);
+        boolean member = user.getStatus() == UserStatus.MEMBER;
+        return new Snapshot(
+                MeResponse.from(user, admin),
+                member ? seats.standing(user.getCode()) : null,
+                member ? rooms.of(user.getCode()) : null,
+                admin ? new Snapshot.Admin(access.pendingRequests(user), access.members(user)) : null);
+    }
+}

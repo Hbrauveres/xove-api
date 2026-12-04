@@ -51,6 +51,7 @@ class NoIdsLeaveTheApiTest {
     @Autowired Streams streams;
     @Autowired RoomSeats seats;
     @Autowired Watching watching;
+    @Autowired dev.hbrauveres.xove.events.EventHub hub;
 
     MockMvc mvc;
     User ana;
@@ -114,6 +115,25 @@ class NoIdsLeaveTheApiTest {
                 .content("{\"name\":\"Bruno B\"}"), "sub-bruno"));
         assertNoIds(send(post("/api/room/enter"), "sub-bruno"));
         assertNoIds(send(post("/api/livekit/token"), "sub-ana"));
+    }
+
+    /** A tab's stream (workspace spec 0282): its snapshot, for a member and for an admin. */
+    @Test
+    void theEventStreamUsesCodes() throws Exception {
+        for (String subject : new String[] {"sub-bruno", "sub-admin", "sub-asking"}) {
+            String stream = mvc.perform(get("/api/events").accept(MediaType.TEXT_EVENT_STREAM)
+                            .with(oidcLogin().idToken(t -> t.subject(subject))))
+                    .andReturn().getResponse().getContentAsString();
+            assertThat(stream).startsWith("event:snapshot");
+            assertNoIds(stream);
+        }
+        assertThat(body("/api/events", "sub-bruno")).doesNotContain("ana@example.com");
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void closeEveryTab() {
+        hub.stop();
+        hub.start();
     }
 
     private void assertNoIds(String body) {

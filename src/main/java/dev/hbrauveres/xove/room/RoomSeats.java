@@ -155,6 +155,19 @@ public class RoomSeats {
         }
     }
 
+    /**
+     * Where this person stands now, without asking for anything: a seat, a place, an offer; or null,
+     * with none of these (workspace spec 0282: a tab's snapshot, the room's events).
+     */
+    public synchronized SeatStatus standing(String code) {
+        tidy();
+        if (seats.containsKey(code)) {
+            return SeatStatus.in();
+        }
+        Waiting waiting = find(code);
+        return waiting == null ? null : statusOf(waiting);
+    }
+
     /** Has a seat, whether in the room, on the way in, or away for a moment. */
     public synchronized boolean isSeated(String code) {
         tidy();
