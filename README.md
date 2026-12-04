@@ -7,16 +7,18 @@ The API of [Xovê](https://xove.app): a private room where invited friends share
 - **Who gets in:** Google sign-in, access requests, and an admin who approves them. Sessions live in the database, so removing a member ends their sessions at once.
 - **The room:** 20 seats, sharers included, with a queue and a seat offered in turn when one frees up.
 - **The streams:** up to 6 live screens and cameras, their quality and mode, and who's watching what.
+- **Events:** every change (the room, a profile, access) reaches each open page at once, on its event stream, with no polling.
 - **LiveKit:** signs the tokens that let a seated member join the video room, and follows the room through LiveKit's signed webhooks. The video itself never goes through the API.
 
 ## How it's built
 
 | Part | Tech |
 | --- | --- |
-| Code | Java 21, Spring Boot 4 (Web MVC, Security, Data JPA, Actuator), Maven |
+| Code | Java 21, Spring Boot 4 (Web MVC, Security, Data JPA, Actuator, Spring for Apache Kafka), Maven |
+| Events | Server-Sent Events to the browser, through [Apache Kafka](https://kafka.apache.org) inside |
 | Data | PostgreSQL 17, schema by Flyway, server-side sessions (Spring Session JDBC) |
 | Video | Tokens and webhooks for a self-hosted [LiveKit](https://livekit.io) server (a WebRTC SFU) |
-| Delivery | GitHub Actions: on every push, build the image, start it with a database and check it's healthy, JUnit with Testcontainers, Trivy and Semgrep; on every merge, publish it and deploy it to staging, where a new version starts next to the serving one and takes over only once it's healthy; a version tag releases it to production, with a rollback button |
+| Delivery | GitHub Actions: on every push, build the image, start it with a database and Kafka and check it's healthy, JUnit with Testcontainers, Trivy and Semgrep; on every merge, publish it and deploy it to staging, where a new version starts next to the serving one and takes over only once it's healthy; a version tag releases it to production, with a rollback button |
 
 ```mermaid
 flowchart LR
@@ -38,7 +40,7 @@ flowchart LR
 | **Errors as RFC 9457 problem details** | One error shape for every endpoint; its `detail` is the message the web app shows |
 | **An OpenAPI description generated from the code**, committed and checked | It can't drift: a test fails when it differs from the controllers, and each pull request shows how the API changes. It's served on no server |
 
-More in the docs: [Architecture](docs/architecture.md) (modules, a request's path, memory and the database), [Data model](docs/data-model.md), [Security](docs/security.md), [API](docs/api.md) (how to call it, and its OpenAPI description, [`openapi.json`](docs/openapi.json)), [Testing](docs/testing.md).
+More in the docs: [Architecture](docs/architecture.md) (modules, a request's path, memory and the database), [Events](docs/events.md), [Data model](docs/data-model.md), [Security](docs/security.md), [API](docs/api.md) (how to call it, and its OpenAPI description, [`openapi.json`](docs/openapi.json)), [Testing](docs/testing.md).
 
 This repo was split out of the original `xove` repo with its history: a commit's `(Hbrauveres/xove#n)` is that repo's pull request.
 
