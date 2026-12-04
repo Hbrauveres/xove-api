@@ -126,6 +126,21 @@ class ProfileControllerTest {
     }
 
     @Test
+    void keepsTheLongestNameAboutAndAccountNameTheRulesAllow() throws Exception {
+        // An emoji such as 👩‍💻 is one character to the eye and 3 code points to the database.
+        String coder = "👩\u200D💻";
+        save("sub-ana", "{\"name\":\"" + coder.repeat(32) + "\",\"about\":\"" + coder.repeat(160)
+                + "\",\"accounts\":[{\"network\":\"DISCORD\",\"handle\":\"" + coder.repeat(64) + "\"}]}")
+                .andExpect(status().isOk());
+
+        // Read back through the database, which also writes what the save kept.
+        mvc.perform(get("/api/people/" + ana.getCode()).with(as("sub-bruno")))
+                .andExpect(jsonPath("$.name").value(coder.repeat(32)))
+                .andExpect(jsonPath("$.about").value(coder.repeat(160)))
+                .andExpect(jsonPath("$.accounts[0].handle").value(coder.repeat(64)));
+    }
+
+    @Test
     void refusesANameThatBreaksARule() throws Exception {
         save("sub-ana", "{\"name\":\"<b>Ana</b>\"}")
                 .andExpect(status().isUnprocessableContent())

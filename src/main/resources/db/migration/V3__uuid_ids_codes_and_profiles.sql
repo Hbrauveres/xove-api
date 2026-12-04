@@ -68,20 +68,23 @@ create index access_requests_user on access_requests (user_id);
 create index access_requests_decided_by on access_requests (decided_by);
 
 -- 3. The profile: a name of 2 to 32 characters (every account has one), its search key,
---    and an About.
+--    and an About. A character as people see it can be several code points (an emoji such
+--    as 👩‍💻 is 3), and Postgres counts code points: each column holds 4 per character, the cap
+--    the API also keeps.
 update users set name = 'Member' where name is null or length(btrim(name)) < 2;
 update users set name = left(btrim(name), 32);
-alter table users alter column name type varchar(32);
+alter table users alter column name type varchar(128);
 alter table users alter column name set not null;
 
--- lowercase, accents taken off; the API keeps it from now on
-alter table users add column name_key varchar(32);
-update users set name_key = translate(lower(name),
-    'áàâãäåāéèêëēíìîïīóòôõöøōúùûüūçñýÿ', 'aaaaaaaeeeeeiiiiiooooooouuuuucnyy');
+-- lowercase, accents taken off, as the API makes it from now on (its letters split from their
+-- marks, the marks dropped); as long as the split makes it
+alter table users add column name_key text;
+update users set name_key = lower(regexp_replace(normalize(name, NFD),
+    '[\u0300-\u036F\u1AB0-\u1AFF\u1DC0-\u1DFF\u20D0-\u20FF\uFE20-\uFE2F]', '', 'g'));
 alter table users alter column name_key set not null;
 create index users_name_key on users (name_key text_pattern_ops);
 
-alter table users add column about varchar(480);
+alter table users add column about varchar(640);
 
 -- each image's version, 0 when there's none: a new image gets a new address
 alter table users add column picture_version int not null default 0;
@@ -91,7 +94,7 @@ alter table users add column banner_version int not null default 0;
 create table name_changes (
     id          uuid primary key,
     user_id     uuid not null references users (id) on delete cascade,
-    name        varchar(32) not null,
+    name        varchar(128) not null,
     changed_at  timestamptz not null,
     hidden      boolean not null default false
 );
@@ -102,7 +105,7 @@ create table profile_accounts (
     user_id   uuid not null references users (id) on delete cascade,
     network   varchar(16) not null check (network in ('X', 'INSTAGRAM', 'TIKTOK', 'YOUTUBE', 'TWITCH',
               'DISCORD', 'STEAM', 'XBOX', 'PLAYSTATION', 'GITHUB', 'REDDIT', 'BLUESKY')),
-    handle    varchar(64) not null,
+    handle    varchar(256) not null,
     url       varchar(512) check (url is null or url like 'https://%'),
     position  smallint not null,
     primary key (user_id, network)

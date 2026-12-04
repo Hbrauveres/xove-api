@@ -19,6 +19,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Profiles: reading a member's, changing your own (name, About, accounts), hiding previous names. */
@@ -148,7 +150,7 @@ public class ProfileService {
     private void setVersion(User me, ImageKind kind, int version) {
         if (kind == ImageKind.PICTURE) {
             me.pictureVersion(version);
-            people.pictureChanged(me.getCode(), version);
+            afterCommit(() -> people.pictureChanged(me.getCode(), version));
         } else {
             me.bannerVersion(version);
         }
@@ -167,7 +169,21 @@ public class ProfileService {
         }
         nameChanges.save(new NameChange(me.getId(), me.getName(), now));
         me.rename(name);
-        people.renamed(me.getCode(), name);
+        afterCommit(() -> people.renamed(me.getCode(), name));
+    }
+
+    /** The room learns a change only once it's saved: a save that fails leaves it as it was. */
+    private static void afterCommit(Runnable tell) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            tell.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                tell.run();
+            }
+        });
     }
 
     private List<ProfileAccount> accountsOf(User me, List<AccountView> typed) {

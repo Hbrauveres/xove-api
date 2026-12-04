@@ -42,7 +42,8 @@ class MigrationTest {
                       ('ana@x.com', 'Ana Lima', 'MEMBER', 'g-ana'),
                       ('bia@x.com', null, 'PENDING', 'g-bia'),
                       ('caio@x.com', 'Caio Augusto de Albuquerque Vasconcelos Filho', 'DECLINED', 'g-caio'),
-                      ('dora@x.com', 'Marília', 'MEMBER', 'g-dora');
+                      ('dora@x.com', 'Marília', 'MEMBER', 'g-dora'),
+                      ('eli@x.com', 'Ștefan Şule', 'MEMBER', 'g-eli');
                     insert into access_requests (user_id, status, decided_by)
                       select id, 'APPROVED', (select id from users where email = 'ana@x.com')
                       from users where email = 'dora@x.com';
@@ -64,7 +65,8 @@ class MigrationTest {
                     "ana@x.com Ana Lima MEMBER",
                     "bia@x.com Member PENDING",
                     "caio@x.com Caio Augusto de Albuquerque Vasc DECLINED",
-                    "dora@x.com Marília MEMBER");
+                    "dora@x.com Marília MEMBER",
+                    "eli@x.com Ștefan Şule MEMBER");
             assertThat(rows(db, """
                     select u.email || ' ' || r.status || ' ' || coalesce(d.email, '-')
                     from access_requests r join users u on u.id = r.user_id left join users d on d.id = r.decided_by
@@ -75,7 +77,9 @@ class MigrationTest {
             assertThat(rows(db, "select pg_typeof(id)::text from users limit 1")).containsExactly("uuid");
             assertThat(rows(db, "select pg_typeof(id)::text || pg_typeof(user_id)::text from access_requests limit 1"))
                     .containsExactly("uuiduuid");
-            assertThat(rows(db, "select name_key from users where email = 'dora@x.com'")).containsExactly("marilia");
+            // Every accent mark taken off, as the API does for a new name ("stefan" finds Ștefan).
+            assertThat(rows(db, "select name_key from users where email in ('dora@x.com', 'eli@x.com') order by email"))
+                    .containsExactly("marilia", "stefan sule");
         }
     }
 
@@ -85,7 +89,7 @@ class MigrationTest {
 
         try (Connection db = connect(url)) {
             List<String> codes = rows(db, "select code from users");
-            assertThat(codes).hasSize(4).doesNotHaveDuplicates()
+            assertThat(codes).hasSize(5).doesNotHaveDuplicates()
                     .allSatisfy(code -> assertThat(code).matches("[0-9A-HJKMNP-TV-Z]{8}"));
         }
     }

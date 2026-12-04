@@ -17,6 +17,8 @@ public final class NameRules {
     public static final int HANDLE_MAX = 64;
     public static final int LINK_MAX = 512;
     static final String FALLBACK_NAME = "Member";
+    /** The code points a character may take at most (an emoji such as 👩‍💻 is 3): what the database holds. */
+    static final int CODE_POINTS_PER_CHARACTER = 4;
 
     /** Joins emoji into one (👩‍💻) and picks their look: kept inside an emoji. */
     private static final int ZERO_WIDTH_JOINER = 0x200D;
@@ -33,8 +35,7 @@ public final class NameRules {
     public static String name(String typed) {
         String name = SPACES.matcher(typed == null ? "" : typed).replaceAll(" ").strip();
         checkCharacters(name, false, "A name");
-        int length = length(name);
-        if (length < NAME_MIN || length > NAME_MAX) {
+        if (length(name) < NAME_MIN || longer(name, NAME_MAX)) {
             throw new RuleBroken("A name needs " + NAME_MIN + " to " + NAME_MAX + " characters.");
         }
         return name;
@@ -50,7 +51,7 @@ public final class NameRules {
             return null;
         }
         checkCharacters(about, true, "About");
-        if (length(about) > ABOUT_MAX) {
+        if (longer(about, ABOUT_MAX)) {
             throw new RuleBroken("About holds up to " + ABOUT_MAX + " characters.");
         }
         return about;
@@ -60,8 +61,7 @@ public final class NameRules {
     public static String handle(String typed) {
         String handle = SPACES.matcher(typed == null ? "" : typed).replaceAll(" ").strip();
         checkCharacters(handle, false, "An account's name");
-        int length = length(handle);
-        if (length < 1 || length > HANDLE_MAX) {
+        if (handle.isEmpty() || longer(handle, HANDLE_MAX)) {
             throw new RuleBroken("An account's name needs 1 to " + HANDLE_MAX + " characters.");
         }
         return handle;
@@ -113,6 +113,11 @@ public final class NameRules {
 
     public static int length(String text) {
         return (int) GRAPHEME.matcher(text).results().count();
+    }
+
+    /** Past its limit in characters, or in the code points its column holds. */
+    private static boolean longer(String text, int max) {
+        return length(text) > max || text.codePointCount(0, text.length()) > max * CODE_POINTS_PER_CHARACTER;
     }
 
     private static void checkCharacters(String text, boolean lines, String what) {

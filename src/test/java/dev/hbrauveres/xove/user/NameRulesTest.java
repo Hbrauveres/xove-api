@@ -26,6 +26,15 @@ class NameRulesTest {
         assertThatThrownBy(() -> NameRules.name("👩‍💻".repeat(33))).hasMessage("A name needs 2 to 32 characters.");
     }
 
+    @Test
+    void refusesWhatItsColumnCannotHoldEvenUnderTheCharacterLimit() {
+        // 2 characters to the eye, but each carries 100 accent marks: past the 4 code points a
+        // character may take.
+        String heavy = ("a" + "\u0301".repeat(100)).repeat(2);
+        assertThatThrownBy(() -> NameRules.name(heavy)).hasMessage("A name needs 2 to 32 characters.");
+        assertThatThrownBy(() -> NameRules.about(heavy.repeat(4))).hasMessage("About holds up to 160 characters.");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", " ", "A", "  B  "})
     void refusesNamesShorterThanTwo(String name) {
@@ -43,7 +52,7 @@ class NameRulesTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"Ana​", "‮anA", "Ana⁦x", "A‏na", "ㅤㅤ", "Ana\u0007"})
+    @ValueSource(strings = {"Ana\u200B", "\u202EanA", "Ana\u2066x", "A\u200Fna", "ㅤㅤ", "Ana\u0007"})
     void refusesInvisibleAndDirectionCharacters(String name) {
         assertThatThrownBy(() -> NameRules.name(name))
                 .hasMessage("A name can't have invisible or direction-changing characters.");
