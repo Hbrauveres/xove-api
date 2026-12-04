@@ -428,4 +428,105 @@ class RoomSeatsTest {
 
         assertThat(seats.enter(ANA)).isEqualTo(SeatStatus.in());
     }
+
+    // ---- presence: an open event stream (workspace spec 0282) ----
+
+    @Test
+    void closingTheLastStreamKeepsTheSeatFor30SecondsThenOffersIt() {
+        fillTheRoom();
+        seats.connected(ANA);
+        seats.enter(CAIO);
+        seats.connected(CAIO);
+
+        seats.disconnected(ANA);
+        wait(29);
+        assertThat(seats.isSeated(ANA)).isTrue();
+        wait(1);
+
+        assertThat(seats.isSeated(ANA)).isFalse();
+        assertThat(seats.standing(CAIO).status()).isEqualTo("offered");
+    }
+
+    @Test
+    void reconnectingWithin30SecondsKeepsTheSameSeat() {
+        fillTheRoom();
+        seats.connected(ANA);
+        seats.disconnected(ANA);
+        wait(29);
+        seats.connected(ANA);
+        wait(60);
+
+        assertThat(seats.isSeated(ANA)).isTrue();
+        assertThat(seats.nextDeadline()).isEmpty();
+    }
+
+    @Test
+    void aPlaceInTheQueueIsKeptWhileTheStreamIsOpenWithoutAnyRequest() {
+        fillTheRoom();
+        seats.enter(CAIO);
+        seats.connected(CAIO);
+        wait(600);
+
+        assertThat(seats.standing(CAIO)).isEqualTo(SeatStatus.waiting(1));
+    }
+
+    @Test
+    void aClosedStreamKeepsThePlaceFor30Seconds() {
+        fillTheRoom();
+        seats.enter(CAIO);
+        seats.enter(DORA);
+        seats.connected(CAIO);
+        seats.connected(DORA);
+
+        seats.disconnected(CAIO);
+        wait(30);
+
+        assertThat(seats.standing(CAIO)).isNull();
+        assertThat(seats.standing(DORA)).isEqualTo(SeatStatus.waiting(1));
+    }
+
+    @Test
+    void videoDroppingWhileTheStreamIsOpenKeepsTheSeat() {
+        fillTheRoom();
+        seats.connected(ANA);
+
+        seats.left(ANA, "PA_ana", false);
+        wait(600);
+
+        assertThat(seats.isSeated(ANA)).isTrue();
+    }
+
+    @Test
+    void someoneWithoutAStreamStillFollowsTheVideosRules() {
+        fillTheRoom();
+        seats.left(ANA, "PA_ana", true);
+        wait(30);
+
+        assertThat(seats.isSeated(ANA)).isFalse();
+    }
+
+    @Test
+    void theNextDeadlineIsTheEarliestOne() {
+        fillTheRoom();
+        seats.connected(ANA);
+        seats.enter(CAIO);
+        seats.connected(CAIO);
+        assertThat(seats.nextDeadline()).isEmpty();
+
+        seats.disconnected(ANA);
+        Instant kept = clock.instant().plusSeconds(30);
+        assertThat(seats.nextDeadline()).contains(kept);
+
+        wait(30);
+        assertThat(seats.nextDeadline()).contains(clock.instant().plusSeconds(60));
+    }
+
+    @Test
+    void standingsNameEveryoneSeatedOrWaiting() {
+        fillTheRoom();
+        seats.enter(CAIO);
+
+        assertThat(seats.standings()).containsOnlyKeys(ANA, BRUNO, CAIO);
+        assertThat(seats.standings().get(CAIO)).isEqualTo(SeatStatus.waiting(1));
+    }
 }
