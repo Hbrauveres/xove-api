@@ -109,6 +109,11 @@ public class EventHub implements EventSink, SmartLifecycle {
         tabs.forEach(this::snapshot);
     }
 
+    /** A comment on every open stream, so no proxy takes a quiet one for a dead one. */
+    void beat() {
+        tabs.forEach(t -> t.comment(""));
+    }
+
     /** How many tabs this copy holds open. */
     public int open() {
         return tabs.size();
@@ -135,7 +140,7 @@ public class EventHub implements EventSink, SmartLifecycle {
     @Override
     public void start() {
         running = true;
-        heartbeat = scheduler.scheduleAtFixedRate(() -> tabs.forEach(t -> t.comment("")), HEARTBEAT);
+        heartbeat = scheduler.scheduleAtFixedRate(this::beat, java.time.Instant.now().plus(HEARTBEAT), HEARTBEAT);
     }
 
     /** Before the web server stops: every stream ends, and each browser reconnects to the next copy. */

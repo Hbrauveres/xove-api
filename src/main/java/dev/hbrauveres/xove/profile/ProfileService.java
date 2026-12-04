@@ -4,6 +4,11 @@ import dev.hbrauveres.xove.user.Codes;
 import dev.hbrauveres.xove.user.ImageAddress;
 import dev.hbrauveres.xove.user.NameKeys;
 import dev.hbrauveres.xove.user.NameRules;
+import dev.hbrauveres.xove.events.EventPublisher;
+import dev.hbrauveres.xove.events.RoomEvents;
+import dev.hbrauveres.xove.events.Audience;
+import dev.hbrauveres.xove.events.XoveEvent;
+import dev.hbrauveres.xove.user.ImageAddress;
 import dev.hbrauveres.xove.user.PeopleDirectory;
 import dev.hbrauveres.xove.user.User;
 import dev.hbrauveres.xove.user.UserRepository;
@@ -41,9 +46,14 @@ public class ProfileService {
     private final ProfileImageRepository images;
     private final PeopleDirectory people;
     private final Clock clock;
+    private final EventPublisher events;
+    private final RoomEvents room;
 
     public ProfileService(UserRepository users, NameChangeRepository nameChanges, ProfileAccountRepository accounts,
-                          ProfileImageRepository images, PeopleDirectory people, Clock clock) {
+                          ProfileImageRepository images, PeopleDirectory people, Clock clock,
+                          EventPublisher events, RoomEvents room) {
+        this.events = events;
+        this.room = room;
         this.images = images;
         this.users = users;
         this.nameChanges = nameChanges;
@@ -79,6 +89,7 @@ public class ProfileService {
         users.save(me);
         accounts.deleteAllOf(me.getId());
         accounts.saveAll(kept);
+        told(me);
         return mine(me);
     }
 
@@ -88,12 +99,14 @@ public class ProfileService {
         nameChanges.findByUserIdAndHiddenFalse(me.getId()).stream()
                 .filter(change -> change.getName().equals(name))
                 .forEach(NameChange::hide);
+        told(me);
         return mine(me);
     }
 
     @Transactional
     public MyProfileView hideAll(User me) {
         nameChanges.findByUserIdAndHiddenFalse(me.getId()).forEach(NameChange::hide);
+        told(me);
         return mine(me);
     }
 
@@ -103,6 +116,7 @@ public class ProfileService {
         ImageCheck.Encoded image = ImageCheck.check(upload, kind);
         images.save(new ProfileImage(me.getId(), kind, image));
         setVersion(me, kind, versionOf(me, kind) + 1);
+        told(me);
         return mine(me);
     }
 
@@ -111,6 +125,7 @@ public class ProfileService {
     public MyProfileView remove(User me, ImageKind kind) {
         images.deleteById(new ProfileImage.Key(me.getId(), kind));
         setVersion(me, kind, 0);
+        told(me);
         return mine(me);
     }
 
@@ -150,7 +165,10 @@ public class ProfileService {
     private void setVersion(User me, ImageKind kind, int version) {
         if (kind == ImageKind.PICTURE) {
             me.pictureVersion(version);
-            afterCommit(() -> people.pictureChanged(me.getCode(), version));
+            afterCommit(() -> {
+                people.pictureChanged(me.getCode(), version);
+                room.changed();
+            });
         } else {
             me.bannerVersion(version);
         }
@@ -169,7 +187,21 @@ public class ProfileService {
         }
         nameChanges.save(new NameChange(me.getId(), me.getName(), now));
         me.rename(name);
-        afterCommit(() -> people.renamed(me.getCode(), name));
+        afterCommit(() -> {
+            people.renamed(me.getCode(), name);
+            room.changed();
+        });
+    }
+
+    /**
+     * Everyone who shows this person hears the change, once it's saved (workspace spec 0282): their name
+     * and picture wherever the room shows them, and their profile as members and as admins read it.
+     */
+    private void told(User me) {
+        events.publish(new XoveEvent.PersonChanged(me.getCode(), me.getName(),
+                ImageAddress.of(me.getCode(), "picture", me.getPictureVersion())));
+        events.publish(new XoveEvent.ProfileChanged(view(me, false), Audience.membersNotAdmins()));
+        events.publish(new XoveEvent.ProfileChanged(view(me, true), Audience.admins()));
     }
 
     /** The room learns a change only once it's saved: a save that fails leaves it as it was. */

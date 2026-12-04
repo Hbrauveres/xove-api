@@ -259,6 +259,15 @@ class EventHubTest {
     }
 
     @Test
+    void theHeartbeatIsAComment() {
+        Written ana = open(ANA);
+
+        hub.beat();
+
+        assertThat(ana.lines).last().isEqualTo("#");
+    }
+
+    @Test
     void someoneWhoIsGoneGetsTheirTabClosed() {
         people.remove(ANA);
         Written ana = open(ANA);

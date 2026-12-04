@@ -11,8 +11,8 @@ class StreamsConfig {
 
     /** As many places as the room's setting says (spec 0191). */
     @Bean
-    Streams streams(XoveProperties properties) {
-        return new Streams(properties.room().streamPlaces(), Clock.systemUTC());
+    Streams streams(XoveProperties properties, Clock clock) {
+        return new Streams(properties.room().streamPlaces(), clock);
     }
 
     /** Who has which stream on their stage (spec 0104). */

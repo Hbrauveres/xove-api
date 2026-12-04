@@ -35,6 +35,7 @@ public class EventPublisher {
         this.sink = sink;
     }
 
+    /** After the transaction under way commits, if there is one; else now. */
     public void publish(XoveEvent event) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -46,6 +47,15 @@ public class EventPublisher {
         } else {
             send(event);
         }
+    }
+
+    /**
+     * Now, transaction or not: for what describes the room's memory (seats, streams), which no
+     * transaction holds back. Also safe from a commit's own "after commit" step, where a publish that
+     * waited for the commit would never be sent.
+     */
+    public void publishNow(XoveEvent event) {
+        send(event);
     }
 
     private void send(XoveEvent event) {

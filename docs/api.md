@@ -23,6 +23,7 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `GET /api/login/oauth2/code/google` | Anyone | Google's callback; redirects to `/room` or `/request-access` |
 | `POST /api/auth/logout` | Signed in | Ends the session; 204 |
 | `GET /api/me` | Signed in | Who I am, and the CSRF cookie |
+| `GET /api/events` | Signed in | My tab's event stream (`text/event-stream`): a snapshot, then every change I may see ([events](events.md)); 429 past 5 open tabs |
 | `POST /api/access-requests` | Signed in, not a member | Asks for access, with an optional message |
 | `GET /api/admin/access-requests` | Admins | The requests waiting |
 | `POST /api/admin/access-requests/{code}/approve` | Admins | Makes the person (by their code) a member |
@@ -38,7 +39,7 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `POST /api/me/previous-names/hide-all` | Members | Hides all of them |
 | `PUT /api/me/{kind}` | Members | Uploads my `picture` (512 × 512) or `banner` (1500 × 500), PNG or JPEG up to 5 MB, re-encoded without its metadata |
 | `DELETE /api/me/{kind}` | Members | Removes my picture or banner |
-| `POST /api/room/enter` | Members | Asks for a seat, or polls my place in the queue |
+| `POST /api/room/enter` | Members | Asks for a seat, or my place in the queue; then they come as events |
 | `POST /api/room/accept` | Members | Takes the seat offered |
 | `POST /api/room/cancel` | Members | Leaves the queue, or turns the offer down |
 | `POST /api/room/leave` | Members | The waiting page is closing: keeps my place 30 seconds |
