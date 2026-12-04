@@ -25,20 +25,33 @@ class PersistenceTest {
 
     @Test
     void storesEmailsLowercase() {
-        users.saveAndFlush(new User("Friend@Gmail.com", "Friend", null));
+        users.saveAndFlush(new User("Friend@Gmail.com", "Friend", null, "TEST0001"));
         assertThat(users.findByEmail("friend@gmail.com")).isPresent();
     }
 
     @Test
     void rejectsDuplicateEmails() {
-        users.saveAndFlush(new User("a@gmail.com", "A", null));
-        assertThatThrownBy(() -> users.saveAndFlush(new User("A@gmail.com", "A again", null)))
+        users.saveAndFlush(new User("a@gmail.com", "A", null, "TEST0002"));
+        assertThatThrownBy(() -> users.saveAndFlush(new User("A@gmail.com", "A again", null, "TEST0003")))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void rejectsDuplicateCodes() {
+        users.saveAndFlush(new User("x@gmail.com", "X", null, "K7Q4M2XP"));
+        assertThatThrownBy(() -> users.saveAndFlush(new User("y@gmail.com", "Y", null, "K7Q4M2XP")))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void rejectsCodesOutsideTheAlphabet() {
+        assertThatThrownBy(() -> users.saveAndFlush(new User("z@gmail.com", "Z", null, "K7Q4M2XO")))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
     void allowsOnlyOnePendingRequestPerUser() {
-        User user = users.saveAndFlush(new User("b@gmail.com", "B", null));
+        User user = users.saveAndFlush(new User("b@gmail.com", "B", null, "TEST0004"));
         requests.saveAndFlush(new AccessRequest(user, "let me in"));
         assertThatThrownBy(() -> requests.saveAndFlush(new AccessRequest(user, "again")))
                 .isInstanceOf(DataIntegrityViolationException.class);
@@ -46,8 +59,8 @@ class PersistenceTest {
 
     @Test
     void allowsANewRequestAfterADecline() {
-        User admin = users.saveAndFlush(new User("admin@gmail.com", "Admin", null));
-        User user = users.saveAndFlush(new User("c@gmail.com", "C", null));
+        User admin = users.saveAndFlush(new User("admin@gmail.com", "Admin", null, "TEST0005"));
+        User user = users.saveAndFlush(new User("c@gmail.com", "C", null, "TEST0006"));
         AccessRequest first = requests.saveAndFlush(new AccessRequest(user, "first"));
         first.decide(AccessRequestStatus.DECLINED, admin);
         requests.saveAndFlush(first);

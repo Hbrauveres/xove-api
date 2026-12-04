@@ -43,7 +43,7 @@ public class RoomSeats {
     private final int capacity;
     private final Clock clock;
     /** By user id. */
-    private final Map<Long, Seat> seats = new HashMap<>();
+    private final Map<String, Seat> seats = new HashMap<>();
     /** In order: the first is next. */
     private final List<Waiting> queue = new ArrayList<>();
 
@@ -56,22 +56,22 @@ public class RoomSeats {
     }
 
     /** Asks to be in the room, or polls the queue. Also brings back someone away, in time. */
-    public synchronized SeatStatus enter(Long userId) {
-        return enter(userId, null);
+    public synchronized SeatStatus enter(String code) {
+        return enter(code, null);
     }
 
     /**
      * Same, from a page already connected to LiveKit on {@code participantSid}: after an API
      * restart, LiveKit doesn't report that connection joining again, so the page says so.
      */
-    public synchronized SeatStatus enter(Long userId, String participantSid) {
-        Objects.requireNonNull(userId, "userId");
+    public synchronized SeatStatus enter(String code, String participantSid) {
+        Objects.requireNonNull(code, "code");
         Instant now = tidy();
-        Seat seat = seats.get(userId);
+        Seat seat = seats.get(code);
         boolean connected = participantSid != null && !participantSid.isBlank();
         if (seat == null && connected && queue.isEmpty() && free() > 0) {
             seat = Seat.reserved(now);
-            seats.put(userId, seat);
+            seats.put(code, seat);
         }
         if (seat != null && connected) {
             seat.participantSid = participantSid;
@@ -86,13 +86,13 @@ public class RoomSeats {
             }
             return SeatStatus.in();
         }
-        Waiting waiting = find(userId);
+        Waiting waiting = find(code);
         if (waiting == null) {
             if (queue.isEmpty() && free() > 0) {
-                seats.put(userId, Seat.reserved(now));
+                seats.put(code, Seat.reserved(now));
                 return SeatStatus.in();
             }
-            waiting = new Waiting(userId);
+            waiting = new Waiting(code);
             queue.add(waiting);
             makeOffers(now);
         }
@@ -102,21 +102,21 @@ public class RoomSeats {
     }
 
     /** Takes the seat offered to this person. */
-    public synchronized SeatStatus accept(Long userId) {
+    public synchronized SeatStatus accept(String code) {
         Instant now = tidy();
-        Waiting waiting = find(userId);
+        Waiting waiting = find(code);
         if (waiting == null || waiting.offerUntil == null) {
             throw new NoSeatOfferException();
         }
         queue.remove(waiting);
-        seats.put(userId, Seat.reserved(now));
+        seats.put(code, Seat.reserved(now));
         return SeatStatus.in();
     }
 
     /** Leaves the queue, or turns down the offer. Not being in the queue is fine. */
-    public synchronized void cancel(Long userId) {
+    public synchronized void cancel(String code) {
         Instant now = tidy();
-        Waiting waiting = find(userId);
+        Waiting waiting = find(code);
         if (waiting != null) {
             queue.remove(waiting);
             makeOffers(now);
@@ -124,18 +124,18 @@ public class RoomSeats {
     }
 
     /** The waiting page is closing: the place is kept for 30 seconds. */
-    public synchronized void leave(Long userId) {
+    public synchronized void leave(String code) {
         Instant now = tidy();
-        Waiting waiting = find(userId);
+        Waiting waiting = find(code);
         if (waiting != null) {
             waiting.awayUntil = now.plus(CLOSED_TAB);
         }
     }
 
     /** LiveKit says this person joined the room on this connection. */
-    public synchronized void joined(Long userId, String participantSid) {
+    public synchronized void joined(String code, String participantSid) {
         tidy();
-        Seat seat = seats.get(userId);
+        Seat seat = seats.get(code);
         if (seat != null) {
             seat.participantSid = participantSid;
             seat.until = null;
@@ -147,27 +147,27 @@ public class RoomSeats {
      *
      * @param closedTab true when they left on purpose (closed the tab); false when the connection dropped
      */
-    public synchronized void left(Long userId, String participantSid, boolean closedTab) {
+    public synchronized void left(String code, String participantSid, boolean closedTab) {
         Instant now = tidy();
-        Seat seat = seats.get(userId);
+        Seat seat = seats.get(code);
         if (seat != null && participantSid != null && participantSid.equals(seat.participantSid)) {
             seat.until = now.plus(closedTab ? CLOSED_TAB : DROPPED);
         }
     }
 
     /** Has a seat, whether in the room, on the way in, or away for a moment. */
-    public synchronized boolean isSeated(Long userId) {
+    public synchronized boolean isSeated(String code) {
         tidy();
-        return seats.containsKey(userId);
+        return seats.containsKey(code);
     }
 
     /**
      * When this person's seat will be given up, if they're away or haven't joined LiveKit yet;
      * empty while they're connected, or without a seat.
      */
-    public synchronized Optional<Instant> keptUntil(Long userId) {
+    public synchronized Optional<Instant> keptUntil(String code) {
         tidy();
-        Seat seat = seats.get(userId);
+        Seat seat = seats.get(code);
         return seat == null ? Optional.empty() : Optional.ofNullable(seat.until);
     }
 
@@ -175,10 +175,10 @@ public class RoomSeats {
      * When each seated person arrived (spec 0158): the moment their seat was first given. A
      * reload keeps the seat, so it keeps the time; a seat that ran out starts again.
      */
-    public synchronized Map<Long, Instant> arrivals() {
+    public synchronized Map<String, Instant> arrivals() {
         tidy();
-        Map<Long, Instant> since = new HashMap<>();
-        seats.forEach((userId, seat) -> since.put(userId, seat.since));
+        Map<String, Instant> since = new HashMap<>();
+        seats.forEach((code, seat) -> since.put(code, seat.since));
         return since;
     }
 
@@ -230,8 +230,8 @@ public class RoomSeats {
                 : SeatStatus.waiting(queue.indexOf(waiting) + 1);
     }
 
-    private Waiting find(Long userId) {
-        return queue.stream().filter(w -> w.userId.equals(userId)).findFirst().orElse(null);
+    private Waiting find(String code) {
+        return queue.stream().filter(w -> w.code.equals(code)).findFirst().orElse(null);
     }
 
     /** Empties the room and the queue. Only for tests, which share one across a Spring context. */
@@ -258,13 +258,13 @@ public class RoomSeats {
     }
 
     private static final class Waiting {
-        final Long userId;
+        final String code;
         Instant lastSeen;
         Instant awayUntil;
         Instant offerUntil;
 
-        Waiting(Long userId) {
-            this.userId = userId;
+        Waiting(String code) {
+            this.code = code;
         }
     }
 }

@@ -1,5 +1,6 @@
 package dev.hbrauveres.xove.livekit;
 
+import dev.hbrauveres.xove.user.Codes;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import dev.hbrauveres.xove.room.RoomSeats;
 import dev.hbrauveres.xove.stream.Streams;
@@ -79,32 +80,32 @@ public class LiveKitWebhookController {
             log.debug("webhook ignored: room {} isn't {}", event.room() == null ? null : event.room().name(), properties.room());
             return ResponseEntity.ok().build();
         }
-        Long userId = event.participant() == null ? null : userIdOf(event.participant().identity());
-        if (event.event() != null && userId != null) {
-            handle(event, userId);
+        String code = event.participant() == null ? null : codeOf(event.participant().identity());
+        if (event.event() != null && code != null) {
+            handle(event, code);
         }
         return ResponseEntity.ok().build();
     }
 
-    private void handle(WebhookEvent event, Long userId) {
+    private void handle(WebhookEvent event, String code) {
         String participantSid = event.participant().sid();
         switch (event.event()) {
-            case "participant_joined" -> seats.joined(userId, participantSid);
+            case "participant_joined" -> seats.joined(code, participantSid);
             case "participant_left" -> {
-                if (streams.connectionLeft(userId, participantSid)) {
-                    log.info("streams ended: user {} left ({})", userId, participantSid);
+                if (streams.connectionLeft(code, participantSid)) {
+                    log.info("streams ended: {} left ({})", code, participantSid);
                 }
                 String reason = event.participant().disconnectReason();
-                log.info("user {} left ({}), reason {}", userId, participantSid, reason);
-                seats.left(userId, participantSid, CLOSED_TAB.equals(reason));
+                log.info("{} left ({}), reason {}", code, participantSid, reason);
+                seats.left(code, participantSid, CLOSED_TAB.equals(reason));
                 // A page that's still there reports it again on its next poll (spec 0104).
-                watching.clear(userId);
+                watching.clear(code);
             }
             case "track_unpublished" -> {
                 Track track = event.track();
                 if (track != null && STREAM_SOURCES.contains(track.source())
-                        && streams.trackUnpublished(userId, track.sid())) {
-                    log.info("stream ended: user {} stopped a {} track ({})", userId, track.source(), track.sid());
+                        && streams.trackUnpublished(code, track.sid())) {
+                    log.info("stream ended: {} stopped a {} track ({})", code, track.source(), track.sid());
                 }
             }
             default -> {
@@ -113,16 +114,9 @@ public class LiveKitWebhookController {
         }
     }
 
-    /** The reverse of {@link LiveKitController#identityOf}: "user-42" → 42; anything else → null. */
-    static Long userIdOf(String identity) {
-        if (identity == null || !identity.startsWith("user-")) {
-            return null;
-        }
-        try {
-            return Long.valueOf(identity.substring("user-".length()));
-        } catch (NumberFormatException e) {
-            return null;
-        }
+    /** The reverse of {@link LiveKitController#identityOf}: a person's code as it is; anything else → null. */
+    static String codeOf(String identity) {
+        return Codes.isCode(identity) ? identity : null;
     }
 
     /** The parts of LiveKit's WebhookEvent we use. */

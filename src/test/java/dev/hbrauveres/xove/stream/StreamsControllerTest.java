@@ -94,8 +94,8 @@ class StreamsControllerTest {
 
         mvc.perform(get("/api/streams").with(as("sub-friend")))
                 .andExpect(jsonPath("$.here.length()").value(2))
-                .andExpect(jsonPath("$.here[?(@.mine == true)].userId").value(idOf("sub-friend").intValue()))
-                .andExpect(jsonPath("$.here[?(@.mine == false)].userId").value(idOf("sub-m1").intValue()))
+                .andExpect(jsonPath("$.here[?(@.mine == true)].code").value(idOf("sub-friend")))
+                .andExpect(jsonPath("$.here[?(@.mine == false)].code").value(idOf("sub-m1")))
                 .andExpect(jsonPath("$.here[0].since").isString());
     }
 
@@ -130,8 +130,9 @@ class StreamsControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.streams[0].kind").value("screen"))
                 .andExpect(jsonPath("$.streams[0].name").value("Friend"))
-                .andExpect(jsonPath("$.streams[0].avatarUrl").value("https://img/friend"))
-                .andExpect(jsonPath("$.streams[0].userId").isNumber())
+                .andExpect(jsonPath("$.streams[0].picture").doesNotExist())
+                .andExpect(jsonPath("$.streams[0].code").value(org.hamcrest.Matchers.matchesPattern("[0-9A-HJKMNP-TV-Z]{8}")))
+                .andExpect(jsonPath("$.streams[0].userId").doesNotExist())
                 .andExpect(jsonPath("$.streams[0].since").isString())
                 .andExpect(jsonPath("$.streams[0].mine").value(true))
                 .andExpect(jsonPath("$.free").value(5));
@@ -215,7 +216,7 @@ class StreamsControllerTest {
                 .andExpect(content().string(not(containsString("PA_sub-friend"))))
                 .andExpect(content().string(not(containsString("TR_sub-friend"))));
 
-        Long friend = streams.all().getFirst().userId();
+        String friend = streams.all().getFirst().code();
         assertThat(streams.connectionLeft(friend, "PA_phone")).isFalse();
         assertThat(streams.connectionLeft(friend, "PA_sub-friend")).isTrue();
     }
@@ -319,15 +320,15 @@ class StreamsControllerTest {
     @Test
     void everyoneSeesWhoWatchesWhichStream() throws Exception {
         start("sub-m1", "screen");
-        Long m1 = idOf("sub-m1");
+        String m1 = idOf("sub-m1");
         mvc.perform(post("/api/room/enter").with(as("sub-m2")).with(csrf()));
 
-        watch("sub-m2", "{\"sharerId\":" + m1 + ",\"kind\":\"screen\"}").andExpect(status().isNoContent());
+        watch("sub-m2", "{\"sharerCode\":\"" + m1 + "\",\"kind\":\"screen\"}").andExpect(status().isNoContent());
 
         mvc.perform(get("/api/streams").with(as("sub-friend")))
                 .andExpect(jsonPath("$.watching.length()").value(1))
-                .andExpect(jsonPath("$.watching[0].userId").value(idOf("sub-m2")))
-                .andExpect(jsonPath("$.watching[0].sharerId").value(m1))
+                .andExpect(jsonPath("$.watching[0].code").value(idOf("sub-m2")))
+                .andExpect(jsonPath("$.watching[0].sharerCode").value(m1))
                 .andExpect(jsonPath("$.watching[0].kind").value("screen"))
                 .andExpect(jsonPath("$.watching[0].mine").value(false));
         mvc.perform(get("/api/streams").with(as("sub-m2"))).andExpect(jsonPath("$.watching[0].mine").value(true));
@@ -337,7 +338,7 @@ class StreamsControllerTest {
     void anEmptyStageClearsWhatYouWatch() throws Exception {
         start("sub-m1", "screen");
         mvc.perform(post("/api/room/enter").with(as("sub-m2")).with(csrf()));
-        watch("sub-m2", "{\"sharerId\":" + idOf("sub-m1") + ",\"kind\":\"screen\"}");
+        watch("sub-m2", "{\"sharerCode\":\"" + idOf("sub-m1") + "\",\"kind\":\"screen\"}");
 
         watch("sub-m2", "{}").andExpect(status().isNoContent());
 
@@ -348,7 +349,7 @@ class StreamsControllerTest {
     void aWatchFromSomeoneWithoutASeatIsNotListed() throws Exception {
         start("sub-m1", "screen");
 
-        watch("sub-m3", "{\"sharerId\":" + idOf("sub-m1") + ",\"kind\":\"screen\"}").andExpect(status().isNoContent());
+        watch("sub-m3", "{\"sharerCode\":\"" + idOf("sub-m1") + "\",\"kind\":\"screen\"}").andExpect(status().isNoContent());
 
         mvc.perform(get("/api/streams").with(as("sub-friend"))).andExpect(jsonPath("$.watching").isEmpty());
         // Not even kept for later: seating them afterwards lists nothing.
@@ -360,7 +361,7 @@ class StreamsControllerTest {
     void aWatchNeedsAKnownKindAndBothParts() throws Exception {
         mvc.perform(post("/api/room/enter").with(as("sub-m2")).with(csrf()));
 
-        watch("sub-m2", "{\"sharerId\":1,\"kind\":\"microphone\"}").andExpect(status().isBadRequest());
+        watch("sub-m2", "{\"sharerCode\":\"K7Q4M2XP\",\"kind\":\"microphone\"}").andExpect(status().isBadRequest());
         watch("sub-m2", "{\"kind\":\"screen\"}").andExpect(status().isBadRequest());
     }
 
@@ -379,8 +380,8 @@ class StreamsControllerTest {
                 .contentType("application/json").content(json));
     }
 
-    private Long idOf(String subject) {
-        return users.findByGoogleSubject(subject).orElseThrow().getId();
+    private String idOf(String subject) {
+        return users.findByGoogleSubject(subject).orElseThrow().getCode();
     }
 
 

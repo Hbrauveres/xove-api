@@ -13,29 +13,29 @@ import java.util.function.Predicate;
  */
 public class Watching {
 
-    /** {@code userId} has {@code sharerId}'s {@code kind} on their stage. */
-    public record Watch(Long userId, Long sharerId, StreamKind kind) {
+    /** {@code code} has {@code sharerCode}'s {@code kind} on their stage. */
+    public record Watch(String code, String sharerCode, StreamKind kind) {
     }
 
     /** By the watching person's user id. */
-    private final Map<Long, Watch> watches = new HashMap<>();
+    private final Map<String, Watch> watches = new HashMap<>();
 
-    public synchronized void watch(Long userId, Long sharerId, StreamKind kind) {
-        watches.put(userId, new Watch(userId, sharerId, kind));
+    public synchronized void watch(String code, String sharerCode, StreamKind kind) {
+        watches.put(code, new Watch(code, sharerCode, kind));
     }
 
     /** An empty stage, or someone who left. */
-    public synchronized void clear(Long userId) {
-        watches.remove(userId);
+    public synchronized void clear(String code) {
+        watches.remove(code);
     }
 
     /** What seated people watch, of the streams still live; by user id. */
-    public synchronized List<Watch> current(Predicate<Long> seated, Streams streams) {
+    public synchronized List<Watch> current(Predicate<String> seated, Streams streams) {
         List<Stream> live = streams.all();
         return watches.values().stream()
-                .filter(w -> seated.test(w.userId()))
-                .filter(w -> live.stream().anyMatch(s -> s.userId().equals(w.sharerId()) && s.kind() == w.kind()))
-                .sorted(Comparator.comparing(Watch::userId))
+                .filter(w -> seated.test(w.code()))
+                .filter(w -> live.stream().anyMatch(s -> s.code().equals(w.sharerCode()) && s.kind() == w.kind()))
+                .sorted(Comparator.comparing(Watch::code))
                 .toList();
     }
 

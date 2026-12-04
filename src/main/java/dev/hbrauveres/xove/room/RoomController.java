@@ -1,6 +1,7 @@
 package dev.hbrauveres.xove.room;
 
 import dev.hbrauveres.xove.auth.CurrentUser;
+import dev.hbrauveres.xove.user.PeopleDirectory;
 import dev.hbrauveres.xove.user.User;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -27,10 +28,12 @@ public class RoomController {
 
     private final RoomSeats seats;
     private final CurrentUser currentUser;
+    private final PeopleDirectory people;
 
-    public RoomController(RoomSeats seats, CurrentUser currentUser) {
+    public RoomController(RoomSeats seats, CurrentUser currentUser, PeopleDirectory people) {
         this.seats = seats;
         this.currentUser = currentUser;
+        this.people = people;
     }
 
     /**
@@ -42,7 +45,10 @@ public class RoomController {
     @PostMapping("/enter")
     public SeatStatus enter(@AuthenticationPrincipal OidcUser google,
                             @RequestBody(required = false) EnterRequest request) {
-        return seats.enter(currentUser.member(google).getId(), request == null ? null : request.participantSid());
+        User me = currentUser.member(google);
+        // How the others' room learns this person's name and picture, with no read of its own.
+        people.remember(me.getCode(), me.getName(), me.getPictureVersion());
+        return seats.enter(me.getCode(), request == null ? null : request.participantSid());
     }
 
     record EnterRequest(
@@ -56,7 +62,7 @@ public class RoomController {
     @ApiResponse(responseCode = "409", description = "No offer: it ran out")
     @PostMapping("/accept")
     public SeatStatus accept(@AuthenticationPrincipal OidcUser google) {
-        return seats.accept(currentUser.member(google).getId());
+        return seats.accept(currentUser.member(google).getCode());
     }
 
     /** "Cancel" on the popup, or leaving the queue. */
@@ -64,7 +70,7 @@ public class RoomController {
     @PostMapping("/cancel")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void cancel(@AuthenticationPrincipal OidcUser google) {
-        seats.cancel(currentUser.member(google).getId());
+        seats.cancel(currentUser.member(google).getCode());
     }
 
     /** The waiting page is closing: the place is kept for 30 seconds. */
@@ -73,7 +79,7 @@ public class RoomController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void leave(@AuthenticationPrincipal OidcUser google) {
         User me = currentUser.member(google);
-        seats.leave(me.getId());
+        seats.leave(me.getCode());
     }
 
     @ExceptionHandler(NoSeatOfferException.class)

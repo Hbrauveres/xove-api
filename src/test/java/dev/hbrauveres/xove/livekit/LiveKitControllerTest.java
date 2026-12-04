@@ -83,17 +83,17 @@ class LiveKitControllerTest {
 
     @Test
     void aMemberWithASeatGetsWhereToConnectAndAToken() throws Exception {
-        seats.enter(friend.getId());
+        seats.enter(friend.getCode());
 
         String body = mvc.perform(post("/api/livekit/token").with(as("sub-friend")).with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.url").value("wss://rtc.example.com"))
                 .andExpect(jsonPath("$.room").value("xove"))
-                .andExpect(jsonPath("$.identity").value("user-" + friend.getId()))
+                .andExpect(jsonPath("$.identity").value(friend.getCode()))
                 .andReturn().getResponse().getContentAsString();
 
         var claims = SignedJWT.parse(JsonPath.<String>read(body, "$.token")).getJWTClaimsSet();
-        assertThat(claims.getSubject()).isEqualTo("user-" + friend.getId());
+        assertThat(claims.getSubject()).isEqualTo(friend.getCode());
         assertThat(claims.getStringClaim("name")).isEqualTo("Friend Person");
     }
 

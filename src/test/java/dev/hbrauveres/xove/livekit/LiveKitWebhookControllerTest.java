@@ -63,7 +63,7 @@ class LiveKitWebhookControllerTest {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         ana = member("sub-ana", "ana@example.com", "Ana");
         bruno = member("sub-bruno", "bruno@example.com", "Bruno");
-        streams.all().forEach(s -> streams.stop(s.userId(), s.kind()));
+        streams.all().forEach(s -> streams.stop(s.code(), s.kind()));
         seats.clear();
     }
 
@@ -108,7 +108,7 @@ class LiveKitWebhookControllerTest {
         send(left(bruno, "PA_bruno")).andExpect(status().isOk());
         send(unpublished(bruno, "PA_bruno", "TR_bruno_screen", "SCREEN_SHARE")).andExpect(status().isOk());
 
-        assertThat(holder()).isEqualTo(ana.getId());
+        assertThat(holder()).isEqualTo(ana.getCode());
     }
 
     // AC-4
@@ -119,7 +119,7 @@ class LiveKitWebhookControllerTest {
         send(unpublished(ana, "PA_ana", "TR_ana_audio", "SCREEN_SHARE_AUDIO")).andExpect(status().isOk());
         send(unpublished(ana, "PA_ana", "TR_ana_screen", "MICROPHONE")).andExpect(status().isOk());
 
-        assertThat(holder()).isEqualTo(ana.getId());
+        assertThat(holder()).isEqualTo(ana.getCode());
     }
 
     // AC-5
@@ -137,7 +137,7 @@ class LiveKitWebhookControllerTest {
         send(body, WebhookSigner.sign(left(bruno, "PA_bruno"), ISSUER, SECRET, Instant.now()))
                 .andExpect(status().isUnauthorized());
 
-        assertThat(holder()).isEqualTo(ana.getId());
+        assertThat(holder()).isEqualTo(ana.getCode());
     }
 
     // AC-6
@@ -155,7 +155,7 @@ class LiveKitWebhookControllerTest {
 
         send(left(ana, "PA_ana_phone")).andExpect(status().isOk());
 
-        assertThat(holder()).isEqualTo(ana.getId());
+        assertThat(holder()).isEqualTo(ana.getCode());
     }
 
     // Spec 0044, AC-5: each environment only acts on its own room.
@@ -166,7 +166,7 @@ class LiveKitWebhookControllerTest {
         send(left(ana, "PA_ana").replace("\"name\":\"xove\"", "\"name\":\"another-room\""))
                 .andExpect(status().isOk());
 
-        assertThat(holder()).isEqualTo(ana.getId());
+        assertThat(holder()).isEqualTo(ana.getCode());
     }
 
     @Test
@@ -175,7 +175,7 @@ class LiveKitWebhookControllerTest {
 
         send(left(ana, "PA_ana").replace("\"room\":{\"name\":\"xove\"},", "")).andExpect(status().isOk());
 
-        assertThat(holder()).isEqualTo(ana.getId());
+        assertThat(holder()).isEqualTo(ana.getCode());
     }
 
     @Test
@@ -186,17 +186,17 @@ class LiveKitWebhookControllerTest {
         send("{\"event\":\"participant_left\",\"participant\":{\"identity\":\"bot\",\"sid\":\"PA_ana\"}}")
                 .andExpect(status().isOk());
 
-        assertThat(holder()).isEqualTo(ana.getId());
+        assertThat(holder()).isEqualTo(ana.getCode());
     }
 
     @Test
     void acceptsASignedEventWithoutANameAndChangesNothing() throws Exception {
         anaShares();
 
-        send("{\"participant\":{\"identity\":\"user-%d\",\"sid\":\"PA_ana\"}}".formatted(ana.getId()))
+        send("{\"participant\":{\"identity\":\"%s\",\"sid\":\"PA_ana\"}}".formatted(ana.getCode()))
                 .andExpect(status().isOk());
 
-        assertThat(holder()).isEqualTo(ana.getId());
+        assertThat(holder()).isEqualTo(ana.getCode());
     }
 
     // ---- who watches what (spec 0104) ----
@@ -204,11 +204,11 @@ class LiveKitWebhookControllerTest {
     @Test
     void leavingTheRoomForgetsWhatYouWatched() throws Exception {
         watching.reset();
-        streams.start(bruno.getId(), "Bruno", null, StreamKind.SCREEN, new SharingConnection("PA_bruno", "TR_b"),
+        streams.start(bruno.getCode(), StreamKind.SCREEN, new SharingConnection("PA_bruno", "TR_b"),
                 StreamSettings.defaultFor(StreamKind.SCREEN));
-        seats.enter(ana.getId());
+        seats.enter(ana.getCode());
         send(joined(ana, "PA_ana"));
-        watching.watch(ana.getId(), bruno.getId(), StreamKind.SCREEN);
+        watching.watch(ana.getCode(), bruno.getCode(), StreamKind.SCREEN);
         assertThat(watching.current(id -> true, streams)).hasSize(1);
 
         send(left(ana, "PA_ana")).andExpect(status().isOk());
@@ -221,57 +221,57 @@ class LiveKitWebhookControllerTest {
     // AC-4: the streams end at once, the seat is kept for 30 seconds after a closed tab.
     @Test
     void closingTheTabEndsTheStreamsAndKeepsTheSeatFor30Seconds() throws Exception {
-        seats.enter(ana.getId());
+        seats.enter(ana.getCode());
         send(joined(ana, "PA_ana")).andExpect(status().isOk());
-        assertThat(seats.keptUntil(ana.getId())).isEmpty();
+        assertThat(seats.keptUntil(ana.getCode())).isEmpty();
         anaShares();
 
         Instant before = Instant.now();
         send(left(ana, "PA_ana", "CLIENT_INITIATED")).andExpect(status().isOk());
 
         assertThat(streams.all()).isEmpty();
-        assertThat(seats.isSeated(ana.getId())).isTrue();
-        assertThat(seats.keptUntil(ana.getId())).hasValueSatisfying(until ->
+        assertThat(seats.isSeated(ana.getCode())).isTrue();
+        assertThat(seats.keptUntil(ana.getCode())).hasValueSatisfying(until ->
                 assertThat(until).isBetween(before.plusSeconds(30), Instant.now().plusSeconds(30)));
     }
 
     @Test
     void aDroppedConnectionKeepsTheSeatFor60Seconds() throws Exception {
-        seats.enter(ana.getId());
+        seats.enter(ana.getCode());
         send(joined(ana, "PA_ana"));
 
         Instant before = Instant.now();
         send(left(ana, "PA_ana")).andExpect(status().isOk());
 
-        assertThat(seats.keptUntil(ana.getId())).hasValueSatisfying(until ->
+        assertThat(seats.keptUntil(ana.getCode())).hasValueSatisfying(until ->
                 assertThat(until).isBetween(before.plusSeconds(60), Instant.now().plusSeconds(60)));
     }
 
     @Test
     void anotherConnectionLeavingKeepsTheSeatAsItIs() throws Exception {
-        seats.enter(ana.getId());
+        seats.enter(ana.getCode());
         send(joined(ana, "PA_ana_new"));
 
         send(left(ana, "PA_ana_old", "CLIENT_INITIATED")).andExpect(status().isOk());
 
-        assertThat(seats.keptUntil(ana.getId())).isEmpty();
+        assertThat(seats.keptUntil(ana.getCode())).isEmpty();
     }
 
     // ---- helpers ----
 
     private void anaShares() {
-        streams.start(ana.getId(), "Ana", null, StreamKind.SCREEN, new SharingConnection("PA_ana", "TR_ana_screen"),
+        streams.start(ana.getCode(), StreamKind.SCREEN, new SharingConnection("PA_ana", "TR_ana_screen"),
                 StreamSettings.defaultFor(StreamKind.SCREEN));
     }
 
     private void anaTurnsOnHerCamera() {
-        streams.start(ana.getId(), "Ana", null, StreamKind.CAMERA, new SharingConnection("PA_ana", "TR_ana_camera"),
+        streams.start(ana.getCode(), StreamKind.CAMERA, new SharingConnection("PA_ana", "TR_ana_camera"),
                 StreamSettings.defaultFor(StreamKind.CAMERA));
     }
 
     /** Whose stream is live: there's only ever Ana's in these tests. */
-    private Long holder() {
-        return streams.all().getFirst().userId();
+    private String holder() {
+        return streams.all().getFirst().code();
     }
 
     private ResultActions send(String body) throws Exception {
@@ -293,23 +293,23 @@ class LiveKitWebhookControllerTest {
     private static String left(User who, String participantSid, String reason) {
         return """
                 {"event":"participant_left","room":{"name":"xove"},\
-                "participant":{"identity":"user-%d","sid":"%s","state":"DISCONNECTED","disconnectReason":"%s"},\
-                "id":"EV_1","createdAt":"1790545830"}""".formatted(who.getId(), participantSid, reason);
+                "participant":{"identity":"%s","sid":"%s","state":"DISCONNECTED","disconnectReason":"%s"},\
+                "id":"EV_1","createdAt":"1790545830"}""".formatted(who.getCode(), participantSid, reason);
     }
 
     private static String joined(User who, String participantSid) {
         return """
                 {"event":"participant_joined","room":{"name":"xove"},\
-                "participant":{"identity":"user-%d","sid":"%s","state":"ACTIVE"},\
-                "id":"EV_3","createdAt":"1790545830"}""".formatted(who.getId(), participantSid);
+                "participant":{"identity":"%s","sid":"%s","state":"ACTIVE"},\
+                "id":"EV_3","createdAt":"1790545830"}""".formatted(who.getCode(), participantSid);
     }
 
     private static String unpublished(User who, String participantSid, String trackSid, String source) {
         return """
                 {"event":"track_unpublished","room":{"name":"xove"},\
-                "participant":{"identity":"user-%d","sid":"%s"},\
+                "participant":{"identity":"%s","sid":"%s"},\
                 "track":{"sid":"%s","type":"VIDEO","source":"%s"},\
-                "id":"EV_2","createdAt":"1790545830"}""".formatted(who.getId(), participantSid, trackSid, source);
+                "id":"EV_2","createdAt":"1790545830"}""".formatted(who.getCode(), participantSid, trackSid, source);
     }
 
     private User member(String subject, String email, String name) {

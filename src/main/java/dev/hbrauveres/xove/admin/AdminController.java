@@ -31,22 +31,22 @@ public class AdminController {
         return accessService.pendingRequests(currentUser.from(google));
     }
 
-    @Operation(summary = "Approve a request: the person becomes a member", description = "Admins.")
+    @Operation(summary = "Approve the person's request (by their code): they become a member", description = "Admins.")
     @ApiResponse(responseCode = "404", description = "No such request")
     @ApiResponse(responseCode = "409", description = "The request was already decided")
-    @PostMapping("/access-requests/{id}/approve")
+    @PostMapping("/access-requests/{code}/approve")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void approve(@PathVariable Long id, @AuthenticationPrincipal OidcUser google) {
-        accessService.approve(id, currentUser.from(google));
+    public void approve(@PathVariable String code, @AuthenticationPrincipal OidcUser google) {
+        accessService.approve(code, currentUser.from(google));
     }
 
-    @Operation(summary = "Decline a request: the person may ask again", description = "Admins.")
+    @Operation(summary = "Decline the person's request (by their code): they may ask again", description = "Admins.")
     @ApiResponse(responseCode = "404", description = "No such request")
     @ApiResponse(responseCode = "409", description = "The request was already decided")
-    @PostMapping("/access-requests/{id}/decline")
+    @PostMapping("/access-requests/{code}/decline")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void decline(@PathVariable Long id, @AuthenticationPrincipal OidcUser google) {
-        accessService.decline(id, currentUser.from(google));
+    public void decline(@PathVariable String code, @AuthenticationPrincipal OidcUser google) {
+        accessService.decline(code, currentUser.from(google));
     }
 
     @Operation(summary = "The members", description = "Admins.")
@@ -55,12 +55,12 @@ public class AdminController {
         return accessService.members(currentUser.from(google));
     }
 
-    @Operation(summary = "Remove a member and end all their sessions", description = "Admins.")
+    @Operation(summary = "Remove a member (by their code) and end all their sessions", description = "Admins.")
     @ApiResponse(responseCode = "404", description = "No such user")
     @ApiResponse(responseCode = "409", description = "An admin can't be removed here")
-    @DeleteMapping("/members/{id}")
+    @DeleteMapping("/members/{code}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void removeMember(@PathVariable Long id, @AuthenticationPrincipal OidcUser google) {
-        accessService.removeMember(id, currentUser.from(google));
+    public void removeMember(@PathVariable String code, @AuthenticationPrincipal OidcUser google) {
+        accessService.removeMember(code, currentUser.from(google));
     }
 }

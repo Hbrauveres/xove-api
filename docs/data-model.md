@@ -8,25 +8,53 @@ What the API keeps in PostgreSQL, how the tables relate, and how the schema chan
 erDiagram
   users ||--o{ access_requests : "asks (user_id)"
   users |o--o{ access_requests : "decides (decided_by)"
+  users ||--o{ name_changes : "renamed"
+  users ||--o{ profile_accounts : "finds me on"
+  users ||--o{ profile_images : "picture, banner"
   spring_session ||--o{ spring_session_attributes : "holds"
 
   users {
-    bigint id PK
+    uuid id PK "random; never leaves the API"
+    varchar code UK "8 characters, the person outside the API"
     varchar email UK "lowercase"
-    varchar name
-    varchar avatar_url
+    varchar name "2 to 32 characters, the person's own"
+    varchar name_key "lowercase, no accents: for the search"
+    varchar about "up to 160 characters"
+    int picture_version "0: no picture"
+    int banner_version "0: no banner"
+    varchar avatar_url "Google's picture, for admins"
     varchar google_subject UK "Google's stable id"
     varchar status "NONE, PENDING, MEMBER, DECLINED"
     timestamptz created_at
   }
   access_requests {
-    bigint id PK
-    bigint user_id FK
+    uuid id PK
+    uuid user_id FK
     varchar message "up to 500 characters"
     varchar status "PENDING, APPROVED, DECLINED"
     timestamptz created_at
     timestamptz decided_at
-    bigint decided_by FK "the admin"
+    uuid decided_by FK "the admin"
+  }
+  name_changes {
+    uuid id PK
+    uuid user_id FK
+    varchar name "the name before the change"
+    timestamptz changed_at
+    boolean hidden "hidden from everyone but admins"
+  }
+  profile_accounts {
+    uuid user_id PK, FK
+    varchar network PK "X, INSTAGRAM, … BLUESKY"
+    varchar handle
+    varchar url "https only, or null"
+    smallint position "the owner's order"
+  }
+  profile_images {
+    uuid user_id PK, FK
+    varchar kind PK "PICTURE, BANNER"
+    bytea bytes "re-encoded by the API"
+    varchar content_type "image/png, image/jpeg"
   }
   spring_session {
     char primary_id PK
@@ -46,9 +74,16 @@ erDiagram
 
 | Table | Holds | From |
 | --- | --- | --- |
-| `users` | Everyone who ever signed in, and their status: `NONE` (signed in, never asked), `PENDING`, `MEMBER`, `DECLINED` | `V1`, `google_subject` in `V2` |
-| `access_requests` | Each request to get in, with its optional message and who decided it, when | `V1` |
+| `users` | Everyone who ever signed in, their status (`NONE`: signed in, never asked; `PENDING`, `MEMBER`, `DECLINED`), their code and their profile | `V1`; `google_subject` in `V2`; UUIDs, the code and the profile in `V3` |
+| `access_requests` | Each request to get in, with its optional message and who decided it, when | `V1`; UUIDs in `V3` |
+| `name_changes` | Every rename: the name before it, when, and whether its owner hid it. Both the previous names and the rename limit read it | `V3` |
+| `profile_accounts` | "Find me on": up to 8 accounts on other networks, one per network, in the owner's order | `V3` |
+| `profile_images` | The picture and the banner, as the API re-encoded them; their versions are on `users`, so the room and `/api/me` read them without another query | `V3` |
 | `spring_session`, `spring_session_attributes` | Server-side sessions, in [Spring Session JDBC](https://docs.spring.io/spring-session/reference/)'s official schema | `V2` |
+
+**Ids and codes.** Every id is a random version-4 UUID: nothing can be counted or told in order from it, and it never leaves the API. Outside, a person is their **code**: 8 characters of Crockford's base32 (no I, L, O or U), random and unrelated to the id, stored in capitals without the hyphen and written `K7Q4-M2XP`. It's given once and never changes. The API draws a new one with `SecureRandom` and checks no one has it before the insert; the unique index is the last word. Looking a code up uses that index (`CodeLookupTest` checks the plan).
+
+**The name is the person's own.** A new account takes Google's name once ("Member" if it has none or it breaks the name rules); signing in again never changes it. `name_key` is kept by the API on every rename, for the search, with an index for "starts with".
 
 **Why `google_subject`.** People sign in with Google, and an email can change; Google's `sub` can't. The user is found by `google_subject`, or else by email, and the Google account is then linked to that user (`UserService.recordGoogleLogin`). The email fallback is meant for accounts created before `V2`, but it runs for any Google account the API doesn't know yet ([Security](security.md#known-trust-boundaries)).
 
@@ -65,8 +100,11 @@ The code checks these too, but the database is the last word, even with two requ
 | **At most one pending request per user** | A partial unique index: `one_pending_request_per_user on access_requests (user_id) where status = 'PENDING'`. Declined or approved requests don't count, so a declined person can ask again |
 | Only known statuses | `check (status in (…))` on both tables |
 | A user's requests go with them | `access_requests.user_id … on delete cascade` |
+| **One code per person, and only letters of the alphabet** | `users.code` is `unique`, with a `check` on `^[0-9A-HJKMNP-TV-Z]{8}$` |
+| One account per network, `https` links only | `profile_accounts`' key is `(user_id, network)`; a `check` on `url` |
+| A person's names, accounts and images go with them | `… on delete cascade` on each |
 
-`PersistenceTest` checks the email rules and the pending-request index against a real PostgreSQL: lowercase emails, duplicates refused, a second pending request refused, a new one allowed after a decline ([Testing](testing.md#persistence-tests)).
+`PersistenceTest` checks the email and code rules and the pending-request index against a real PostgreSQL: lowercase emails, duplicate emails and codes refused, a code outside the alphabet refused, a second pending request refused, a new one allowed after a decline ([Testing](testing.md#persistence-tests)).
 
 ## Migrations
 
@@ -88,3 +126,5 @@ The schema is created and changed only by [Flyway](https://documentation.red-gat
 Release 1 falls back to `name`, and release 2 copies again, because the old code keeps writing only `name` while both versions run during the deploy, or after a rollback of release 1.
 
 After each release, the previous one still works against the database, so any one of them can be rolled back. This is often called *expand and contract*.
+
+**While Xovê is in development, a migration may break this rule** when the change is worth it, and says so. `V3` does: it turns every id into a UUID and drops the counting ones, so no earlier version of the API runs on the database after it. A problem after `V3` is fixed forward with a new migration, never by going back. `MigrationTest` runs `V1` and `V2` on a fresh database, adds rows shaped like today's, then runs `V3` and checks every person and request kept their data and links.

@@ -39,16 +39,19 @@ public class LiveKitController {
         if (!tokens.isConfigured()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Video isn't set up on this server yet.");
         }
-        if (!seats.isSeated(me.getId())) {
+        if (!seats.isSeated(me.getCode())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Wait for your turn: the room is full.");
         }
         String identity = identityOf(me);
-        String name = me.getName() != null ? me.getName() : me.getEmail();
-        return new LiveKitAccess(properties.url(), properties.room(), identity, tokens.create(identity, name));
+        // The chosen name, never the email: everyone in the room sees it.
+        return new LiveKitAccess(properties.url(), properties.room(), identity, tokens.create(identity, me.getName()));
     }
 
-    /** Stable per person, so a reconnect replaces the old connection instead of duplicating it. */
+    /**
+     * The person's code: stable, so a reconnect replaces the old connection instead of
+     * duplicating it, and random, so it tells nothing about who joined when.
+     */
     static String identityOf(User user) {
-        return "user-" + user.getId();
+        return user.getCode();
     }
 }

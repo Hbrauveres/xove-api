@@ -8,13 +8,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.hbrauveres.xove.MutableClock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class StreamsTest {
 
-    private static final Long ANA = 1L;
-    private static final Long BRUNO = 2L;
+    private static final String ANA = "ANA00001";
+    private static final String BRUNO = "BRN00002";
     private static final SharingConnection ANA_SCREEN = new SharingConnection("PA_ana", "TR_ana_screen");
     private static final SharingConnection ANA_CAMERA = new SharingConnection("PA_ana", "TR_ana_camera");
 
@@ -27,10 +28,10 @@ class StreamsTest {
         streams = new Streams(6, clock);
     }
 
-    private Stream start(Long userId, StreamKind kind) {
-        String sid = "PA_" + userId;
-        return streams.start(userId, "User " + userId, null, kind,
-                new SharingConnection(sid, "TR_" + userId + "_" + kind), StreamSettings.defaultFor(kind));
+    private Stream start(String code, StreamKind kind) {
+        String sid = "PA_" + code;
+        return streams.start(code, kind,
+                new SharingConnection(sid, "TR_" + code + "_" + kind), StreamSettings.defaultFor(kind));
     }
 
     // ---- places ----
@@ -43,14 +44,14 @@ class StreamsTest {
 
     @Test
     void sixStreamsThenFull() {
-        for (long user = 1; user <= 3; user++) {
+        for (String user : List.of("ANA00001", "BRN00002", "CA100003")) {
             start(user, SCREEN);
             start(user, CAMERA);
         }
 
         assertThat(streams.all()).hasSize(6);
         assertThat(streams.free()).isZero();
-        assertThatThrownBy(() -> start(4L, SCREEN))
+        assertThatThrownBy(() -> start("DRA00004", SCREEN))
                 .isInstanceOf(StreamsFullException.class)
                 .hasMessage("The room already has 6 streams.");
         assertThat(streams.all()).hasSize(6);
@@ -59,16 +60,16 @@ class StreamsTest {
     @Test
     void aRoomSetToFourStreamsRefusesTheFifth() {
         Streams four = new Streams(4, clock);
-        for (long user = 1; user <= 2; user++) {
+        for (String user : List.of("ANA00001", "BRN00002")) {
             for (StreamKind kind : new StreamKind[] {SCREEN, CAMERA}) {
-                four.start(user, "User " + user, null, kind,
+                four.start(user, kind,
                         new SharingConnection("PA_" + user, "TR_" + user + "_" + kind), StreamSettings.defaultFor(kind));
             }
         }
 
         assertThat(four.places()).isEqualTo(4);
         assertThat(four.free()).isZero();
-        assertThatThrownBy(() -> four.start(3L, "User 3", null, SCREEN,
+        assertThatThrownBy(() -> four.start("CA100003", SCREEN,
                 new SharingConnection("PA_3", "TR_3"), StreamSettings.defaultFor(SCREEN)))
                 .isInstanceOf(StreamsFullException.class)
                 .hasMessage("The room already has 4 streams.");
@@ -76,8 +77,8 @@ class StreamsTest {
 
     @Test
     void screenAndCameraTakeTwoPlaces() {
-        streams.start(ANA, "Ana", null, SCREEN, ANA_SCREEN, StreamSettings.defaultFor(SCREEN));
-        streams.start(ANA, "Ana", null, CAMERA, ANA_CAMERA, StreamSettings.defaultFor(CAMERA));
+        streams.start(ANA, SCREEN, ANA_SCREEN, StreamSettings.defaultFor(SCREEN));
+        streams.start(ANA, CAMERA, ANA_CAMERA, StreamSettings.defaultFor(CAMERA));
 
         assertThat(streams.all()).extracting(Stream::kind).containsExactly(SCREEN, CAMERA);
         assertThat(streams.free()).isEqualTo(4);
@@ -85,11 +86,11 @@ class StreamsTest {
 
     @Test
     void startingTheSameKindAgainReplacesYourOwnAndKeepsItsStart() {
-        Stream first = streams.start(ANA, "Ana", null, SCREEN, ANA_SCREEN, StreamSettings.defaultFor(SCREEN));
+        Stream first = streams.start(ANA, SCREEN, ANA_SCREEN, StreamSettings.defaultFor(SCREEN));
         clock.advance(Duration.ofMinutes(2));
 
         SharingConnection again = new SharingConnection("PA_ana2", "TR_ana_screen2");
-        streams.start(ANA, "Ana", null, SCREEN, again, new StreamSettings("720p", "sharp"));
+        streams.start(ANA, SCREEN, again, new StreamSettings("720p", "sharp"));
 
         assertThat(streams.all()).singleElement().satisfies(s -> {
             assertThat(s.connection()).isEqualTo(again);
@@ -100,12 +101,12 @@ class StreamsTest {
 
     @Test
     void replacingYourOwnStreamWorksWhenTheRoomIsFull() {
-        for (long user = 1; user <= 3; user++) {
+        for (String user : List.of("ANA00001", "BRN00002", "CA100003")) {
             start(user, SCREEN);
             start(user, CAMERA);
         }
 
-        start(1L, SCREEN);
+        start("ANA00001", SCREEN);
 
         assertThat(streams.all()).hasSize(6);
     }
@@ -118,14 +119,14 @@ class StreamsTest {
         clock.advance(Duration.ofSeconds(5));
         start(BRUNO, CAMERA);
 
-        assertThat(streams.all()).extracting(Stream::userId).containsExactly(BRUNO, ANA, BRUNO);
+        assertThat(streams.all()).extracting(Stream::code).containsExactly(BRUNO, ANA, BRUNO);
     }
 
     @Test
     void aStreamNeedsItsConnectionAndTrack() {
-        assertThatThrownBy(() -> streams.start(ANA, "Ana", null, SCREEN, new SharingConnection("PA", " "),
+        assertThatThrownBy(() -> streams.start(ANA, SCREEN, new SharingConnection("PA", " "),
                 StreamSettings.defaultFor(SCREEN))).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> streams.start(ANA, "Ana", null, SCREEN, null, StreamSettings.defaultFor(SCREEN)))
+        assertThatThrownBy(() -> streams.start(ANA, SCREEN, null, StreamSettings.defaultFor(SCREEN)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -141,7 +142,7 @@ class StreamsTest {
         assertThat(new StreamSettings("4k", "smooth").isValidFor(SCREEN)).isFalse();
         assertThat(new StreamSettings("720p", "blurry").isValidFor(SCREEN)).isFalse();
 
-        assertThatThrownBy(() -> streams.start(ANA, "Ana", null, CAMERA, ANA_CAMERA, new StreamSettings("1080p", "smooth")))
+        assertThatThrownBy(() -> streams.start(ANA, CAMERA, ANA_CAMERA, new StreamSettings("1080p", "smooth")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(StreamSettings.invalidFor(CAMERA));
     }
@@ -184,7 +185,7 @@ class StreamsTest {
 
         streams.stop(ANA, CAMERA);
 
-        assertThat(streams.all()).extracting(Stream::userId, Stream::kind)
+        assertThat(streams.all()).extracting(Stream::code, Stream::kind)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple(ANA, SCREEN),
                         org.assertj.core.groups.Tuple.tuple(BRUNO, SCREEN));
     }
@@ -200,8 +201,8 @@ class StreamsTest {
 
     @Test
     void aTrackStoppingEndsOnlyThatStream() {
-        streams.start(ANA, "Ana", null, SCREEN, ANA_SCREEN, StreamSettings.defaultFor(SCREEN));
-        streams.start(ANA, "Ana", null, CAMERA, ANA_CAMERA, StreamSettings.defaultFor(CAMERA));
+        streams.start(ANA, SCREEN, ANA_SCREEN, StreamSettings.defaultFor(SCREEN));
+        streams.start(ANA, CAMERA, ANA_CAMERA, StreamSettings.defaultFor(CAMERA));
 
         assertThat(streams.trackUnpublished(ANA, "TR_ana_camera")).isTrue();
 
@@ -210,7 +211,7 @@ class StreamsTest {
 
     @Test
     void aReportAboutAnotherTrackChangesNothing() {
-        streams.start(ANA, "Ana", null, SCREEN, ANA_SCREEN, StreamSettings.defaultFor(SCREEN));
+        streams.start(ANA, SCREEN, ANA_SCREEN, StreamSettings.defaultFor(SCREEN));
 
         assertThat(streams.trackUnpublished(ANA, "TR_old")).isFalse();
         assertThat(streams.trackUnpublished(BRUNO, "TR_ana_screen")).isFalse();
@@ -220,18 +221,18 @@ class StreamsTest {
 
     @Test
     void theConnectionLeavingEndsAllOfThatPersonsStreams() {
-        streams.start(ANA, "Ana", null, SCREEN, ANA_SCREEN, StreamSettings.defaultFor(SCREEN));
-        streams.start(ANA, "Ana", null, CAMERA, ANA_CAMERA, StreamSettings.defaultFor(CAMERA));
+        streams.start(ANA, SCREEN, ANA_SCREEN, StreamSettings.defaultFor(SCREEN));
+        streams.start(ANA, CAMERA, ANA_CAMERA, StreamSettings.defaultFor(CAMERA));
         start(BRUNO, SCREEN);
 
         assertThat(streams.connectionLeft(ANA, "PA_ana")).isTrue();
 
-        assertThat(streams.all()).extracting(Stream::userId).containsExactly(BRUNO);
+        assertThat(streams.all()).extracting(Stream::code).containsExactly(BRUNO);
     }
 
     @Test
     void anOldConnectionLeavingDoesNotEndTheNewOne() {
-        streams.start(ANA, "Ana", null, SCREEN, ANA_SCREEN, StreamSettings.defaultFor(SCREEN));
+        streams.start(ANA, SCREEN, ANA_SCREEN, StreamSettings.defaultFor(SCREEN));
 
         assertThat(streams.connectionLeft(ANA, "PA_old_tab")).isFalse();
 

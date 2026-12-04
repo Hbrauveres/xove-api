@@ -82,13 +82,27 @@ class AuthTest {
     }
 
     @Test
-    void repeatedLoginsUpdateTheSameUser() {
-        userService.recordGoogleLogin("sub-3", "c@example.com", "Old name", null);
-        userService.recordGoogleLogin("sub-3", "c@example.com", "New name", null);
+    void signingInAgainKeepsAChosenName() {
+        var first = userService.recordGoogleLogin("sub-3", "c@example.com", "Google name", null);
+        first.rename("Chosen");
+        users.saveAndFlush(first);
 
-        assertThat(users.findByGoogleSubject("sub-3")).get()
-                .extracting("name").isEqualTo("New name");
+        userService.recordGoogleLogin("sub-3", "c@example.com", "Google name again", null);
+
+        var again = users.findByGoogleSubject("sub-3").orElseThrow();
+        assertThat(again.getName()).isEqualTo("Chosen");
+        assertThat(again.getCode()).isEqualTo(first.getCode());
         assertThat(users.count()).isEqualTo(1);
+    }
+
+    @Test
+    void aNewAccountStartsWithGooglesNameOrMember() {
+        var named = userService.recordGoogleLogin("sub-4", "d@example.com", "  Ana   Lima ", null);
+        var nameless = userService.recordGoogleLogin("sub-5", "e@example.com", null, null);
+
+        assertThat(named.getName()).isEqualTo("Ana Lima");
+        assertThat(nameless.getName()).isEqualTo("Member");
+        assertThat(named.getCode()).matches("[0-9A-HJKMNP-TV-Z]{8}").isNotEqualTo(nameless.getCode());
     }
 
     @Test

@@ -1,0 +1,235 @@
+package dev.hbrauveres.xove.profile;
+
+import dev.hbrauveres.xove.user.Codes;
+import dev.hbrauveres.xove.user.ImageAddress;
+import dev.hbrauveres.xove.user.NameKeys;
+import dev.hbrauveres.xove.user.NameRules;
+import dev.hbrauveres.xove.user.PeopleDirectory;
+import dev.hbrauveres.xove.user.User;
+import dev.hbrauveres.xove.user.UserRepository;
+import dev.hbrauveres.xove.user.UserStatus;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.server.ResponseStatusException;
+
+/** Profiles: reading a member's, changing your own (name, About, accounts), hiding previous names. */
+@Service
+public class ProfileService {
+
+    static final int NAME_CHANGES = 3;
+    static final Duration NAME_WINDOW = Duration.ofMinutes(30);
+    static final int PREVIOUS_NAMES = 5;
+    static final int MAX_ACCOUNTS = 8;
+    static final String NO_ONE = "No one has this code";
+    static final int SEARCH_MIN = 2;
+    static final int SEARCH_RESULTS = 20;
+
+    private final UserRepository users;
+    private final NameChangeRepository nameChanges;
+    private final ProfileAccountRepository accounts;
+    private final ProfileImageRepository images;
+    private final PeopleDirectory people;
+    private final Clock clock;
+
+    public ProfileService(UserRepository users, NameChangeRepository nameChanges, ProfileAccountRepository accounts,
+                          ProfileImageRepository images, PeopleDirectory people, Clock clock) {
+        this.images = images;
+        this.users = users;
+        this.nameChanges = nameChanges;
+        this.accounts = accounts;
+        this.people = people;
+        this.clock = clock;
+    }
+
+    /** A member's profile; a code that's no member's is "no one", so it reveals nothing. */
+    @Transactional(readOnly = true)
+    public ProfileView profileOf(String typedCode, boolean forAdmin) {
+        User person = Codes.read(typedCode).flatMap(users::findByCode)
+                .filter(u -> u.getStatus() == UserStatus.MEMBER)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, NO_ONE));
+        return view(person, forAdmin);
+    }
+
+    @Transactional(readOnly = true)
+    public MyProfileView mine(User me) {
+        return withLimit(me, view(me, false));
+    }
+
+    @Transactional
+    public MyProfileView save(User me, ProfileUpdate update) {
+        String name = NameRules.name(update.name());
+        String about = NameRules.about(update.about());
+        List<ProfileAccount> kept = accountsOf(me, update.accounts());
+
+        if (!name.equals(me.getName())) {
+            rename(me, name);
+        }
+        me.describe(about);
+        users.save(me);
+        accounts.deleteAllOf(me.getId());
+        accounts.saveAll(kept);
+        return mine(me);
+    }
+
+    /** Hides every previous entry with that name; it stays for admins. */
+    @Transactional
+    public MyProfileView hide(User me, String name) {
+        nameChanges.findByUserIdAndHiddenFalse(me.getId()).stream()
+                .filter(change -> change.getName().equals(name))
+                .forEach(NameChange::hide);
+        return mine(me);
+    }
+
+    @Transactional
+    public MyProfileView hideAll(User me) {
+        nameChanges.findByUserIdAndHiddenFalse(me.getId()).forEach(NameChange::hide);
+        return mine(me);
+    }
+
+    /** A new picture or banner: checked, re-encoded, kept, and given a new address. */
+    @Transactional
+    public MyProfileView upload(User me, ImageKind kind, byte[] upload) {
+        ImageCheck.Encoded image = ImageCheck.check(upload, kind);
+        images.save(new ProfileImage(me.getId(), kind, image));
+        setVersion(me, kind, versionOf(me, kind) + 1);
+        return mine(me);
+    }
+
+    /** Back to the initial on the person's hue (or the hue, darker, for the banner). */
+    @Transactional
+    public MyProfileView remove(User me, ImageKind kind) {
+        images.deleteById(new ProfileImage.Key(me.getId(), kind));
+        setVersion(me, kind, 0);
+        return mine(me);
+    }
+
+    /** Members by a whole code, or by a name (from 2 characters, any case or accent), 20 at most. */
+    @Transactional(readOnly = true)
+    public List<PersonResult> search(String typed) {
+        String text = typed == null ? "" : typed.strip();
+        var byCode = Codes.read(text).flatMap(users::findByCode).filter(u -> u.getStatus() == UserStatus.MEMBER);
+        if (byCode.isPresent()) {
+            return List.of(result(byCode.get()));
+        }
+        String key = NameKeys.of(text);
+        if (NameRules.length(key) < SEARCH_MIN) {
+            return List.of();
+        }
+        String escaped = key.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+        return users.findMembersNamed(escaped, PageRequest.of(0, SEARCH_RESULTS)).stream().map(this::result).toList();
+    }
+
+    private PersonResult result(User person) {
+        return new PersonResult(person.getCode(), person.getName(),
+                ImageAddress.of(person.getCode(), "picture", person.getPictureVersion()));
+    }
+
+    /** A member's picture or banner, to members; empty when there's none. */
+    @Transactional(readOnly = true)
+    public java.util.Optional<ProfileImage> imageOf(String typedCode, ImageKind kind) {
+        return Codes.read(typedCode).flatMap(users::findByCode)
+                .filter(u -> u.getStatus() == UserStatus.MEMBER)
+                .flatMap(u -> images.findById(new ProfileImage.Key(u.getId(), kind)));
+    }
+
+    private static int versionOf(User me, ImageKind kind) {
+        return kind == ImageKind.PICTURE ? me.getPictureVersion() : me.getBannerVersion();
+    }
+
+    private void setVersion(User me, ImageKind kind, int version) {
+        if (kind == ImageKind.PICTURE) {
+            me.pictureVersion(version);
+            afterCommit(() -> people.pictureChanged(me.getCode(), version));
+        } else {
+            me.bannerVersion(version);
+        }
+        users.save(me);
+    }
+
+    private void rename(User me, String name) {
+        Instant now = clock.instant();
+        List<NameChange> recent = nameChanges.findByUserIdAndChangedAtAfterOrderByChangedAtAsc(
+                me.getId(), now.minus(NAME_WINDOW));
+        if (recent.size() >= NAME_CHANGES) {
+            Instant retryAt = recent.getFirst().getChangedAt().plus(NAME_WINDOW);
+            long minutes = Math.max(1, Duration.between(now, retryAt).toSeconds() / 60 + 1);
+            throw new NameLimitException(retryAt, "You've changed your name " + NAME_CHANGES
+                    + " times in 30 minutes. You can change it again in " + minutes + " min.");
+        }
+        nameChanges.save(new NameChange(me.getId(), me.getName(), now));
+        me.rename(name);
+        afterCommit(() -> people.renamed(me.getCode(), name));
+    }
+
+    /** The room learns a change only once it's saved: a save that fails leaves it as it was. */
+    private static void afterCommit(Runnable tell) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            tell.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                tell.run();
+            }
+        });
+    }
+
+    private List<ProfileAccount> accountsOf(User me, List<AccountView> typed) {
+        List<AccountView> list = typed == null ? List.of() : typed;
+        if (list.size() > MAX_ACCOUNTS) {
+            throw new NameRules.RuleBroken("Up to " + MAX_ACCOUNTS + " accounts.");
+        }
+        var networks = EnumSet.noneOf(Network.class);
+        var kept = new ArrayList<ProfileAccount>();
+        for (AccountView account : list) {
+            if (account == null || account.network() == null) {
+                throw new NameRules.RuleBroken("Say which network each account is on.");
+            }
+            if (!networks.add(account.network())) {
+                throw new NameRules.RuleBroken("One account per network.");
+            }
+            kept.add(new ProfileAccount(me.getId(), account.network(), NameRules.handle(account.handle()),
+                    NameRules.link(account.url()), kept.size()));
+        }
+        return kept;
+    }
+
+    private ProfileView view(User person, boolean forAdmin) {
+        var previous = new LinkedHashSet<String>();
+        nameChanges.findTop20ByUserIdOrderByChangedAtDesc(person.getId()).stream()
+                .filter(change -> !change.isHidden() && !change.getName().equals(person.getName()))
+                .map(NameChange::getName)
+                .forEach(previous::add);
+        List<String> hidden = forAdmin
+                ? nameChanges.findByUserIdAndHiddenTrueOrderByChangedAtDesc(person.getId()).stream()
+                        .map(NameChange::getName).distinct().toList()
+                : null;
+        return new ProfileView(person.getCode(), person.getName(),
+                previous.stream().limit(PREVIOUS_NAMES).toList(), person.getAbout(),
+                accounts.findByUserIdOrderByPositionAsc(person.getId()).stream().map(ProfileAccount::view).toList(),
+                ImageAddress.of(person.getCode(), "picture", person.getPictureVersion()),
+                ImageAddress.of(person.getCode(), "banner", person.getBannerVersion()),
+                hidden);
+    }
+
+    private MyProfileView withLimit(User me, ProfileView view) {
+        Instant now = clock.instant();
+        List<NameChange> recent = nameChanges.findByUserIdAndChangedAtAfterOrderByChangedAtAsc(
+                me.getId(), now.minus(NAME_WINDOW));
+        int left = Math.max(0, NAME_CHANGES - recent.size());
+        Instant next = left > 0 ? null : recent.getFirst().getChangedAt().plus(NAME_WINDOW);
+        return new MyProfileView(view, left, next);
+    }
+}

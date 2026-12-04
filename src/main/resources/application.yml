@@ -15,6 +15,11 @@ spring:
     # errors come back as RFC 9457 "problem details" JSON; "detail" holds our user-facing message
     problemdetails:
       enabled: true
+  servlet:
+    multipart:
+      # a picture or a banner, already cropped by the page: never more than 5 MB
+      max-file-size: 5MB
+      max-request-size: 6MB
   jpa:
     open-in-view: false
     hibernate:

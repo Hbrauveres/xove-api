@@ -19,7 +19,7 @@ flowchart LR
 | --- | --- | --- |
 | **API** (this repo) | Sign-in, sessions, access requests, admin actions, the room's seats and live streams, LiveKit tokens and webhooks | Java 21, Spring Boot 4 (Web MVC, Security, Data JPA, Actuator), Maven |
 | **Web app** ([`xove-web`](https://github.com/Hbrauveres/xove-web)) | The single-page app the browser runs | React, TypeScript |
-| **PostgreSQL** | Users, access requests, sessions | PostgreSQL 17; the schema is the API's ([Data model](data-model.md)), applied by Flyway when it starts |
+| **PostgreSQL** | Users, their profiles and images, access requests, sessions | PostgreSQL 17; the schema is the API's ([Data model](data-model.md)), applied by Flyway when it starts |
 | **LiveKit** | Receives each screen and camera once and forwards it to every viewer | A self-hosted [LiveKit](https://livekit.io) server (a WebRTC SFU), one per environment |
 | **Reverse proxy** | HTTPS certificates; sends `/api/*` to the API and everything else to the web app | Caddy |
 
@@ -37,7 +37,8 @@ One package per part of the domain, under `dev.hbrauveres.xove`. Each holds its 
 | --- | --- | --- |
 | *(root)* | Starting the app (`XoveApiApplication`) | `XoveApiApplication` |
 | `auth` | What happens after Google confirms who you are, `/api/me`, turning the signed-in account into a `User` | `LoginSuccessHandler`, `AdminAuthoritiesMapper`, `CurrentUser`, `MeController` |
-| `user` | Users and their status (`NONE`, `PENDING`, `MEMBER`, `DECLINED`) | `User`, `UserRepository`, `UserService` |
+| `user` | Users, their status (`NONE`, `PENDING`, `MEMBER`, `DECLINED`) and their code; the name rules; who's in the room by name and picture | `User`, `UserService`, `Codes`, `NameRules`, `PeopleDirectory` |
+| `profile` | Profiles: reading a member's, changing your own (name with its limit, previous names, About, accounts, images), and the search | `ProfileService`, `ProfileController`, `ImageCheck`, `SearchLimit` |
 | `access` | Every rule about who gets in: requesting, approving, declining, removing | `AccessService`, `AccessRequestController`, `AccessRequest` |
 | `admin` | The admin endpoints, on top of `access` | `AdminController` |
 | `room` | The seats and the queue | `RoomSeats` (plain Java), `RoomController` |
@@ -145,6 +146,8 @@ Where this state lives, and what a restart does to it: [Memory and the database]
 
 **Tokens.** A member with a seat asks for a token (`POST /api/livekit/token`); the API signs it with the key pair it shares with LiveKit, and the browser connects to LiveKit with it. What a token allows is in [Security](security.md#livekit-tokens).
 
+**Identities are codes.** A person's LiveKit identity is their code, so the webhook knows who an event is about from the identity alone, with no lookup; anything that isn't a well-formed code is ignored.
+
 **Webhooks.** LiveKit posts every room event to the API, signed with the same key pair. The API refuses anything whose signature doesn't check out, ignores events from any room but its own (`LIVEKIT_ROOM`), and acts on three:
 
 | Event | What the API does |
@@ -159,8 +162,8 @@ Each environment has its own LiveKit server, key pair and room, so nothing signe
 
 | Where | What | Why there |
 | --- | --- | --- |
-| **PostgreSQL** | Users and their status, access requests, sessions | It must survive restarts and deploys: who's a member, who's signed in |
-| **The API's memory** | Seats and the queue (`RoomSeats`), live streams (`Streams`), who watches what (`Watching`) | It changes every second, means something only while people are connected, and there is one API instance for a handful of people: nothing worth writing down |
+| **PostgreSQL** | Users, their status, codes and profiles, images, access requests, sessions | It must survive restarts and deploys: who's a member, who's signed in, who they say they are |
+| **The API's memory** | Seats and the queue (`RoomSeats`), live streams (`Streams`), who watches what (`Watching`), all by code; the names and pictures of who came in (`PeopleDirectory`); the searches of the last minute (`SearchLimit`) | It changes every second, means something only while people are connected, and there is one API instance for a handful of people: nothing worth writing down |
 
 **What a restart loses.** A new version of the API (every API deploy, never a web deploy) starts with an empty room. The open pages bring it back on their own:
 - each room page asks for its seat again within a poll, sending its LiveKit connection: LiveKit doesn't report that connection joining again, so this confirms the seat;
@@ -168,6 +171,8 @@ Each environment has its own LiveKit server, key pair and room, so nothing signe
 - what people watch is reported again within a second.
 
 Sessions are in the database, so nobody is signed out.
+
+**Names and pictures without the database.** `GET /api/streams`, polled every 2 seconds by every page, lists each stream's and each seated person's current name and picture. They come from `PeopleDirectory`, filled when someone enters the room and updated when they save their profile, so a rename shows in the room within a poll and no poll reads the database for it.
 
 **Nothing runs on a timer.** Whatever has run out (a kept seat, an unanswered offer, a waiting page that stopped polling) is tidied away each time someone asks, by the clock. The logic is `synchronized` per object: one API instance, so no locks across machines.
 

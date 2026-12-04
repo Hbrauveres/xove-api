@@ -1,5 +1,7 @@
 package dev.hbrauveres.xove.access;
 
+import java.util.UUID;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
@@ -123,14 +125,16 @@ class AccessFlowTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].email").value("friend@example.com"))
+                .andExpect(jsonPath("$[0].code").value(friend.getCode()))
+                .andExpect(jsonPath("$[0].id").doesNotExist())
                 .andExpect(jsonPath("$[0].message").value("hi"));
     }
 
     @Test
     void approvingMakesTheUserAMember() throws Exception {
-        Long requestId = createRequestFor(friend);
+        UUID requestId = createRequestFor(friend);
 
-        mvc.perform(post("/api/admin/access-requests/" + requestId + "/approve").with(asAdmin()).with(csrf()))
+        mvc.perform(post("/api/admin/access-requests/" + friend.getCode() + "/approve").with(asAdmin()).with(csrf()))
                 .andExpect(status().isNoContent());
 
         assertThat(statusOf(friend)).isEqualTo(UserStatus.MEMBER);
@@ -140,18 +144,18 @@ class AccessFlowTest {
 
     @Test
     void aRequestCanOnlyBeDecidedOnce() throws Exception {
-        Long requestId = createRequestFor(friend);
-        mvc.perform(post("/api/admin/access-requests/" + requestId + "/approve").with(asAdmin()).with(csrf()));
+        UUID requestId = createRequestFor(friend);
+        mvc.perform(post("/api/admin/access-requests/" + friend.getCode() + "/approve").with(asAdmin()).with(csrf()));
 
-        mvc.perform(post("/api/admin/access-requests/" + requestId + "/decline").with(asAdmin()).with(csrf()))
+        mvc.perform(post("/api/admin/access-requests/" + friend.getCode() + "/decline").with(asAdmin()).with(csrf()))
                 .andExpect(status().isConflict());
     }
 
     @Test
     void decliningKeepsTheUserOutButLetsThemAskAgain() throws Exception {
-        Long requestId = createRequestFor(friend);
+        UUID requestId = createRequestFor(friend);
 
-        mvc.perform(post("/api/admin/access-requests/" + requestId + "/decline").with(asAdmin()).with(csrf()))
+        mvc.perform(post("/api/admin/access-requests/" + friend.getCode() + "/decline").with(asAdmin()).with(csrf()))
                 .andExpect(status().isNoContent());
         assertThat(statusOf(friend)).isEqualTo(UserStatus.DECLINED);
 
@@ -160,7 +164,7 @@ class AccessFlowTest {
 
     @Test
     void unknownRequestsAre404() throws Exception {
-        mvc.perform(post("/api/admin/access-requests/999999/approve").with(asAdmin()).with(csrf()))
+        mvc.perform(post("/api/admin/access-requests/ZZZZ-ZZZZ/approve").with(asAdmin()).with(csrf()))
                 .andExpect(status().isNotFound());
     }
 
@@ -181,7 +185,7 @@ class AccessFlowTest {
         saveSessionFor("sub-friend");
         assertThat(sessions.findByPrincipalName("sub-friend")).hasSize(1);
 
-        mvc.perform(delete("/api/admin/members/" + friend.getId()).with(asAdmin()).with(csrf()))
+        mvc.perform(delete("/api/admin/members/" + friend.getCode()).with(asAdmin()).with(csrf()))
                 .andExpect(status().isNoContent());
 
         assertThat(statusOf(friend)).isEqualTo(UserStatus.NONE);
@@ -190,7 +194,7 @@ class AccessFlowTest {
 
     @Test
     void adminsCannotBeRemoved() throws Exception {
-        mvc.perform(delete("/api/admin/members/" + admin.getId()).with(asAdmin()).with(csrf()))
+        mvc.perform(delete("/api/admin/members/" + admin.getCode()).with(asAdmin()).with(csrf()))
                 .andExpect(status().isConflict());
     }
 
@@ -205,7 +209,7 @@ class AccessFlowTest {
         return mvc.perform(request);
     }
 
-    private Long createRequestFor(User user) {
+    private UUID createRequestFor(User user) {
         AccessRequest request = requests.saveAndFlush(new AccessRequest(user, null));
         user.changeStatus(UserStatus.PENDING);
         users.saveAndFlush(user);

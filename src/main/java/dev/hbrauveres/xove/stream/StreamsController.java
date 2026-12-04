@@ -2,6 +2,8 @@ package dev.hbrauveres.xove.stream;
 
 import dev.hbrauveres.xove.auth.CurrentUser;
 import dev.hbrauveres.xove.room.RoomSeats;
+import dev.hbrauveres.xove.user.Codes;
+import dev.hbrauveres.xove.user.PeopleDirectory;
 import dev.hbrauveres.xove.user.User;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -32,8 +34,11 @@ public class StreamsController {
     private final RoomSeats seats;
     private final Watching watching;
     private final CurrentUser currentUser;
+    private final PeopleDirectory people;
 
-    public StreamsController(Streams streams, RoomSeats seats, Watching watching, CurrentUser currentUser) {
+    public StreamsController(Streams streams, RoomSeats seats, Watching watching, CurrentUser currentUser,
+                             PeopleDirectory people) {
+        this.people = people;
         this.streams = streams;
         this.seats = seats;
         this.watching = watching;
@@ -70,10 +75,10 @@ public class StreamsController {
         if (!settings.isValidFor(kind)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, StreamSettings.invalidFor(kind));
         }
-        if (!seats.isSeated(me.getId())) {
+        if (!seats.isSeated(me.getCode())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Enter the room first.");
         }
-        streams.start(me.getId(), me.getName(), me.getAvatarUrl(), kind, request.connection(), settings);
+        streams.start(me.getCode(), kind, request.connection(), settings);
         return view(me);
     }
 
@@ -90,7 +95,7 @@ public class StreamsController {
         if (settings == null || !settings.isValidFor(streamKind)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, StreamSettings.invalidFor(streamKind));
         }
-        streams.changeSettings(me.getId(), streamKind, settings);
+        streams.changeSettings(me.getCode(), streamKind, settings);
         return view(me);
     }
 
@@ -100,7 +105,7 @@ public class StreamsController {
     @PostMapping("/{kind}/stop")
     public StreamsView stop(@AuthenticationPrincipal OidcUser google, @PathVariable String kind) {
         User me = currentUser.member(google);
-        streams.stop(me.getId(), kindOf(kind));
+        streams.stop(me.getCode(), kindOf(kind));
         return view(me);
     }
 
@@ -114,27 +119,29 @@ public class StreamsController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void watching(@AuthenticationPrincipal OidcUser google, @RequestBody WatchRequest request) {
         User me = currentUser.member(google);
-        if (request.sharerId() == null && request.kind() == null) {
-            watching.clear(me.getId());
+        if (request.sharerCode() == null && request.kind() == null) {
+            watching.clear(me.getCode());
             return;
         }
-        if (request.sharerId() == null) {
+        if (request.sharerCode() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Say whose stream you're watching.");
         }
+        String sharer = Codes.read(request.sharerCode())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Say whose stream you're watching."));
         StreamKind kind = kindOf(request.kind());
         // Only a seated person's watch is kept: anyone else's would never be listed anyway.
-        if (seats.isSeated(me.getId())) {
-            watching.watch(me.getId(), request.sharerId(), kind);
+        if (seats.isSeated(me.getCode())) {
+            watching.watch(me.getCode(), sharer, kind);
         } else {
-            watching.clear(me.getId());
+            watching.clear(me.getCode());
         }
     }
 
     private StreamsView view(User me) {
-        boolean seated = seats.isSeated(me.getId());
+        boolean seated = seats.isSeated(me.getCode());
         // Who's here, and since when, only for someone in the room (spec 0158).
-        return StreamsView.of(streams, me.getId(), seated, seats.occupancy(),
-                watching.current(seats::isSeated, streams), seated ? seats.arrivals() : Map.of());
+        return StreamsView.of(streams, me.getCode(), seated, seats.occupancy(),
+                watching.current(seats::isSeated, streams), seated ? seats.arrivals() : Map.of(), people);
     }
 
     private static StreamKind kindOf(String kind) {

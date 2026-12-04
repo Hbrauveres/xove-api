@@ -1,6 +1,7 @@
 package dev.hbrauveres.xove.access;
 
 import dev.hbrauveres.xove.config.XoveProperties;
+import dev.hbrauveres.xove.user.Codes;
 import dev.hbrauveres.xove.user.User;
 import dev.hbrauveres.xove.user.UserRepository;
 import dev.hbrauveres.xove.user.UserStatus;
@@ -59,13 +60,13 @@ public class AccessService {
     }
 
     @Transactional
-    public void approve(Long requestId, User admin) {
-        decide(requestId, admin, AccessRequestStatus.APPROVED, UserStatus.MEMBER);
+    public void approve(String code, User admin) {
+        decide(code, admin, AccessRequestStatus.APPROVED, UserStatus.MEMBER);
     }
 
     @Transactional
-    public void decline(Long requestId, User admin) {
-        decide(requestId, admin, AccessRequestStatus.DECLINED, UserStatus.DECLINED);
+    public void decline(String code, User admin) {
+        decide(code, admin, AccessRequestStatus.DECLINED, UserStatus.DECLINED);
     }
 
     @Transactional(readOnly = true)
@@ -78,9 +79,9 @@ public class AccessService {
 
     /** Takes access away and signs the person out everywhere. */
     @Transactional
-    public void removeMember(Long userId, User admin) {
+    public void removeMember(String code, User admin) {
         requireAdmin(admin);
-        User member = users.findById(userId)
+        User member = Codes.read(code).flatMap(users::findByCode)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such user"));
         if (properties.isAdmin(member.getEmail())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -94,13 +95,13 @@ public class AccessService {
         }
     }
 
-    private void decide(Long requestId, User admin, AccessRequestStatus decision, UserStatus newUserStatus) {
+    /** A person has at most one pending request, so their code names it. */
+    private void decide(String code, User admin, AccessRequestStatus decision, UserStatus newUserStatus) {
         requireAdmin(admin);
-        AccessRequest request = requests.findById(requestId)
+        User person = Codes.read(code).flatMap(users::findByCode)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such request"));
-        if (request.getStatus() != AccessRequestStatus.PENDING) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "This request was already decided");
-        }
+        AccessRequest request = requests.findByUserIdAndStatus(person.getId(), AccessRequestStatus.PENDING)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "This request was already decided"));
         request.decide(decision, admin);
         request.getUser().changeStatus(newUserStatus);
     }

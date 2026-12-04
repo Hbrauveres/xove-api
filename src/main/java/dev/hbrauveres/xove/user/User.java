@@ -3,19 +3,38 @@ package dev.hbrauveres.xove.user;
 import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.UUID;
+import org.hibernate.annotations.UuidGenerator;
 
 @Entity
 @Table(name = "users")
 public class User {
 
+    /** Random, and never leaves the API: outside it, a person is their code. */
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue
+    @UuidGenerator(style = UuidGenerator.Style.RANDOM)
+    private UUID id;
+
+    @Column(nullable = false, unique = true, updatable = false, length = 8)
+    private String code;
 
     @Column(nullable = false, unique = true)
     private String email;
 
+    @Column(nullable = false)
     private String name;
+
+    @Column(name = "name_key", nullable = false)
+    private String nameKey;
+
+    private String about;
+
+    @Column(name = "picture_version", nullable = false)
+    private int pictureVersion;
+
+    @Column(name = "banner_version", nullable = false)
+    private int bannerVersion;
 
     @Column(name = "avatar_url")
     private String avatarUrl;
@@ -34,17 +53,22 @@ public class User {
         // required by JPA
     }
 
-    public User(String email, String name, String avatarUrl) {
+    public User(String email, String name, String avatarUrl, String code) {
         this.email = normalizeEmail(email);
-        this.name = name;
         this.avatarUrl = avatarUrl;
+        this.code = code;
+        rename(name);
     }
 
     public static String normalizeEmail(String email) {
         return email.trim().toLowerCase(Locale.ROOT);
     }
 
-    public Long getId() { return id; }
+    public UUID getId() { return id; }
+    public String getCode() { return code; }
+    public String getAbout() { return about; }
+    public int getPictureVersion() { return pictureVersion; }
+    public int getBannerVersion() { return bannerVersion; }
     public String getEmail() { return email; }
     public String getName() { return name; }
     public String getAvatarUrl() { return avatarUrl; }
@@ -52,9 +76,27 @@ public class User {
     public UserStatus getStatus() { return status; }
     public Instant getCreatedAt() { return createdAt; }
 
-    public void updateProfile(String name, String avatarUrl) {
-        this.name = name;
+    /** Google's picture, kept for the admin page; the person's own picture is their profile's. */
+    public void updateGooglePicture(String avatarUrl) {
         this.avatarUrl = avatarUrl;
+    }
+
+    /** The name is checked by the profile's rules before it gets here. */
+    public void rename(String name) {
+        this.name = name;
+        this.nameKey = NameKeys.of(name);
+    }
+
+    public void describe(String about) {
+        this.about = about;
+    }
+
+    public void pictureVersion(int version) {
+        this.pictureVersion = version;
+    }
+
+    public void bannerVersion(int version) {
+        this.bannerVersion = version;
     }
 
     public void linkGoogleAccount(String googleSubject) {

@@ -26,7 +26,7 @@ class LiveKitTokensTest {
 
     @Test
     void theTokenIsSignedWithTheSecret() throws Exception {
-        SignedJWT jwt = SignedJWT.parse(tokens.create("user-1", "Ana"));
+        SignedJWT jwt = SignedJWT.parse(tokens.create("K7Q4M2XP", "Ana"));
 
         assertThat(jwt.getHeader().getAlgorithm()).isEqualTo(JWSAlgorithm.HS256);
         assertThat(jwt.verify(new MACVerifier(SECRET.getBytes(StandardCharsets.UTF_8)))).isTrue();
@@ -34,7 +34,7 @@ class LiveKitTokensTest {
 
     @Test
     void aTokenSignedWithAnotherSecretDoesNotVerify() throws Exception {
-        SignedJWT jwt = SignedJWT.parse(tokens.create("user-1", "Ana"));
+        SignedJWT jwt = SignedJWT.parse(tokens.create("K7Q4M2XP", "Ana"));
         byte[] otherSecret = "ffffffffffffffffffffffffffffffffffffffffffffffff".getBytes(StandardCharsets.UTF_8);
 
         assertThat(jwt.verify(new MACVerifier(otherSecret))).isFalse();
@@ -42,16 +42,16 @@ class LiveKitTokensTest {
 
     @Test
     void itSaysWhoYouAreAndWhoIssuedIt() throws Exception {
-        JWTClaimsSet claims = SignedJWT.parse(tokens.create("user-1", "Ana")).getJWTClaimsSet();
+        JWTClaimsSet claims = SignedJWT.parse(tokens.create("K7Q4M2XP", "Ana")).getJWTClaimsSet();
 
         assertThat(claims.getIssuer()).isEqualTo("APItest");
-        assertThat(claims.getSubject()).isEqualTo("user-1");
+        assertThat(claims.getSubject()).isEqualTo("K7Q4M2XP");
         assertThat(claims.getStringClaim("name")).isEqualTo("Ana");
     }
 
     @Test
     void itIsValidFromNowForTheConfiguredTime() throws Exception {
-        JWTClaimsSet claims = SignedJWT.parse(tokens.create("user-1", "Ana")).getJWTClaimsSet();
+        JWTClaimsSet claims = SignedJWT.parse(tokens.create("K7Q4M2XP", "Ana")).getJWTClaimsSet();
 
         assertThat(claims.getNotBeforeTime().toInstant()).isEqualTo(NOW);
         assertThat(claims.getExpirationTime().toInstant()).isEqualTo(NOW.plus(Duration.ofHours(1)));
@@ -59,7 +59,7 @@ class LiveKitTokensTest {
 
     @Test
     void itOnlyAllowsJoiningOurRoomAndSharingAScreenACameraAndAVoice() throws Exception {
-        Map<String, Object> video = SignedJWT.parse(tokens.create("user-1", "Ana")).getJWTClaimsSet().getJSONObjectClaim("video");
+        Map<String, Object> video = SignedJWT.parse(tokens.create("K7Q4M2XP", "Ana")).getJWTClaimsSet().getJSONObjectClaim("video");
 
         assertThat(video)
                 .containsEntry("room", "xove")
@@ -81,7 +81,7 @@ class LiveKitTokensTest {
 
         assertThat(weak.isConfigured()).isFalse();
         assertThat(missing.isConfigured()).isFalse();
-        assertThatThrownBy(() -> weak.create("user-1", "Ana")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> weak.create("K7Q4M2XP", "Ana")).isInstanceOf(IllegalStateException.class);
     }
 
     @Test

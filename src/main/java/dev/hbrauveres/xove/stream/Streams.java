@@ -50,9 +50,9 @@ public class Streams {
      * @throws IllegalArgumentException when the connection is incomplete or the settings don't fit the kind
      * @throws StreamsFullException     when all the places are taken by others
      */
-    public synchronized Stream start(Long userId, String name, String avatarUrl, StreamKind kind,
+    public synchronized Stream start(String code, StreamKind kind,
                                      SharingConnection connection, StreamSettings settings) {
-        Objects.requireNonNull(userId, "userId");
+        Objects.requireNonNull(code, "code");
         Objects.requireNonNull(kind, "kind");
         if (connection == null || !connection.isComplete()) {
             throw new IllegalArgumentException("The stream's connection and track are required");
@@ -60,7 +60,7 @@ public class Streams {
         if (settings == null || !settings.isValidFor(kind)) {
             throw new IllegalArgumentException(StreamSettings.invalidFor(kind));
         }
-        int mine = indexOf(userId, kind);
+        int mine = indexOf(code, kind);
         if (mine >= 0) {
             Stream again = streams.get(mine).with(connection, settings);
             streams.set(mine, again);
@@ -69,14 +69,14 @@ public class Streams {
         if (streams.size() >= places) {
             throw new StreamsFullException(places);
         }
-        Stream stream = new Stream(userId, name, avatarUrl, kind, connection, settings, clock.instant());
+        Stream stream = new Stream(code, kind, connection, settings, clock.instant());
         streams.add(stream);
         return stream;
     }
 
     /** Its person sends the stream with new settings. */
-    public synchronized void changeSettings(Long userId, StreamKind kind, StreamSettings settings) {
-        int mine = indexOf(userId, kind);
+    public synchronized void changeSettings(String code, StreamKind kind, StreamSettings settings) {
+        int mine = indexOf(code, kind);
         if (mine < 0) {
             throw new NotYourStreamException();
         }
@@ -87,8 +87,8 @@ public class Streams {
         streams.set(mine, stream.with(stream.connection(), settings));
     }
 
-    public synchronized void stop(Long userId, StreamKind kind) {
-        streams.removeIf(s -> s.isOf(userId, kind));
+    public synchronized void stop(String code, StreamKind kind) {
+        streams.removeIf(s -> s.isOf(code, kind));
     }
 
     /**
@@ -96,8 +96,8 @@ public class Streams {
      *
      * @return true if that ended any stream
      */
-    public synchronized boolean connectionLeft(Long userId, String participantSid) {
-        return streams.removeIf(s -> s.userId().equals(userId)
+    public synchronized boolean connectionLeft(String code, String participantSid) {
+        return streams.removeIf(s -> s.code().equals(code)
                 && s.connection().participantSid().equals(participantSid));
     }
 
@@ -106,13 +106,13 @@ public class Streams {
      *
      * @return true if that ended a stream
      */
-    public synchronized boolean trackUnpublished(Long userId, String trackSid) {
-        return streams.removeIf(s -> s.userId().equals(userId) && s.connection().trackSid().equals(trackSid));
+    public synchronized boolean trackUnpublished(String code, String trackSid) {
+        return streams.removeIf(s -> s.code().equals(code) && s.connection().trackSid().equals(trackSid));
     }
 
-    private int indexOf(Long userId, StreamKind kind) {
+    private int indexOf(String code, StreamKind kind) {
         for (int i = 0; i < streams.size(); i++) {
-            if (streams.get(i).isOf(userId, kind)) {
+            if (streams.get(i).isOf(code, kind)) {
                 return i;
             }
         }
