@@ -100,6 +100,15 @@ public class ProfileController {
         return profiles.hideAll(currentUser.member(google));
     }
 
+    @Operation(summary = "What my banner shows (the picture or the colours), and its colours",
+            description = "Members. Colours sent are kept; without them, the kept ones stay.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "400", description = "A rule broken; the detail says which. Nothing changes")
+    @PutMapping("/api/me/banner-look")
+    public MyProfileView saveBannerLook(@AuthenticationPrincipal OidcUser google, @RequestBody BannerLook look) {
+        return profiles.saveBannerLook(currentUser.member(google), look);
+    }
+
     @Operation(summary = "A member's picture or banner", description = "Members. Cached for good: a new image has a new address.")
     @ApiResponse(responseCode = "200", description = "OK")
     @ApiResponse(responseCode = "404", description = "None")
@@ -149,6 +158,11 @@ public class ProfileController {
             default -> HttpStatus.UNPROCESSABLE_CONTENT;
         };
         return ProblemDetail.forStatusAndDetail(status, ex.getMessage());
+    }
+
+    @ExceptionHandler(BannerCheck.Refused.class)
+    ProblemDetail bannerRefused(BannerCheck.Refused ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
     @ExceptionHandler(NameRules.RuleBroken.class)
