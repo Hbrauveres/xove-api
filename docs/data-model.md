@@ -24,6 +24,8 @@ erDiagram
     varchar about "up to 160 characters"
     int picture_version "0: no picture"
     int banner_version "0: no banner"
+    text banner_colours "the banner's colours, as JSON"
+    varchar banner_shows "image, colours or none"
     varchar avatar_url "Google's picture, for admins"
     varchar google_subject UK "Google's stable id"
     varchar status "NONE, PENDING, MEMBER, DECLINED"
@@ -86,7 +88,7 @@ erDiagram
 
 | Table | Holds | From |
 | --- | --- | --- |
-| `users` | Everyone who ever signed in, their status (`NONE`: signed in, never asked; `PENDING`, `MEMBER`, `DECLINED`), their code and their profile | `V1`; `google_subject` in `V2`; UUIDs, the code and the profile in `V3` |
+| `users` | Everyone who ever signed in, their status (`NONE`: signed in, never asked; `PENDING`, `MEMBER`, `DECLINED`), their code and their profile, with the banner's colours (a type and 1 to 3 colours, as JSON, checked by the API) and what the banner shows | `V1`; `google_subject` in `V2`; UUIDs, the code and the profile in `V3`; the banner's colours in `V5` |
 | `access_requests` | Each request to get in, with its optional message and who decided it, when | `V1`; UUIDs in `V3` |
 | `name_changes` | Every rename: the name before it, when, and whether its owner hid it. Both the previous names and the rename limit read it | `V3` |
 | `profile_accounts` | "Find me on": up to 8 accounts on other networks, one per network, in the owner's order | `V3` |
@@ -112,6 +114,7 @@ The code checks these too, but the database is the last word, even with two requ
 | One account per Google account | `users.google_subject` is `unique` |
 | **At most one pending request per user** | A partial unique index: `one_pending_request_per_user on access_requests (user_id) where status = 'PENDING'`. Declined or approved requests don't count, so a declined person can ask again |
 | Only known statuses | `check (status in (…))` on both tables |
+| A banner shows only a picture or colours | `check (banner_shows in ('image', 'colours'))`; empty when nothing was chosen |
 | A user's requests go with them | `access_requests.user_id … on delete cascade` |
 | **One code per person, and only letters of the alphabet** | `users.code` is `unique`, with a `check` on `^[0-9A-HJKMNP-TV-Z]{8}$` |
 | One account per network, `https` links only | `profile_accounts`' key is `(user_id, network)`; a `check` on `url` |

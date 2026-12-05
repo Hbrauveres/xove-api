@@ -36,6 +36,14 @@ public class User {
     @Column(name = "banner_version", nullable = false)
     private int bannerVersion;
 
+    /** The banner's colours, as JSON (checked by the profile's rules first), or null. */
+    @Column(name = "banner_colours")
+    private String bannerColours;
+
+    /** What the banner shows: "image", "colours", or null (the picture if any, else generated). */
+    @Column(name = "banner_shows")
+    private String bannerShows;
+
     @Column(name = "avatar_url")
     private String avatarUrl;
 
@@ -73,6 +81,8 @@ public class User {
     public String getAbout() { return about; }
     public int getPictureVersion() { return pictureVersion; }
     public int getBannerVersion() { return bannerVersion; }
+    public String getBannerColours() { return bannerColours; }
+    public String getBannerShows() { return bannerShows; }
     public String getEmail() { return email; }
     public String getName() { return name; }
     public String getAvatarUrl() { return avatarUrl; }
@@ -102,6 +112,12 @@ public class User {
 
     public void bannerVersion(int version) {
         this.bannerVersion = version;
+    }
+
+    /** The banner's colours (checked JSON, or null) and what it shows (checked, or null). */
+    public void bannerLook(String colours, String shows) {
+        this.bannerColours = colours;
+        this.bannerShows = shows;
     }
 
     public void linkGoogleAccount(String googleSubject) {

@@ -111,6 +111,21 @@ public class ProfileService {
         return mine(me);
     }
 
+    /**
+     * What my banner shows, the picture or the colours, and the colours kept for it; checked first,
+     * and refused whole when a rule is broken (workspace spec 0291).
+     */
+    @Transactional
+    public MyProfileView saveBannerLook(User me, BannerLook look) {
+        BannerColours kept = BannerColoursJson.read(me.getBannerColours());
+        BannerCheck.check(look, kept, me.getBannerVersion() > 0);
+        BannerColours colours = look.colours() != null ? look.colours() : kept;
+        me.bannerLook(BannerColoursJson.write(colours), look.shows());
+        users.save(me);
+        told(me);
+        return mine(me);
+    }
+
     /** A new picture or banner: checked, re-encoded, kept, and given a new address. */
     @Transactional
     public MyProfileView upload(User me, ImageKind kind, byte[] upload) {
@@ -172,6 +187,9 @@ public class ProfileService {
             });
         } else {
             me.bannerVersion(version);
+            // A new banner picture shows; without one, the kept colours do, or the generated banner.
+            String shows = version > 0 ? "image" : me.getBannerColours() != null ? "colours" : null;
+            me.bannerLook(me.getBannerColours(), shows);
         }
         users.save(me);
     }
@@ -254,6 +272,7 @@ public class ProfileService {
                 accounts.findByUserIdOrderByPositionAsc(person.getId()).stream().map(ProfileAccount::view).toList(),
                 ImageAddress.of(person.getCode(), "picture", person.getPictureVersion()),
                 ImageAddress.of(person.getCode(), "banner", person.getBannerVersion()),
+                BannerColoursJson.read(person.getBannerColours()), person.getBannerShows(),
                 LocalDate.ofInstant(person.getCreatedAt(), ZoneOffset.UTC),
                 hidden);
     }
