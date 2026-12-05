@@ -463,6 +463,55 @@
         "tags" : [ "me-controller" ]
       }
     },
+    "/api/me/banner-look" : {
+      "put" : {
+        "description" : "Members. Colours sent are kept; without them, the kept ones stay.",
+        "operationId" : "saveBannerLook",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BannerLook"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MyProfileView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "A rule broken; the detail says which. Nothing changes"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "What my banner shows (the picture or the colours), and its colours",
+        "tags" : [ "profile-controller" ]
+      }
+    },
     "/api/me/comments" : {
       "put" : {
         "description" : "Members.",
@@ -1403,6 +1452,51 @@
           }
         }
       },
+      "BannerColour" : {
+        "type" : "object",
+        "properties" : {
+          "colour" : {
+            "type" : "string"
+          },
+          "strength" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "x" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "y" : {
+            "type" : "number",
+            "format" : "double"
+          }
+        }
+      },
+      "BannerColours" : {
+        "type" : "object",
+        "properties" : {
+          "colours" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BannerColour"
+            }
+          },
+          "type" : {
+            "type" : "string"
+          }
+        }
+      },
+      "BannerLook" : {
+        "type" : "object",
+        "properties" : {
+          "colours" : {
+            "$ref" : "#/components/schemas/BannerColours"
+          },
+          "shows" : {
+            "type" : "string"
+          }
+        }
+      },
       "CommentView" : {
         "type" : "object",
         "properties" : {
@@ -1696,6 +1790,12 @@
             }
           },
           "banner" : {
+            "type" : "string"
+          },
+          "bannerColours" : {
+            "$ref" : "#/components/schemas/BannerColours"
+          },
+          "bannerShows" : {
             "type" : "string"
           },
           "code" : {

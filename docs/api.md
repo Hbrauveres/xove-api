@@ -39,8 +39,9 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `PUT /api/me/profile` | Members | Saves my name, About and accounts; 422 for a broken rule, 429 for a 4th rename within 30 minutes |
 | `POST /api/me/previous-names/hide` | Members | Hides one of my previous names from everyone but admins |
 | `POST /api/me/previous-names/hide-all` | Members | Hides all of them |
-| `PUT /api/me/{kind}` | Members | Uploads my `picture` (512 × 512) or `banner` (1500 × 500), PNG or JPEG up to 5 MB, re-encoded without its metadata |
-| `DELETE /api/me/{kind}` | Members | Removes my picture or banner |
+| `PUT /api/me/{kind}` | Members | Uploads my `picture` (512 × 512) or `banner` (1500 × 500), PNG or JPEG up to 5 MB, re-encoded without its metadata; an uploaded banner is what shows |
+| `DELETE /api/me/{kind}` | Members | Removes my picture or banner; a removed banner shows my colours again, if I kept some |
+| `PUT /api/me/banner-look` | Members | What my banner shows, `image` or `colours`, and the colours kept for it: a type (`spots` or `bars`) and 1 to 3 colours, each `#rrggbb` with a strength and a place from 0 to 100; 400 for anything else, which changes nothing |
 | `PUT /api/me/comments` | Members | Turns my profile's comments off (hidden, kept) or on |
 | `DELETE /api/comments/{code}` | Its author, the profile's owner or an admin | Deletes a comment and its replies; 403 for anyone else |
 | `POST /api/room/enter` | Members | Asks for a seat, or my place in the queue; then they come as events |
