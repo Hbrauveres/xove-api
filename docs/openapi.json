@@ -742,7 +742,7 @@
         "tags" : [ "profile-controller" ]
       },
       "put" : {
-        "description" : "Members. With a crop (x, y, w, h, in the photo's pixels: a square for the picture, 3 : 1 for the banner), a photo of any size is kept as an original and the image is cut from it. Without one, the file must already be 512 × 512 or 1500 × 500.",
+        "description" : "Members. With a crop (x, y, w, h, in the photo's pixels as a browser shows it, upright: a square for the picture, 3 : 1 for the banner), a photo of any size is kept as an original and the image is cut from it; the original may be kept smaller (over 24 megapixels), so the list gives its size and crop in its own pixels. Without a crop, the file must already be 512 × 512 or 1500 × 500.",
         "operationId" : "upload",
         "parameters" : [ {
           "in" : "path",
@@ -867,7 +867,7 @@
     },
     "/api/me/{kind}/crop" : {
       "put" : {
-        "description" : "Members. Adjusting today's image, or using a recent one again: the image is cut from that original at that crop, gets a new address, and the original moves first.",
+        "description" : "Members. Adjusting today's image, or using a recent one again: the image is cut from that original at that crop (in the original's pixels, as the list gives its size), gets a new address, and the original moves first.",
         "operationId" : "crop",
         "parameters" : [ {
           "in" : "path",

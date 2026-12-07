@@ -8,6 +8,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.concurrent.Semaphore;
+import java.util.function.Supplier;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReadParam;
@@ -24,9 +25,9 @@ import javax.imageio.stream.ImageOutputStream;
  * metadata, a location, anything hidden after the image) is kept (ADR-0121).
  *
  * <p>An original (workspace spec 0312) is a photo of any size, up to 5 MB, kept at its own size
- * and redrawn the same way; one over {@link #MAX_PIXELS} is read smaller, every 2nd or 3rd pixel,
- * so decoding it fits in memory, and only one is decoded at a time. A cut is a crop of it, scaled
- * to the kind's size.
+ * and redrawn the same way, turned upright as its EXIF orientation says; one over {@link #MAX_PIXELS}
+ * is read smaller (every n-th pixel), so decoding it fits in memory. The work on originals runs one
+ * at a time ({@link #oneAtATime}). A cut is a crop of it, scaled to the kind's size.
  */
 final class ImageCheck {
 
@@ -44,8 +45,28 @@ final class ImageCheck {
     record Encoded(byte[] bytes, String contentType) {
     }
 
-    /** An original as it's kept, its size, and the image itself, to cut from. */
-    record Original(Encoded encoded, int width, int height, BufferedImage image) {
+    /**
+     * An original as it's kept, its size, the image itself (to cut from), and the size the photo
+     * had (upright): a crop comes in those pixels, and is scaled to the kept ones.
+     */
+    record Original(Encoded encoded, int width, int height, BufferedImage image, int sourceWidth, int sourceHeight) {
+    }
+
+    /** What was read: the image, upright, and the photo's own size, upright. */
+    private record Read(BufferedImage image, int sourceWidth, int sourceHeight) {
+    }
+
+    /**
+     * Runs work on originals (decoding, redrawing, cutting) one at a time: a decoded photo is up to
+     * about 96 MB, and stays in memory until its work is done.
+     */
+    static <T> T oneAtATime(Supplier<T> work) {
+        DECODING.acquireUninterruptibly();
+        try {
+            return work.get();
+        } finally {
+            DECODING.release();
+        }
     }
 
     /** Why an image is refused: {@code tooBig}, {@code notAnImage} or {@code wrongSize}. */
@@ -90,14 +111,15 @@ final class ImageCheck {
         if (!startsWith(upload, PNG) && !startsWith(upload, JPEG)) {
             throw new Refused("notAnImage", "That isn't a PNG or JPEG image.");
         }
-        BufferedImage image = readAtMost(upload, maxPixels);
+        Read read = readAtMost(upload, maxPixels);
+        BufferedImage image = read.image();
         Encoded encoded = image.getColorModel().hasAlpha() ? png(image) : jpeg(image);
-        return new Original(encoded, image.getWidth(), image.getHeight(), image);
+        return new Original(encoded, image.getWidth(), image.getHeight(), image, read.sourceWidth(), read.sourceHeight());
     }
 
     /** A kept original, read back to cut from. */
     static BufferedImage decode(byte[] kept) {
-        return readAtMost(kept, MAX_PIXELS);
+        return readAtMost(kept, MAX_PIXELS).image();
     }
 
     /** The crop, scaled to the kind's size, and encoded as an upload is. */
@@ -122,8 +144,7 @@ final class ImageCheck {
         return to;
     }
 
-    private static BufferedImage readAtMost(byte[] bytes, long maxPixels) {
-        DECODING.acquireUninterruptibly();
+    private static Read readAtMost(byte[] bytes, long maxPixels) {
         try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
             var readers = ImageIO.getImageReaders(in);
             if (!readers.hasNext()) {
@@ -132,7 +153,9 @@ final class ImageCheck {
             ImageReader reader = readers.next();
             try {
                 reader.setInput(in, true, true);
-                long pixels = (long) reader.getWidth(0) * reader.getHeight(0);
+                int width = reader.getWidth(0);
+                int height = reader.getHeight(0);
+                long pixels = (long) width * height;
                 if (pixels > MAX_CLAIMED_PIXELS) {
                     throw new Refused("tooBig", "That image is too large.");
                 }
@@ -141,7 +164,10 @@ final class ImageCheck {
                 if (every > 1) {
                     param.setSourceSubsampling(every, every, 0, 0);
                 }
-                return reader.read(0, param);
+                int orientation = startsWith(bytes, JPEG) ? ExifOrientation.of(bytes) : 1;
+                BufferedImage upright = ExifOrientation.upright(reader.read(0, param), orientation);
+                boolean turned = orientation >= 5;
+                return new Read(upright, turned ? height : width, turned ? width : height);
             } finally {
                 reader.dispose();
             }
@@ -150,8 +176,6 @@ final class ImageCheck {
                 throw refused;
             }
             throw new Refused("notAnImage", "That isn't a PNG or JPEG image.");
-        } finally {
-            DECODING.release();
         }
     }
 

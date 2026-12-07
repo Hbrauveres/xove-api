@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 import java.io.Serializable;
+import java.util.Optional;
 import java.util.UUID;
 
 /** A picture or a banner, as the API re-encoded it. Its version is on the user, in its address. */
@@ -55,9 +56,9 @@ public class ProfileImage {
     }
 
     /** Its original, when the link is from its own version (an older API may have saved it since). */
-    java.util.Optional<UUID> originalAt(int version) {
+    Optional<UUID> originalAt(int version) {
         return originalId != null && originalVersion != null && originalVersion == version
-                ? java.util.Optional.of(originalId) : java.util.Optional.empty();
+                ? Optional.of(originalId) : Optional.empty();
     }
 
     byte[] getBytes() { return bytes; }

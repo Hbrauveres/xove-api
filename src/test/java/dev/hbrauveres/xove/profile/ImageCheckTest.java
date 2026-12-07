@@ -85,6 +85,43 @@ class ImageCheckTest {
 
         assertThat(original.width()).isEqualTo(500);
         assertThat(original.height()).isEqualTo(500);
+        assertThat(original.sourceWidth()).isEqualTo(1000);
+        assertThat(original.sourceHeight()).isEqualTo(1000);
+    }
+
+    @Test
+    void aPhotoIsTurnedUprightAsItsExifSays() throws IOException {
+        // stored 300 × 100, red on its left; turned 90° clockwise it's 100 × 300, red on top
+        ImageCheck.Original original = ImageCheck.original(TestImages.jpegWithOrientation(300, 100, 6));
+
+        BufferedImage kept = read(original.encoded().bytes());
+        assertThat(kept.getWidth()).isEqualTo(100);
+        assertThat(kept.getHeight()).isEqualTo(300);
+        assertThat(original.sourceWidth()).isEqualTo(100);
+        assertThat(red(kept.getRGB(50, 40))).isGreaterThan(150);
+        assertThat(red(kept.getRGB(50, 260))).isLessThan(60);
+    }
+
+    @Test
+    void upsideDownAndTurnedLeftLandWhereTheBrowserShowsThem() throws IOException {
+        // red on the stored left: turned 180° it's on the right; turned 90° anticlockwise, at the bottom
+        BufferedImage half = read(ImageCheck.original(TestImages.jpegWithOrientation(300, 100, 3)).encoded().bytes());
+        BufferedImage left = read(ImageCheck.original(TestImages.jpegWithOrientation(300, 100, 8)).encoded().bytes());
+
+        assertThat(red(half.getRGB(260, 50))).isGreaterThan(150);
+        assertThat(red(half.getRGB(40, 50))).isLessThan(60);
+        assertThat(red(left.getRGB(50, 260))).isGreaterThan(150);
+        assertThat(red(left.getRGB(50, 40))).isLessThan(60);
+    }
+
+    @Test
+    void everyOrientationGivesTheRightSize() {
+        for (int orientation = 1; orientation <= 8; orientation++) {
+            ImageCheck.Original original = ImageCheck.original(TestImages.jpegWithOrientation(300, 100, orientation));
+            boolean turned = orientation >= 5;
+            assertThat(original.width()).as("orientation %d", orientation).isEqualTo(turned ? 100 : 300);
+            assertThat(original.height()).as("orientation %d", orientation).isEqualTo(turned ? 300 : 100);
+        }
     }
 
     @Test

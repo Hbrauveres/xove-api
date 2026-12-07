@@ -22,8 +22,25 @@ public record ImageCrop(int x, int y, int w, int h) {
         return new ImageCrop(0, 0, width, height);
     }
 
+    /**
+     * The same crop on the photo as it's kept, when it was read smaller than it came: scaled, kept
+     * the kind's shape and inside.
+     */
+    ImageCrop scaled(int fromWidth, int fromHeight, int toWidth, int toHeight, ImageKind kind) {
+        if (fromWidth == toWidth && fromHeight == toHeight) {
+            return this;
+        }
+        double k = (double) toWidth / fromWidth;
+        int ratio = kind.width / kind.height;
+        int sw = Math.min(toWidth, Math.max(1, (int) Math.round(w * k)));
+        int sh = Math.min(toHeight, Math.max(1, (int) Math.round((double) sw / ratio)));
+        int sx = Math.min(toWidth - sw, (int) Math.round(x * k));
+        int sy = Math.min(toHeight - sh, (int) Math.round(y * (double) toHeight / fromHeight));
+        return new ImageCrop(Math.max(0, sx), Math.max(0, sy), sw, sh);
+    }
+
     void check(int width, int height, ImageKind kind) {
-        if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > width || y + h > height) {
+        if (x < 0 || y < 0 || w <= 0 || h <= 0 || w > width - x || h > height - y) {
             throw new Refused("The crop must be inside the image.");
         }
         int ratio = kind.width / kind.height;

@@ -5,9 +5,13 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.data.domain.Persistable;
 
 /**
  * A photo a picture or banner was cut from (workspace spec 0312), redrawn at its own size, with its
@@ -15,7 +19,7 @@ import java.util.UUID;
  */
 @Entity
 @Table(name = "profile_originals")
-public class ProfileOriginal {
+public class ProfileOriginal implements Persistable<UUID> {
 
     @Id
     private UUID id;
@@ -66,6 +70,10 @@ public class ProfileOriginal {
     @Column(name = "used_at", nullable = false)
     private Instant usedAt;
 
+    /** New until saved or loaded: its id is set here, so saving it inserts without a lookup first. */
+    @Transient
+    private boolean fresh = true;
+
     protected ProfileOriginal() {
         // required by JPA
     }
@@ -96,7 +104,16 @@ public class ProfileOriginal {
         this.usedAt = usedAt;
     }
 
-    UUID getId() { return id; }
+    @Override
+    public UUID getId() { return id; }
+
+    @Override
+    public boolean isNew() { return fresh; }
+
+    @PostPersist
+    @PostLoad
+    void saved() { fresh = false; }
+
     String getCode() { return code; }
     UUID getUserId() { return userId; }
     ImageKind getKind() { return kind; }

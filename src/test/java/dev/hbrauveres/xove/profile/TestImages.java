@@ -39,6 +39,36 @@ final class TestImages {
         return out.toByteArray();
     }
 
+    /**
+     * A JPEG of a {@code width} × {@code height} picture (left half red, right half black) with an
+     * EXIF orientation tag, as a phone stores a photo it took turned.
+     */
+    static byte[] jpegWithOrientation(int width, int height, int orientation) {
+        byte[] plain = write(redLeftHalf(width, height), "jpeg");
+        // "Exif\0\0", then a big-endian TIFF header and one IFD entry: 0x0112, SHORT, 1, the value
+        byte[] exif = {'E', 'x', 'i', 'f', 0, 0, 'M', 'M', 0, 42, 0, 0, 0, 8,
+                0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, (byte) orientation, 0, 0, 0, 0, 0, 0};
+        int length = exif.length + 2;
+        var out = new ByteArrayOutputStream();
+        out.write(plain, 0, 2);
+        out.write(0xFF);
+        out.write(0xE1);
+        out.write(length >> 8);
+        out.write(length & 0xFF);
+        out.writeBytes(exif);
+        out.write(plain, 2, plain.length - 2);
+        return out.toByteArray();
+    }
+
+    private static BufferedImage redLeftHalf(int width, int height) {
+        var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        var g = image.createGraphics();
+        g.setColor(new Color(220, 30, 30));
+        g.fillRect(0, 0, width / 2, height);
+        g.dispose();
+        return image;
+    }
+
     /** A PNG with something hidden after its end. */
     static byte[] pngWithHiddenTail(int width, int height) {
         var out = new ByteArrayOutputStream();

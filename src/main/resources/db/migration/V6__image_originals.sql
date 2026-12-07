@@ -31,7 +31,7 @@ alter table profile_images add column original_id uuid references profile_origin
 alter table profile_images add column original_version int;
 
 -- Every image saved before has no original: it becomes its own, cropped whole.
--- (its code: 8 hex digits of a random UUID, which are all in the codes' alphabet)
+-- (its code: 8 hex digits of the md5 of a random UUID, in capitals: all in the codes' alphabet)
 insert into profile_originals (id, code, user_id, kind, bytes, content_type, width, height,
                                crop_x, crop_y, crop_w, crop_h, cut, cut_type, used_at)
 select gen_random_uuid(), upper(substr(md5(gen_random_uuid()::text), 1, 8)), user_id, kind, bytes, content_type,

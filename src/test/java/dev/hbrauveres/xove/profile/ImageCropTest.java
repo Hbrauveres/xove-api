@@ -39,6 +39,27 @@ class ImageCropTest {
     }
 
     @Test
+    void hugeNumbersAreRefusedNotWrappedAround() {
+        assertRefused(new ImageCrop(2_000_000_000, 0, 2_000_000_000, 2_000_000_000), 1000, 1000, ImageKind.PICTURE, "inside");
+        assertRefused(new ImageCrop(0, Integer.MAX_VALUE, 500, 500), 1000, 1000, ImageKind.PICTURE, "inside");
+    }
+
+    @Test
+    void aCropOnThePhotoAsItCameIsScaledToThePhotoAsItsKept() {
+        // a 48-megapixel photo, 8000 × 6000, kept at 4000 × 3000
+        assertThat(new ImageCrop(2000, 1000, 4000, 4000).scaled(8000, 6000, 4000, 3000, ImageKind.PICTURE))
+                .isEqualTo(new ImageCrop(1000, 500, 2000, 2000));
+        assertThat(new ImageCrop(0, 4500, 7500, 2500).scaled(8000, 6000, 2667, 2000, ImageKind.BANNER))
+                .satisfies(c -> {
+                    assertThat(c.w()).isEqualTo(2500);
+                    assertThat(c.h()).isEqualTo(833);
+                    assertThatCode(() -> c.check(2667, 2000, ImageKind.BANNER)).doesNotThrowAnyException();
+                });
+        ImageCrop same = new ImageCrop(1, 2, 300, 300);
+        assertThat(same.scaled(900, 900, 900, 900, ImageKind.PICTURE)).isSameAs(same);
+    }
+
+    @Test
     void theWholePhotoIsItsOwnCrop() {
         assertThat(ImageCrop.whole(1500, 500)).isEqualTo(new ImageCrop(0, 0, 1500, 500));
     }

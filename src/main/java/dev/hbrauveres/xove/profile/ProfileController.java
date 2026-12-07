@@ -127,9 +127,11 @@ public class ProfileController {
     }
 
     @Operation(summary = "Upload my picture or banner, PNG or JPEG, up to 5 MB",
-            description = "Members. With a crop (x, y, w, h, in the photo's pixels: a square for the picture, "
-                    + "3 : 1 for the banner), a photo of any size is kept as an original and the image is cut "
-                    + "from it. Without one, the file must already be 512 × 512 or 1500 × 500.")
+            description = "Members. With a crop (x, y, w, h, in the photo's pixels as a browser shows it, upright: "
+                    + "a square for the picture, 3 : 1 for the banner), a photo of any size is kept as an original "
+                    + "and the image is cut from it; the original may be kept smaller (over 24 megapixels), so "
+                    + "the list gives its size and crop in its own pixels. Without a crop, the file must already "
+                    + "be 512 × 512 or 1500 × 500.")
     @ApiResponse(responseCode = "200", description = "OK")
     @ApiResponse(responseCode = "400", description = "A crop that's partial, outside the photo, the wrong shape or under 64 px")
     @ApiResponse(responseCode = "413", description = "Over 5 MB, or too large in pixels")
@@ -180,7 +182,8 @@ public class ProfileController {
 
     @Operation(summary = "Cut my picture or banner from one of my originals",
             description = "Members. Adjusting today's image, or using a recent one again: the image is cut "
-                    + "from that original at that crop, gets a new address, and the original moves first.")
+                    + "from that original at that crop (in the original's pixels, as the list gives its size), "
+                    + "gets a new address, and the original moves first.")
     @ApiResponse(responseCode = "200", description = "OK")
     @ApiResponse(responseCode = "400", description = "A crop outside the photo, the wrong shape or under 64 px")
     @ApiResponse(responseCode = "404", description = "Not one of mine")

@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
@@ -141,17 +142,23 @@ public class ProfileService {
      */
     @Transactional
     public MyProfileView upload(User me, ImageKind kind, byte[] upload, ImageCrop crop) {
-        ImageCheck.Original original;
-        ImageCheck.Encoded image;
         if (crop == null) {
-            image = ImageCheck.check(upload, kind);
-            original = new ImageCheck.Original(image, kind.width, kind.height, null);
-            crop = ImageCrop.whole(kind.width, kind.height);
-        } else {
-            original = ImageCheck.original(upload);
-            crop.check(original.width(), original.height(), kind);
-            image = ImageCheck.cut(original.image(), crop, kind);
+            ImageCheck.Encoded image = ImageCheck.check(upload, kind);
+            var original = new ImageCheck.Original(image, kind.width, kind.height, null, kind.width, kind.height);
+            return keep(me, kind, original, ImageCrop.whole(kind.width, kind.height), image);
         }
+        return ImageCheck.oneAtATime(() -> {
+            ImageCheck.Original original = ImageCheck.original(upload);
+            // the page's crop is on the photo as it came; it's kept, maybe read smaller
+            crop.check(original.sourceWidth(), original.sourceHeight(), kind);
+            ImageCrop kept = crop.scaled(original.sourceWidth(), original.sourceHeight(),
+                    original.width(), original.height(), kind);
+            return keep(me, kind, original, kept, ImageCheck.cut(original.image(), kept, kind));
+        });
+    }
+
+    private MyProfileView keep(User me, ImageKind kind, ImageCheck.Original original, ImageCrop crop,
+                               ImageCheck.Encoded image) {
         ProfileOriginal kept = originals.save(new ProfileOriginal(newCode(), me.getId(), kind, original, crop, image, next(me, kind)));
         keepRecent(me, kind);
         return show(me, kind, image, kept.getId());
@@ -162,7 +169,8 @@ public class ProfileService {
     public MyProfileView cutFrom(User me, ImageKind kind, String originalCode, ImageCrop crop) {
         ProfileOriginal original = originalOf(me, kind, originalCode);
         crop.check(original.getWidth(), original.getHeight(), kind);
-        ImageCheck.Encoded image = ImageCheck.cut(ImageCheck.decode(original.getBytes()), crop, kind);
+        ImageCheck.Encoded image = ImageCheck.oneAtATime(
+                () -> ImageCheck.cut(ImageCheck.decode(original.getBytes()), crop, kind));
         original.recut(crop, image, next(me, kind));
         return show(me, kind, image, original.getId());
     }
@@ -189,11 +197,12 @@ public class ProfileService {
     /** Forgets one of my originals for good; not the one in use (Remove comes first). */
     @Transactional
     public void forget(User me, ImageKind kind, String code) {
-        ProfileOriginal original = originalOf(me, kind, code);
-        if (original.getId().equals(inUse(me, kind))) {
+        OriginalRow original = Codes.read(code).flatMap(c -> originals.row(c, me.getId(), kind))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such image"));
+        if (original.id().equals(inUse(me, kind))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "That image is in use: remove it first.");
         }
-        originals.delete(original);
+        originals.deleteRow(original.id());
     }
 
     private MyProfileView show(User me, ImageKind kind, ImageCheck.Encoded image, UUID originalId) {
@@ -221,11 +230,11 @@ public class ProfileService {
 
     /** Now, or just after the newest, so the order of the list never ties. */
     private Instant next(User me, ImageKind kind) {
-        Instant now = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         return originals.recent(me.getId(), kind).stream().findFirst()
                 .map(OriginalRow::usedAt)
                 .filter(newest -> !now.isAfter(newest))
-                .map(newest -> newest.plus(1, java.time.temporal.ChronoUnit.MICROS))
+                .map(newest -> newest.plus(1, ChronoUnit.MICROS))
                 .orElse(now);
     }
 
@@ -233,7 +242,7 @@ public class ProfileService {
     private void keepRecent(User me, ImageKind kind) {
         originals.flush();
         List<OriginalRow> all = originals.recent(me.getId(), kind);
-        all.stream().skip(RECENT_IMAGES).forEach(row -> originals.deleteById(row.id()));
+        all.stream().skip(RECENT_IMAGES).forEach(row -> originals.deleteRow(row.id()));
     }
 
     /** Back to the initial on the person's hue (or the hue, darker, for the banner). */
