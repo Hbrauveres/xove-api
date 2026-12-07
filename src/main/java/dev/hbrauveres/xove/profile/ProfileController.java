@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import java.time.Clock;
 import java.time.Duration;
 import java.io.IOException;
+import java.util.List;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -125,19 +126,105 @@ public class ProfileController {
                 .body(image.getBytes());
     }
 
-    @Operation(summary = "Upload my picture (512 × 512) or banner (1500 × 500), PNG or JPEG", description = "Members.")
+    @Operation(summary = "Upload my picture or banner, PNG or JPEG, up to 5 MB",
+            description = "Members. With a crop (x, y, w, h, in the photo's pixels: a square for the picture, "
+                    + "3 : 1 for the banner), a photo of any size is kept as an original and the image is cut "
+                    + "from it. Without one, the file must already be 512 × 512 or 1500 × 500.")
     @ApiResponse(responseCode = "200", description = "OK")
-    @ApiResponse(responseCode = "413", description = "Over 5 MB")
+    @ApiResponse(responseCode = "400", description = "A crop that's partial, outside the photo, the wrong shape or under 64 px")
+    @ApiResponse(responseCode = "413", description = "Over 5 MB, or too large in pixels")
     @ApiResponse(responseCode = "415", description = "Not a PNG or JPEG image")
-    @ApiResponse(responseCode = "422", description = "Not the size the page crops to")
+    @ApiResponse(responseCode = "422", description = "Without a crop, not the size the page crops to")
     @PutMapping(path = "/api/me/{kind:picture|banner}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public MyProfileView upload(@AuthenticationPrincipal OidcUser google, @PathVariable String kind,
-                                @RequestParam("file") MultipartFile file) throws IOException {
+                                @RequestParam("file") MultipartFile file,
+                                @RequestParam(required = false) Integer x, @RequestParam(required = false) Integer y,
+                                @RequestParam(required = false) Integer w, @RequestParam(required = false) Integer h)
+            throws IOException {
         User me = currentUser.member(google);
         if (file.getSize() > ImageCheck.MAX_BYTES) {
             throw new ImageCheck.Refused("tooBig", "An image can be up to 5 MB.");
         }
-        return profiles.upload(me, kindOf(kind), file.getBytes());
+        return profiles.upload(me, kindOf(kind), file.getBytes(), cropOf(x, y, w, h));
+    }
+
+    @Operation(summary = "My recent pictures or banners", description = "Members, their own only. Newest first, "
+            + "at most six: each photo's size, its last crop, whether today's image was cut from it, and the "
+            + "addresses of the photo and its last cut.")
+    @GetMapping("/api/me/{kind:picture|banner}/recent")
+    public List<RecentImage> recent(@AuthenticationPrincipal OidcUser google, @PathVariable String kind) {
+        return profiles.recent(currentUser.member(google), kindOf(kind));
+    }
+
+    @Operation(summary = "One of my originals", description = "Members, their own only; anyone else's is 404. "
+            + "Cached for good: an original never changes.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "404", description = "Not one of mine")
+    @GetMapping("/api/me/{kind:picture|banner}/originals/{code}")
+    public ResponseEntity<byte[]> original(@AuthenticationPrincipal OidcUser google, @PathVariable String kind,
+                                           @PathVariable String code) {
+        ProfileOriginal original = profiles.originalOf(currentUser.member(google), kindOf(kind), code);
+        return privateImage(original.getContentType(), original.getBytes());
+    }
+
+    @Operation(summary = "The last cut of one of my originals", description = "Members, their own only; "
+            + "for the small copies in Recent. Cached for good: a new cut has a new address.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "404", description = "Not one of mine")
+    @GetMapping("/api/me/{kind:picture|banner}/originals/{code}/cut")
+    public ResponseEntity<byte[]> cut(@AuthenticationPrincipal OidcUser google, @PathVariable String kind,
+                                      @PathVariable String code) {
+        ProfileOriginal original = profiles.originalOf(currentUser.member(google), kindOf(kind), code);
+        return privateImage(original.getCutType(), original.getCut());
+    }
+
+    @Operation(summary = "Cut my picture or banner from one of my originals",
+            description = "Members. Adjusting today's image, or using a recent one again: the image is cut "
+                    + "from that original at that crop, gets a new address, and the original moves first.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "400", description = "A crop outside the photo, the wrong shape or under 64 px")
+    @ApiResponse(responseCode = "404", description = "Not one of mine")
+    @PutMapping("/api/me/{kind:picture|banner}/crop")
+    public MyProfileView crop(@AuthenticationPrincipal OidcUser google, @PathVariable String kind,
+                              @RequestBody CropRequest request) {
+        if (request.original() == null) {
+            throw new ImageCrop.Refused("Say which image to cut from.");
+        }
+        return profiles.cutFrom(currentUser.member(google), kindOf(kind), request.original(),
+                new ImageCrop(request.x(), request.y(), request.w(), request.h()));
+    }
+
+    @Operation(summary = "Forget one of my originals", description = "Members, their own only. Deleted for good.")
+    @ApiResponse(responseCode = "204", description = "Forgotten")
+    @ApiResponse(responseCode = "404", description = "Not one of mine")
+    @ApiResponse(responseCode = "409", description = "Today's image is cut from it: remove that first")
+    @DeleteMapping("/api/me/{kind:picture|banner}/originals/{code}")
+    public ResponseEntity<Void> forget(@AuthenticationPrincipal OidcUser google, @PathVariable String kind,
+                                       @PathVariable String code) {
+        profiles.forget(currentUser.member(google), kindOf(kind), code);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Which original (its code), and where to cut it, in its pixels. */
+    public record CropRequest(String original, int x, int y, int w, int h) {
+    }
+
+    private static ImageCrop cropOf(Integer x, Integer y, Integer w, Integer h) {
+        if (x == null && y == null && w == null && h == null) {
+            return null;
+        }
+        if (x == null || y == null || w == null || h == null) {
+            throw new ImageCrop.Refused("A crop needs x, y, w and h.");
+        }
+        return new ImageCrop(x, y, w, h);
+    }
+
+    private static ResponseEntity<byte[]> privateImage(String contentType, byte[] bytes) {
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(contentType))
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePrivate().immutable())
+                .header("X-Content-Type-Options", "nosniff")
+                .body(bytes);
     }
 
     @Operation(summary = "Remove my picture or banner", description = "Members.")
@@ -158,6 +245,11 @@ public class ProfileController {
             default -> HttpStatus.UNPROCESSABLE_CONTENT;
         };
         return ProblemDetail.forStatusAndDetail(status, ex.getMessage());
+    }
+
+    @ExceptionHandler(ImageCrop.Refused.class)
+    ProblemDetail cropRefused(ImageCrop.Refused ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
     @ExceptionHandler(BannerCheck.Refused.class)

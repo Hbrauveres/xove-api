@@ -3,6 +3,8 @@
 -- The previous code never reads them, so it still runs on this schema.
 create table profile_originals (
     id            uuid primary key,
+    -- known outside the API by its own random code, as people and comments are
+    code          varchar(8) not null unique check (code ~ '^[0-9A-HJKMNP-TV-Z]{8}$'),
     user_id       uuid not null references users (id) on delete cascade,
     kind          varchar(8) not null check (kind in ('PICTURE', 'BANNER')),
     -- the photo, redrawn by the API at its own size (no metadata)
@@ -29,9 +31,10 @@ alter table profile_images add column original_id uuid references profile_origin
 alter table profile_images add column original_version int;
 
 -- Every image saved before has no original: it becomes its own, cropped whole.
-insert into profile_originals (id, user_id, kind, bytes, content_type, width, height,
+-- (its code: 8 hex digits of a random UUID, which are all in the codes' alphabet)
+insert into profile_originals (id, code, user_id, kind, bytes, content_type, width, height,
                                crop_x, crop_y, crop_w, crop_h, cut, cut_type, used_at)
-select gen_random_uuid(), user_id, kind, bytes, content_type,
+select gen_random_uuid(), upper(substr(md5(gen_random_uuid()::text), 1, 8)), user_id, kind, bytes, content_type,
        case kind when 'PICTURE' then 512 else 1500 end, case kind when 'PICTURE' then 512 else 500 end,
        0, 0, case kind when 'PICTURE' then 512 else 1500 end, case kind when 'PICTURE' then 512 else 500 end,
        bytes, content_type, now()

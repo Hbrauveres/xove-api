@@ -20,6 +20,9 @@ public class ProfileOriginal {
     @Id
     private UUID id;
 
+    @Column(nullable = false, updatable = false)
+    private String code;
+
     @Column(name = "user_id", nullable = false, updatable = false)
     private UUID userId;
 
@@ -67,9 +70,10 @@ public class ProfileOriginal {
         // required by JPA
     }
 
-    ProfileOriginal(UUID userId, ImageKind kind, ImageCheck.Original original, ImageCrop crop,
+    ProfileOriginal(String code, UUID userId, ImageKind kind, ImageCheck.Original original, ImageCrop crop,
                     ImageCheck.Encoded cut, Instant usedAt) {
         this.id = UUID.randomUUID();
+        this.code = code;
         this.userId = userId;
         this.kind = kind;
         this.bytes = original.encoded().bytes();
@@ -93,6 +97,7 @@ public class ProfileOriginal {
     }
 
     UUID getId() { return id; }
+    String getCode() { return code; }
     UUID getUserId() { return userId; }
     ImageKind getKind() { return kind; }
     byte[] getBytes() { return bytes; }

@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -40,19 +41,26 @@ public class ProfileService {
     static final String NO_ONE = "No one has this code";
     static final int SEARCH_MIN = 2;
     static final int SEARCH_RESULTS = 20;
+    /** How many originals of each kind a person keeps (workspace spec 0312). */
+    static final int RECENT_IMAGES = 6;
 
     private final UserRepository users;
     private final NameChangeRepository nameChanges;
     private final ProfileAccountRepository accounts;
     private final ProfileImageRepository images;
+    private final ProfileOriginalRepository originals;
+    private final Codes codes;
     private final PeopleDirectory people;
     private final Clock clock;
     private final EventPublisher events;
     private final RoomEvents room;
 
     public ProfileService(UserRepository users, NameChangeRepository nameChanges, ProfileAccountRepository accounts,
-                          ProfileImageRepository images, PeopleDirectory people, Clock clock,
-                          EventPublisher events, RoomEvents room) {
+                          ProfileImageRepository images, ProfileOriginalRepository originals,
+                          PeopleDirectory people, Clock clock, EventPublisher events, RoomEvents room,
+                          Codes codes) {
+        this.originals = originals;
+        this.codes = codes;
         this.events = events;
         this.room = room;
         this.images = images;
@@ -126,14 +134,106 @@ public class ProfileService {
         return mine(me);
     }
 
-    /** A new picture or banner: checked, re-encoded, kept, and given a new address. */
+    /**
+     * A new picture or banner. With a crop, the photo of any size is kept as an original and the
+     * image is cut from it; without one, as today, an image already cut to the kind's size is
+     * taken whole, and is its own original (workspace spec 0312).
+     */
     @Transactional
-    public MyProfileView upload(User me, ImageKind kind, byte[] upload) {
-        ImageCheck.Encoded image = ImageCheck.check(upload, kind);
-        images.save(new ProfileImage(me.getId(), kind, image));
-        setVersion(me, kind, versionOf(me, kind) + 1);
+    public MyProfileView upload(User me, ImageKind kind, byte[] upload, ImageCrop crop) {
+        ImageCheck.Original original;
+        ImageCheck.Encoded image;
+        if (crop == null) {
+            image = ImageCheck.check(upload, kind);
+            original = new ImageCheck.Original(image, kind.width, kind.height, null);
+            crop = ImageCrop.whole(kind.width, kind.height);
+        } else {
+            original = ImageCheck.original(upload);
+            crop.check(original.width(), original.height(), kind);
+            image = ImageCheck.cut(original.image(), crop, kind);
+        }
+        ProfileOriginal kept = originals.save(new ProfileOriginal(newCode(), me.getId(), kind, original, crop, image, next(me, kind)));
+        keepRecent(me, kind);
+        return show(me, kind, image, kept.getId());
+    }
+
+    /** The image cut again, from one of my originals at a new crop; that original moves first. */
+    @Transactional
+    public MyProfileView cutFrom(User me, ImageKind kind, String originalCode, ImageCrop crop) {
+        ProfileOriginal original = originalOf(me, kind, originalCode);
+        crop.check(original.getWidth(), original.getHeight(), kind);
+        ImageCheck.Encoded image = ImageCheck.cut(ImageCheck.decode(original.getBytes()), crop, kind);
+        original.recut(crop, image, next(me, kind));
+        return show(me, kind, image, original.getId());
+    }
+
+    /** My originals of one kind, newest first, and which one today's image was cut from. */
+    @Transactional(readOnly = true)
+    public List<RecentImage> recent(User me, ImageKind kind) {
+        UUID inUse = inUse(me, kind);
+        String base = "/api/me/" + kind.path() + "/originals/";
+        return originals.recent(me.getId(), kind).stream()
+                .map(row -> new RecentImage(row.code(), row.width(), row.height(),
+                        new ImageCrop(row.x(), row.y(), row.w(), row.h()), row.id().equals(inUse),
+                        base + row.code(), base + row.code() + "/cut?v=" + row.cutVersion()))
+                .toList();
+    }
+
+    /** One of my originals; anyone else's is "not found". */
+    @Transactional(readOnly = true)
+    public ProfileOriginal originalOf(User me, ImageKind kind, String typedCode) {
+        return Codes.read(typedCode).flatMap(code -> originals.findByCodeAndUserIdAndKind(code, me.getId(), kind))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such image"));
+    }
+
+    /** Forgets one of my originals for good; not the one in use (Remove comes first). */
+    @Transactional
+    public void forget(User me, ImageKind kind, String code) {
+        ProfileOriginal original = originalOf(me, kind, code);
+        if (original.getId().equals(inUse(me, kind))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "That image is in use: remove it first.");
+        }
+        originals.delete(original);
+    }
+
+    private MyProfileView show(User me, ImageKind kind, ImageCheck.Encoded image, UUID originalId) {
+        int version = versionOf(me, kind) + 1;
+        images.save(new ProfileImage(me.getId(), kind, image, originalId, version));
+        setVersion(me, kind, version);
         told(me);
         return mine(me);
+    }
+
+    private UUID inUse(User me, ImageKind kind) {
+        return images.findById(new ProfileImage.Key(me.getId(), kind))
+                .flatMap(image -> image.originalAt(versionOf(me, kind)))
+                .orElse(null);
+    }
+
+    /** A fresh code, drawn again in the rare case it's taken. */
+    private String newCode() {
+        String code = codes.draw();
+        while (originals.existsByCode(code)) {
+            code = codes.draw();
+        }
+        return code;
+    }
+
+    /** Now, or just after the newest, so the order of the list never ties. */
+    private Instant next(User me, ImageKind kind) {
+        Instant now = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        return originals.recent(me.getId(), kind).stream().findFirst()
+                .map(OriginalRow::usedAt)
+                .filter(newest -> !now.isAfter(newest))
+                .map(newest -> newest.plus(1, java.time.temporal.ChronoUnit.MICROS))
+                .orElse(now);
+    }
+
+    /** Past {@link #RECENT_IMAGES}, the oldest go. */
+    private void keepRecent(User me, ImageKind kind) {
+        originals.flush();
+        List<OriginalRow> all = originals.recent(me.getId(), kind);
+        all.stream().skip(RECENT_IMAGES).forEach(row -> originals.deleteById(row.id()));
     }
 
     /** Back to the initial on the person's hue (or the hue, darker, for the banner). */

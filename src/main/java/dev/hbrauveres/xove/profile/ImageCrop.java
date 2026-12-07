@@ -6,7 +6,7 @@ package dev.hbrauveres.xove.profile;
  * {@link #MIN_SIDE} pixels on its short side. Smaller photos still work: the cut is scaled up, as
  * the page does today (workspace spec 0312).
  */
-record ImageCrop(int x, int y, int w, int h) {
+public record ImageCrop(int x, int y, int w, int h) {
 
     static final int MIN_SIDE = 64;
     private static final int ROUNDING = 1;
