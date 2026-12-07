@@ -1,0 +1,19 @@
+package dev.hbrauveres.xove.profile;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+
+interface ProfileOriginalRepository extends JpaRepository<ProfileOriginal, UUID> {
+
+    /** A person's originals of one kind, newest first, without their bytes. */
+    @Query("""
+            select new dev.hbrauveres.xove.profile.OriginalRow(
+                o.id, o.width, o.height, o.cropX, o.cropY, o.cropW, o.cropH, o.cutVersion)
+            from ProfileOriginal o where o.userId = :userId and o.kind = :kind order by o.usedAt desc""")
+    List<OriginalRow> recent(UUID userId, ImageKind kind);
+
+    Optional<ProfileOriginal> findByIdAndUserIdAndKind(UUID id, UUID userId, ImageKind kind);
+}
