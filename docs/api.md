@@ -39,7 +39,12 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `PUT /api/me/profile` | Members | Saves my name, About and accounts; 422 for a broken rule, 429 for a 4th rename within 30 minutes |
 | `POST /api/me/previous-names/hide` | Members | Hides one of my previous names from everyone but admins |
 | `POST /api/me/previous-names/hide-all` | Members | Hides all of them |
-| `PUT /api/me/{kind}` | Members | Uploads my `picture` (512 × 512) or `banner` (1500 × 500), PNG or JPEG up to 5 MB, re-encoded without its metadata; an uploaded banner is what shows |
+| `PUT /api/me/{kind}` | Members | Uploads my `picture` or `banner`, PNG or JPEG up to 5 MB, re-encoded without its metadata; an uploaded banner is what shows. With a crop (`x`, `y`, `w`, `h` in the photo's pixels: a square, or 3 : 1; at least 64 px on its short side), a photo of any size is kept as an **original** and the image cut from it (512 × 512 or 1500 × 500); a photo over 24 megapixels is kept read smaller. Without one, the file must already be 512 × 512 or 1500 × 500, and is its own original |
+| `GET /api/me/{kind}/recent` | Members, their own | My originals of that kind, newest first, at most six (saving a seventh deletes the oldest): each one's `code`, size, last `crop`, whether today's image is cut from it (`inUse`), and the addresses of the photo and its last cut |
+| `GET /api/me/{kind}/originals/{code}` | Members, their own | The photo; anyone else's is 404. Private, cached for good |
+| `GET /api/me/{kind}/originals/{code}/cut` | Members, their own | Its last cut, for small copies; the address carries its version. Private, cached for good |
+| `PUT /api/me/{kind}/crop` | Members | `{ original, x, y, w, h }`: today's image cut again from one of my originals (adjusting it, or using a recent one again), with a new address; that original moves first. 400 for a bad crop, 404 for a code that isn't mine |
+| `DELETE /api/me/{kind}/originals/{code}` | Members, their own | Forgets an original for good (204); 409 while today's image is cut from it |
 | `DELETE /api/me/{kind}` | Members | Removes my picture or banner; a removed banner shows my colours again, if I kept some |
 | `PUT /api/me/banner-look` | Members | What my banner shows, `image` or `colours`, and the colours kept for it: a type (`spots` or `bars`) and 1 to 3 colours, each `#rrggbb` with a strength and a place from 0 to 100; 400 for anything else, which changes nothing |
 | `PUT /api/me/comments` | Members | Turns my profile's comments off (hidden, kept) or on |
