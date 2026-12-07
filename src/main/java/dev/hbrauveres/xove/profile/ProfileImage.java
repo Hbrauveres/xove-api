@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 import java.io.Serializable;
+import java.util.Optional;
 import java.util.UUID;
 
 /** A picture or a banner, as the API re-encoded it. Its version is on the user, in its address. */
@@ -30,6 +31,13 @@ public class ProfileImage {
     @Column(name = "content_type", nullable = false)
     private String contentType;
 
+    /** The original it was cut from (workspace spec 0312), and the image's version then. */
+    @Column(name = "original_id")
+    private UUID originalId;
+
+    @Column(name = "original_version")
+    private Integer originalVersion;
+
     protected ProfileImage() {
         // required by JPA
     }
@@ -39,6 +47,18 @@ public class ProfileImage {
         this.kind = kind;
         this.bytes = image.bytes();
         this.contentType = image.contentType();
+    }
+
+    ProfileImage(UUID userId, ImageKind kind, ImageCheck.Encoded image, UUID originalId, int version) {
+        this(userId, kind, image);
+        this.originalId = originalId;
+        this.originalVersion = version;
+    }
+
+    /** Its original, when the link is from its own version (an older API may have saved it since). */
+    Optional<UUID> originalAt(int version) {
+        return originalId != null && originalVersion != null && originalVersion == version
+                ? Optional.of(originalId) : Optional.empty();
     }
 
     byte[] getBytes() { return bytes; }

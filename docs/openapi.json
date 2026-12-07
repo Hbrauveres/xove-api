@@ -742,7 +742,7 @@
         "tags" : [ "profile-controller" ]
       },
       "put" : {
-        "description" : "Members.",
+        "description" : "Members. With a crop (x, y, w, h, in the photo's pixels as a browser shows it, upright: a square for the picture, 3 : 1 for the banner), a photo of any size is kept as an original and the image is cut from it; the original may be kept smaller (over 24 megapixels), so the list gives its size and crop in its own pixels. Without a crop, the file must already be 512 × 512 or 1500 × 500.",
         "operationId" : "upload",
         "parameters" : [ {
           "in" : "path",
@@ -750,6 +750,38 @@
           "required" : true,
           "schema" : {
             "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "x",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "in" : "query",
+          "name" : "y",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "in" : "query",
+          "name" : "w",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "in" : "query",
+          "name" : "h",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         } ],
         "requestBody" : {
@@ -779,6 +811,16 @@
             },
             "description" : "OK"
           },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "A crop that's partial, outside the photo, the wrong shape or under 64 px"
+          },
           "401" : {
             "description" : "Not signed in (no body)"
           },
@@ -793,7 +835,7 @@
                 }
               }
             },
-            "description" : "Over 5 MB"
+            "description" : "Over 5 MB, or too large in pixels"
           },
           "415" : {
             "content" : {
@@ -813,13 +855,285 @@
                 }
               }
             },
-            "description" : "Not the size the page crops to"
+            "description" : "Without a crop, not the size the page crops to"
           }
         },
         "security" : [ {
           "session" : [ ]
         } ],
-        "summary" : "Upload my picture (512 × 512) or banner (1500 × 500), PNG or JPEG",
+        "summary" : "Upload my picture or banner, PNG or JPEG, up to 5 MB",
+        "tags" : [ "profile-controller" ]
+      }
+    },
+    "/api/me/{kind}/crop" : {
+      "put" : {
+        "description" : "Members. Adjusting today's image, or using a recent one again: the image is cut from that original at that crop (in the original's pixels, as the list gives its size), gets a new address, and the original moves first.",
+        "operationId" : "crop",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CropRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MyProfileView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "A crop outside the photo, the wrong shape or under 64 px"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not one of mine"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Cut my picture or banner from one of my originals",
+        "tags" : [ "profile-controller" ]
+      }
+    },
+    "/api/me/{kind}/originals/{code}" : {
+      "delete" : {
+        "description" : "Members, their own only. Deleted for good.",
+        "operationId" : "forget",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "code",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Forgotten"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not one of mine"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Today's image is cut from it: remove that first"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Forget one of my originals",
+        "tags" : [ "profile-controller" ]
+      },
+      "get" : {
+        "description" : "Members, their own only; anyone else's is 404. Cached for good: an original never changes.",
+        "operationId" : "original",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "code",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "byte"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Not allowed: problem details for a member call from a non-member; Spring's error body for an admin call"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not one of mine"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "One of my originals",
+        "tags" : [ "profile-controller" ]
+      }
+    },
+    "/api/me/{kind}/originals/{code}/cut" : {
+      "get" : {
+        "description" : "Members, their own only; for the small copies in Recent. Cached for good: a new cut has a new address.",
+        "operationId" : "cut",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "code",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "byte"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Not allowed: problem details for a member call from a non-member; Spring's error body for an admin call"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not one of mine"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "The last cut of one of my originals",
+        "tags" : [ "profile-controller" ]
+      }
+    },
+    "/api/me/{kind}/recent" : {
+      "get" : {
+        "description" : "Members, their own only. Newest first, at most six: each photo's size, its last crop, whether today's image was cut from it, and the addresses of the photo and its last cut.",
+        "operationId" : "recent",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/RecentImage"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Not allowed: problem details for a member call from a non-member; Spring's error body for an admin call"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "My recent pictures or banners",
         "tags" : [ "profile-controller" ]
       }
     },
@@ -1556,6 +1870,30 @@
           }
         }
       },
+      "CropRequest" : {
+        "type" : "object",
+        "properties" : {
+          "h" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "original" : {
+            "type" : "string"
+          },
+          "w" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "x" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "y" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
       "EnterRequest" : {
         "type" : "object",
         "properties" : {
@@ -1591,6 +1929,27 @@
         "properties" : {
           "name" : {
             "type" : "string"
+          }
+        }
+      },
+      "ImageCrop" : {
+        "type" : "object",
+        "properties" : {
+          "h" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "w" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "x" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "y" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },
@@ -1822,6 +2181,34 @@
             "items" : {
               "type" : "string"
             }
+          }
+        }
+      },
+      "RecentImage" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "crop" : {
+            "$ref" : "#/components/schemas/ImageCrop"
+          },
+          "cut" : {
+            "type" : "string"
+          },
+          "height" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "inUse" : {
+            "type" : "boolean"
+          },
+          "original" : {
+            "type" : "string"
+          },
+          "width" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },

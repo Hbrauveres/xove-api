@@ -11,6 +11,8 @@ erDiagram
   users ||--o{ name_changes : "renamed"
   users ||--o{ profile_accounts : "finds me on"
   users ||--o{ profile_images : "picture, banner"
+  users ||--o{ profile_originals : "the photos they were cut from"
+  profile_originals |o--o{ profile_images : "cut from (original_id)"
   users ||--o{ profile_comments : "comments on my profile; comments I wrote"
   profile_comments |o--o{ profile_comments : "replies (reply_to)"
   spring_session ||--o{ spring_session_attributes : "holds"
@@ -69,6 +71,24 @@ erDiagram
     varchar kind PK "PICTURE, BANNER"
     bytea bytes "re-encoded by the API"
     varchar content_type "image/png, image/jpeg"
+    uuid original_id FK "the original it was cut from, or null"
+    int original_version "the image's version then"
+  }
+  profile_originals {
+    uuid id PK
+    varchar code UK "8 characters, the original outside the API"
+    uuid user_id FK "whose"
+    varchar kind "PICTURE, BANNER"
+    bytea bytes "the photo, redrawn at its own size"
+    int width
+    int height
+    int crop_x "the last crop, in the photo's pixels"
+    int crop_y
+    int crop_w
+    int crop_h
+    bytea cut "the last cut, for small copies"
+    int cut_version "in the cut's address"
+    timestamptz used_at "the list's order, newest first"
   }
   spring_session {
     char primary_id PK
@@ -93,7 +113,8 @@ erDiagram
 | `name_changes` | Every rename: the name before it, when, and whether its owner hid it. Both the previous names and the rename limit read it | `V3` |
 | `profile_accounts` | "Find me on": up to 8 accounts on other networks, one per network, in the owner's order | `V3` |
 | `profile_comments` | Comments on profiles, and replies one level deep (a reply always points at a comment that answers nothing). The owner's switch is `users.comments_on`: off hides them, without deleting | `V4` |
-| `profile_images` | The picture and the banner, as the API re-encoded them; their versions are on `users`, so the room and `/api/me` read them without another query | `V3` |
+| `profile_images` | The picture and the banner, as the API re-encoded them; their versions are on `users`, so the room and `/api/me` read them without another query. Each points at the original it was cut from, with the version it was cut at: a link from another version (an older API saved an image after a rollback) is ignored | `V3`; the link in `V6` |
+| `profile_originals` | The photos the pictures and banners were cut from, each with its last crop and last cut, at most six of each kind per person, newest first by `used_at`; only their owner gets them. The images saved before `V6` became their own originals, cropped whole | `V6` |
 | `spring_session`, `spring_session_attributes` | Server-side sessions, in [Spring Session JDBC](https://docs.spring.io/spring-session/reference/)'s official schema | `V2` |
 
 **Ids and codes.** Every id is a random version-4 UUID: nothing can be counted or told in order from it, and it never leaves the API. Outside, a person is their **code**: 8 characters of Crockford's base32 (no I, L, O or U), random and unrelated to the id, stored in capitals without the hyphen and written `K7Q4-M2XP`. It's given once and never changes. The API draws a new one with `SecureRandom` and checks no one has it before the insert; the unique index is the last word. Looking a code up uses that index (`CodeLookupTest` checks the plan).

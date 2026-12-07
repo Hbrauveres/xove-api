@@ -94,6 +94,33 @@ class MigrationTest {
         }
     }
 
+    @Test
+    void v6MakesEverySavedImageItsOwnOriginalCroppedWhole() throws SQLException {
+        flyway("5").migrate();
+        try (Connection db = connect(url)) {
+            db.createStatement().execute("""
+                    insert into profile_images (user_id, kind, bytes, content_type)
+                      select id, 'PICTURE', '\\x0102'::bytea, 'image/jpeg' from users where email = 'ana@x.com';
+                    insert into profile_images (user_id, kind, bytes, content_type)
+                      select id, 'BANNER', '\\x0304'::bytea, 'image/png' from users where email = 'ana@x.com';
+                    update users set picture_version = 3, banner_version = 1 where email = 'ana@x.com';
+                    """);
+        }
+
+        flyway("6").migrate();
+
+        try (Connection db = connect(url)) {
+            assertThat(rows(db, """
+                    select o.kind || ' ' || o.width || 'x' || o.height || ' ' || o.crop_x || ',' || o.crop_y || ' '
+                      || o.crop_w || 'x' || o.crop_h || ' ' || o.content_type || ' ' || (o.bytes = i.bytes)
+                      || ' ' || (o.cut = i.bytes) || ' ' || i.original_version
+                    from profile_originals o join profile_images i on i.original_id = o.id
+                    order by o.kind""")).containsExactly(
+                    "BANNER 1500x500 0,0 1500x500 image/png true true 1",
+                    "PICTURE 512x512 0,0 512x512 image/jpeg true true 3");
+        }
+    }
+
     private Flyway flyway(String target) {
         return Flyway.configure().dataSource(url, postgres.getUsername(), postgres.getPassword())
                 .target(target).load();

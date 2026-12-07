@@ -41,7 +41,7 @@ One package per part of the domain, under `dev.hbrauveres.xove`. Each holds its 
 | *(root)* | Starting the app (`XoveApiApplication`) | `XoveApiApplication` |
 | `auth` | What happens after Google confirms who you are, `/api/me`, turning the signed-in account into a `User` | `LoginSuccessHandler`, `AdminAuthoritiesMapper`, `CurrentUser`, `MeController` |
 | `user` | Users, their status (`NONE`, `PENDING`, `MEMBER`, `DECLINED`) and their code; the name rules; who's in the room by name and picture | `User`, `UserService`, `Codes`, `NameRules`, `PeopleDirectory` |
-| `profile` | Profiles: reading a member's, changing your own (name with its limit, previous names, About, accounts, images, the banner's colours and whether it shows them or the picture), and the search | `ProfileService`, `ProfileController`, `ImageCheck`, `BannerCheck`, `SearchLimit` |
+| `profile` | Profiles: reading a member's, changing your own (name with its limit, previous names, About, accounts, images cut from their kept originals, the recent originals, the banner's colours and whether it shows them or the picture), and the search | `ProfileService`, `ProfileController`, `ImageCheck`, `ImageCrop`, `BannerCheck`, `SearchLimit` |
 | `comment` | Comments on profiles: reading, leaving, replying, deleting, the owner's switch | `CommentService`, `CommentController`, `ProfileComment` |
 | `access` | Every rule about who gets in: requesting, approving, declining, removing | `AccessService`, `AccessRequestController`, `AccessRequest` |
 | `admin` | The admin endpoints, on top of `access` | `AdminController` |
