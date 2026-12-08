@@ -123,7 +123,7 @@ erDiagram
 
 **Why `google_subject`.** People sign in with Google, and an email can change; Google's `sub` can't. The user is found by `google_subject`, or else by email, and the Google account is then linked to that user (`UserService.recordGoogleLogin`). The email fallback is meant for accounts created before `V2`, but it runs for any Google account the API doesn't know yet ([Security](security.md#known-trust-boundaries)).
 
-**Why sessions in the database.** Removing a member deletes their sessions by `principal_name`, so they're signed out everywhere at once ([Security](security.md#sessions)). A restart or a deploy signs nobody out.
+**Why sessions in the database.** Removing a member deletes their sessions by `principal_name`, so they're signed out everywhere at once ([Security](security.md#sessions)). A restart or a deploy signs nobody out. A session also keeps, as attributes, where a Google sign-in comes back to (`xove.signInReturn`), the "Is this you?" mark (`xove.confirm`) and the time of the last visit (`xove.lastVisitAt`) ([Security](security.md#signing-in-with-google)).
 
 ## What the database guarantees itself
 
