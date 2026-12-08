@@ -7,6 +7,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -28,17 +29,15 @@ class SessionCookieTest {
     int port;
 
     @Value("${server.servlet.session.timeout}")
-    String timeout;
-
-    @Value("${server.servlet.session.cookie.max-age:none}")
-    String cookieMaxAge;
+    Duration timeout;
 
     @Test
     void aNewSessionsCookieLasts30DaysAndKeepsItsProtections() throws Exception {
         var cookie = sessionCookie(startASession()).orElseThrow();
 
         assertThat(cookie).contains(THIRTY_DAYS, "Expires=", "HttpOnly", "Secure", "SameSite=Lax");
-        assertThat(cookieMaxAge).isEqualTo(timeout);
+        // The browser forgets it when the server forgets the session.
+        assertThat(cookie).contains("Max-Age=" + timeout.toSeconds());
     }
 
     @Test
@@ -66,6 +65,9 @@ class SessionCookieTest {
         var out = send("POST", "/api/auth/logout", session + "; " + valueOf(csrf), token);
 
         assertThat(out.statusCode()).isEqualTo(204);
+        // Renewed on the way in, cleared on the way out: the clearing comes last, so the browser drops it.
+        assertThat(sessionCookies(out)).hasSize(2);
+        assertThat(sessionCookies(out).getFirst()).contains(THIRTY_DAYS);
         assertThat(sessionCookie(out).orElseThrow()).contains("Max-Age=0");
         assertThat(sessionCookie(send("GET", "/api/health", session, null))).isEmpty();
     }
@@ -80,11 +82,19 @@ class SessionCookieTest {
         return cookie(response, "XOVE_SESSION");
     }
 
+    private static List<String> sessionCookies(HttpResponse<String> response) {
+        return cookies(response, "XOVE_SESSION");
+    }
+
     private static Optional<String> cookie(HttpResponse<String> response, String name) {
-        List<String> set = response.headers().allValues("Set-Cookie").stream()
+        List<String> set = cookies(response, name);
+        return set.isEmpty() ? Optional.empty() : Optional.of(set.getLast());
+    }
+
+    private static List<String> cookies(HttpResponse<String> response, String name) {
+        return response.headers().allValues("Set-Cookie").stream()
                 .filter(c -> c.startsWith(name + "="))
                 .toList();
-        return set.isEmpty() ? Optional.empty() : Optional.of(set.getLast());
     }
 
     private static String valueOf(String setCookie) {
