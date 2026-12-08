@@ -1,5 +1,6 @@
 package dev.hbrauveres.xove.config;
 
+import dev.hbrauveres.xove.auth.AccountChooserResolver;
 import dev.hbrauveres.xove.auth.AdminAuthoritiesMapper;
 import dev.hbrauveres.xove.auth.LoginSuccessHandler;
 import dev.hbrauveres.xove.auth.SignInReturn;
@@ -10,6 +11,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
@@ -22,7 +24,8 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, LoginSuccessHandler loginSuccessHandler,
-                                            AdminAuthoritiesMapper adminAuthoritiesMapper)
+                                            AdminAuthoritiesMapper adminAuthoritiesMapper,
+                                            ClientRegistrationRepository registrations)
             throws Exception {
         http
             .authorizeHttpRequests(auth -> auth
@@ -42,7 +45,8 @@ public class SecurityConfig {
             // Google login, with every URL under /api so Caddy routes it to this app
             .oauth2Login(oauth -> oauth
                 .loginPage("/")
-                .authorizationEndpoint(e -> e.baseUri("/api/oauth2/authorization"))
+                .authorizationEndpoint(e -> e.baseUri("/api/oauth2/authorization")
+                    .authorizationRequestResolver(new AccountChooserResolver(registrations, "/api/oauth2/authorization")))
                 .redirectionEndpoint(e -> e.baseUri("/api/login/oauth2/code/*"))
                 .userInfoEndpoint(u -> u.userAuthoritiesMapper(adminAuthoritiesMapper))
                 .successHandler(loginSuccessHandler)

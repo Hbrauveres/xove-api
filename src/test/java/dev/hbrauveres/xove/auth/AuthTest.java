@@ -74,6 +74,23 @@ class AuthTest {
     }
 
     @Test
+    void useAnotherAccountAsksGoogleForItsAccountChooser() throws Exception {
+        String location = mvc.perform(get("/api/oauth2/authorization/google").param("choose", "1"))
+                .andExpect(status().is3xxRedirection())
+                .andReturn().getResponse().getRedirectedUrl();
+
+        assertThat(location).startsWith("https://accounts.google.com/o/oauth2/v2/auth").contains("prompt=select_account");
+    }
+
+    @Test
+    void anOrdinarySignInLetsGoogleSignStraightIn() throws Exception {
+        String location = mvc.perform(get("/api/oauth2/authorization/google"))
+                .andReturn().getResponse().getRedirectedUrl();
+
+        assertThat(location).doesNotContain("prompt=");
+    }
+
+    @Test
     void aSignInStartedForTheWindowRemembersItsWayBack() throws Exception {
         var result = mvc.perform(get("/api/oauth2/authorization/google").param("next", "signed-in"))
                 .andExpect(status().is3xxRedirection())
