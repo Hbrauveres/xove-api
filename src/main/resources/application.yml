@@ -8,6 +8,9 @@ server:
       timeout: 30d
       cookie:
         name: XOVE_SESSION
+        # As long as the session: the browser keeps it across restarts, and every visit renews both
+        # (SessionCookieRenewal). Without it, the cookie ended when the browser closed (spec 0293).
+        max-age: 30d
         http-only: true
         secure: true
         same-site: lax
