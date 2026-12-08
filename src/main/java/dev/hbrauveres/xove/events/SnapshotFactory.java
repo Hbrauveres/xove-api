@@ -42,7 +42,7 @@ public class SnapshotFactory implements Snapshots {
         boolean admin = userService.isAdmin(user);
         boolean member = user.getStatus() == UserStatus.MEMBER;
         return new Snapshot(
-                MeResponse.from(user, admin),
+                MeResponse.from(user, admin, false),
                 member ? seats.standing(user.getCode()) : null,
                 member ? rooms.of(user.getCode()) : null,
                 admin ? new Snapshot.Admin(access.pendingRequests(user), access.members(user)) : null);

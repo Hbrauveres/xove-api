@@ -551,6 +551,28 @@
         "tags" : [ "comment-controller" ]
       }
     },
+    "/api/me/confirm" : {
+      "post" : {
+        "description" : "Signed in.",
+        "operationId" : "confirm",
+        "responses" : {
+          "204" : {
+            "description" : "Done"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "It's me: go in without asking \"Is this you?\"",
+        "tags" : [ "me-controller" ]
+      }
+    },
     "/api/me/previous-names/hide" : {
       "post" : {
         "description" : "Members.",
@@ -2003,8 +2025,20 @@
           "admin" : {
             "type" : "boolean"
           },
+          "banner" : {
+            "type" : "string"
+          },
+          "bannerColours" : {
+            "$ref" : "#/components/schemas/BannerColours"
+          },
+          "bannerShows" : {
+            "type" : "string"
+          },
           "code" : {
             "type" : "string"
+          },
+          "confirm" : {
+            "type" : "boolean"
           },
           "email" : {
             "type" : "string"
