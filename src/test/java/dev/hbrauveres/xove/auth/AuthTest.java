@@ -74,6 +74,15 @@ class AuthTest {
     }
 
     @Test
+    void aSignInStartedForTheWindowRemembersItsWayBack() throws Exception {
+        var result = mvc.perform(get("/api/oauth2/authorization/google").param("next", "signed-in"))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+
+        assertThat(SignInReturn.take(result.getRequest())).isTrue();
+    }
+
+    @Test
     void anAccountIsKnownByItsGoogleSubjectOrItsEmail() {
         assertThat(userService.knows("sub-k", "k@example.com")).isFalse();
         userService.recordGoogleLogin("sub-k", "K@Example.com", "K", null);

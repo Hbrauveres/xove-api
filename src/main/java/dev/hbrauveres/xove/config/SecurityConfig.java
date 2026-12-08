@@ -2,6 +2,7 @@ package dev.hbrauveres.xove.config;
 
 import dev.hbrauveres.xove.auth.AdminAuthoritiesMapper;
 import dev.hbrauveres.xove.auth.LoginSuccessHandler;
+import dev.hbrauveres.xove.auth.SignInReturn;
 import jakarta.servlet.DispatcherType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -9,6 +10,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
@@ -46,8 +48,10 @@ public class SecurityConfig {
                 .successHandler(loginSuccessHandler)
                 .failureHandler((request, response, ex) -> {
                     log.warn("Google login failed: {}", ex.getMessage());
-                    response.sendRedirect("/?error=login-failed");
+                    response.sendRedirect(SignInReturn.after(SignInReturn.take(request), null, "login-failed"));
                 }))
+            // Where the sign-in comes back to: kept before Spring sends the browser to Google
+            .addFilterBefore(new SignInReturn(), OAuth2AuthorizationRequestRedirectFilter.class)
 
             // An API answers 401, it doesn't redirect to a login page
             .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
