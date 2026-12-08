@@ -74,6 +74,16 @@ class AuthTest {
     }
 
     @Test
+    void anAccountIsKnownByItsGoogleSubjectOrItsEmail() {
+        assertThat(userService.knows("sub-k", "k@example.com")).isFalse();
+        userService.recordGoogleLogin("sub-k", "K@Example.com", "K", null);
+
+        assertThat(userService.knows("sub-k", "other@example.com")).isTrue();
+        assertThat(userService.knows("sub-other", "k@EXAMPLE.com")).isTrue();
+        assertThat(userService.knows("sub-other", "other@example.com")).isFalse();
+    }
+
+    @Test
     void adminEmailsBecomeMembers() {
         var admin = userService.recordGoogleLogin("sub-2", "Admin@Example.com", "Admin", null);
 
