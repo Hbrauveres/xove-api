@@ -36,6 +36,13 @@ public class UserService {
         return users.save(user);
     }
 
+    /** Whether this Google account already has a Xovê account (its subject, or its email). */
+    @Transactional(readOnly = true)
+    public boolean knows(String googleSubject, String email) {
+        return users.findByGoogleSubject(googleSubject).isPresent()
+                || users.findByEmail(User.normalizeEmail(email)).isPresent();
+    }
+
     /**
      * A code no one has. Checked before the insert, because a refused insert would end the
      * whole sign-in's transaction; the unique index still guards against a race.

@@ -39,7 +39,7 @@ One package per part of the domain, under `dev.hbrauveres.xove`. Each holds its 
 | Package | Owns | Main classes |
 | --- | --- | --- |
 | *(root)* | Starting the app (`XoveApiApplication`) | `XoveApiApplication` |
-| `auth` | What happens after Google confirms who you are, `/api/me`, turning the signed-in account into a `User` | `LoginSuccessHandler`, `AdminAuthoritiesMapper`, `CurrentUser`, `MeController` |
+| `auth` | What happens after Google confirms who you are (where it comes back to, Google's account chooser, "Is this you?"), `/api/me`, turning the signed-in account into a `User` | `LoginSuccessHandler`, `SignInReturn`, `AccountChooserResolver`, `ConfirmMark`, `AdminAuthoritiesMapper`, `CurrentUser`, `MeController` |
 | `user` | Users, their status (`NONE`, `PENDING`, `MEMBER`, `DECLINED`) and their code; the name rules; who's in the room by name and picture | `User`, `UserService`, `Codes`, `NameRules`, `PeopleDirectory` |
 | `profile` | Profiles: reading a member's, changing your own (name with its limit, previous names, About, accounts, images cut from their kept originals, the recent originals, the banner's colours and whether it shows them or the picture), and the search | `ProfileService`, `ProfileController`, `ImageCheck`, `ImageCrop`, `BannerCheck`, `SearchLimit` |
 | `comment` | Comments on profiles: reading, leaving, replying, deleting, the owner's switch | `CommentService`, `CommentController`, `ProfileComment` |

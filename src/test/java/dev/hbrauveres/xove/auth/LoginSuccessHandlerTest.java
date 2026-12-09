@@ -42,7 +42,45 @@ class LoginSuccessHandlerTest {
         assertThat(redirectAfterLogin("someone@example.com", false)).isEqualTo("/?error=email-not-verified");
     }
 
+    @Test
+    void theWindowComesBackToSignedIn() throws Exception {
+        assertThat(redirectAfterLogin("friend@example.com", true, windowRequest())).isEqualTo("/signed-in");
+    }
+
+    @Test
+    void theWindowHearsOfAnUnverifiedEmail() throws Exception {
+        assertThat(redirectAfterLogin("someone@example.com", false, windowRequest()))
+                .isEqualTo("/signed-in?error=email-not-verified");
+    }
+
+    @Test
+    void anAccountThatExistedIsAskedIsThisYou() throws Exception {
+        redirectAfterLogin("back@example.com", true);
+        var request = windowRequest();
+        redirectAfterLogin("back@example.com", true, request);
+        assertThat(request.getSession().getAttribute(ConfirmMark.MARK)).isEqualTo(Boolean.TRUE);
+    }
+
+    @Test
+    void aNewAccountIsNotAsked() throws Exception {
+        var request = windowRequest();
+        redirectAfterLogin("new@example.com", true, request);
+        assertThat(request.getSession().getAttribute(ConfirmMark.MARK)).isNull();
+        assertThat(request.getSession().getAttribute(ConfirmMark.LAST_VISIT)).isNotNull();
+    }
+
+    private static MockHttpServletRequest windowRequest() {
+        var request = new MockHttpServletRequest();
+        SignInReturn.remember(request.getSession());
+        return request;
+    }
+
     private String redirectAfterLogin(String email, boolean emailVerified) throws Exception {
+        return redirectAfterLogin(email, emailVerified, new MockHttpServletRequest());
+    }
+
+    private String redirectAfterLogin(String email, boolean emailVerified, MockHttpServletRequest request)
+            throws Exception {
         var idToken = new OidcIdToken("token", Instant.now(), Instant.now().plusSeconds(60), Map.of(
                 "sub", "sub-" + email,
                 "email", email,
@@ -53,7 +91,7 @@ class LoginSuccessHandlerTest {
         var authentication = new OAuth2AuthenticationToken(googleUser, authorities, "google");
 
         var response = new MockHttpServletResponse();
-        handler.onAuthenticationSuccess(new MockHttpServletRequest(), response, authentication);
+        handler.onAuthenticationSuccess(request, response, authentication);
         return response.getRedirectedUrl();
     }
 }

@@ -7,6 +7,7 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import dev.hbrauveres.xove.TestcontainersConfiguration;
@@ -15,6 +16,7 @@ import dev.hbrauveres.xove.user.UserService;
 import dev.hbrauveres.xove.user.UserStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -71,6 +73,89 @@ class AuthTest {
                 .andExpect(jsonPath("$.email").value("friend@example.com"))
                 .andExpect(jsonPath("$.status").value("NONE"))
                 .andExpect(jsonPath("$.admin").value(false));
+    }
+
+    @Test
+    void useAnotherAccountAsksGoogleForItsAccountChooser() throws Exception {
+        String location = mvc.perform(get("/api/oauth2/authorization/google").param("choose", "1"))
+                .andExpect(status().is3xxRedirection())
+                .andReturn().getResponse().getRedirectedUrl();
+
+        assertThat(location).startsWith("https://accounts.google.com/o/oauth2/v2/auth").contains("prompt=select_account");
+    }
+
+    @Test
+    void anOrdinarySignInLetsGoogleSignStraightIn() throws Exception {
+        String location = mvc.perform(get("/api/oauth2/authorization/google"))
+                .andReturn().getResponse().getRedirectedUrl();
+
+        assertThat(location).doesNotContain("prompt=");
+    }
+
+    @Test
+    void aSignInStartedForTheWindowRemembersItsWayBack() throws Exception {
+        var result = mvc.perform(get("/api/oauth2/authorization/google").param("next", "signed-in"))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+
+        assertThat(SignInReturn.take(result.getRequest())).isTrue();
+    }
+
+    @Test
+    void aFailedSignInFromTheWindowComesBackToSignedInWithItsError() throws Exception {
+        var session = new MockHttpSession();
+        mvc.perform(get("/api/oauth2/authorization/google").param("next", "signed-in").session(session))
+                .andExpect(status().is3xxRedirection());
+
+        mvc.perform(get("/api/login/oauth2/code/google").param("error", "access_denied").param("state", "x").session(session))
+                .andExpect(redirectedUrl("/signed-in?error=login-failed"));
+    }
+
+    @Test
+    void aFailedSignInInTheTabComesBackHomeWithItsError() throws Exception {
+        mvc.perform(get("/api/login/oauth2/code/google").param("error", "access_denied").param("state", "x"))
+                .andExpect(redirectedUrl("/?error=login-failed"));
+    }
+
+    @Test
+    void anAccountIsKnownByItsGoogleSubjectOrItsEmail() {
+        assertThat(userService.knows("sub-k", "k@example.com")).isFalse();
+        userService.recordGoogleLogin("sub-k", "K@Example.com", "K", null);
+
+        assertThat(userService.knows("sub-k", "other@example.com")).isTrue();
+        assertThat(userService.knows("sub-other", "k@EXAMPLE.com")).isTrue();
+        assertThat(userService.knows("sub-other", "other@example.com")).isFalse();
+    }
+
+    @Test
+    void meSaysWhenIsThisYouComesFirstAndContinueClearsIt() throws Exception {
+        userService.recordGoogleLogin("sub-m", "m@example.com", "M", null);
+        var session = new MockHttpSession();
+        session.setAttribute(ConfirmMark.MARK, Boolean.TRUE);
+        var me = oidcLogin().idToken(t -> t.subject("sub-m"));
+
+        mvc.perform(get("/api/me").session(session).with(me)).andExpect(jsonPath("$.confirm").value(true));
+        mvc.perform(post("/api/me/confirm").session(session).with(me).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get("/api/me").session(session).with(me)).andExpect(jsonPath("$.confirm").value(false));
+    }
+
+    @Test
+    void meSendsTheBannerAsAProfileDoes() throws Exception {
+        var user = userService.recordGoogleLogin("sub-b", "b@example.com", "B", null);
+        user.bannerLook("""
+                {"type":"bars","colours":[{"colour":"#7b3fd6","strength":70,"x":10,"y":80}]}""", "colours");
+        users.saveAndFlush(user);
+
+        mvc.perform(get("/api/me").with(oidcLogin().idToken(t -> t.subject("sub-b"))))
+                .andExpect(jsonPath("$.banner").doesNotExist())
+                .andExpect(jsonPath("$.bannerShows").value("colours"))
+                .andExpect(jsonPath("$.bannerColours.type").value("bars"))
+                .andExpect(jsonPath("$.confirm").value(false));
+    }
+
+    @Test
+    void confirmNeedsASignIn() throws Exception {
+        mvc.perform(post("/api/me/confirm").with(csrf())).andExpect(status().isUnauthorized());
     }
 
     @Test

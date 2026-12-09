@@ -19,10 +19,11 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | Method + path | Who | Does |
 | --- | --- | --- |
 | `GET /api/health` | Anyone | Liveness (Actuator) |
-| `GET /api/oauth2/authorization/google` | Anyone | Starts signing in with Google |
-| `GET /api/login/oauth2/code/google` | Anyone | Google's callback; redirects to `/room` or `/request-access` |
+| `GET /api/oauth2/authorization/google` | Anyone | Starts signing in with Google; `next=signed-in` comes back to `/signed-in` (Google's window, or the tab when the window is blocked), `choose=1` shows Google's account chooser ("Use another account") |
+| `GET /api/login/oauth2/code/google` | Anyone | Google's callback; redirects to `/signed-in` when the sign-in started with `next=signed-in` (`?error=<code>` on a failure), otherwise to `/room` or `/request-access` (`/?error=<code>` on a failure) |
 | `POST /api/auth/logout` | Signed in | Ends the session; 204 |
-| `GET /api/me` | Signed in | Who I am, and the CSRF cookie |
+| `GET /api/me` | Signed in | Who I am (with my banner, as a profile sends it), and the CSRF cookie; `confirm`: "Is this you?" comes before going in (right after a Google sign-in of an account that already existed, or after 3 days or more away). Each call counts as a visit |
+| `POST /api/me/confirm` | Signed in | "Continue as …": go in without "Is this you?", until the next sign-in or long absence. 204 |
 | `GET /api/events` | Signed in | My tab's event stream (`text/event-stream`): a snapshot, then every change I may see ([events](events.md)); 429 past 5 open tabs |
 | `POST /api/access-requests` | Signed in, not a member | Asks for access, with an optional message |
 | `GET /api/admin/access-requests` | Admins | The requests waiting |
@@ -61,7 +62,7 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 
 ## What the description can't show
 
-- **Signing in.** The first three rows above and logout are Spring Security's and Actuator's, not controllers, so they aren't in the description. "Continue with Google" goes to `/api/oauth2/authorization/google`; Google comes back to `/api/login/oauth2/code/google`, and the API redirects to `/room` (members) or `/request-access` (everyone else) ([Security](security.md#signing-in-with-google)).
+- **Signing in.** The first three rows above and logout are Spring Security's and Actuator's, not controllers, so they aren't in the description. "Continue with Google" goes to `/api/oauth2/authorization/google`; Google comes back to `/api/login/oauth2/code/google`, and the API redirects to `/signed-in` when the sign-in started with `next=signed-in` (with `?error=<code>` for a failure), otherwise to `/room` (members) or `/request-access` (everyone else), and a failure to `/?error=<code>` ([Security](security.md#signing-in-with-google)).
 - **The webhook's signature.** `POST /api/livekit/webhook` has no session: its `Authorization` header is a JWT that LiveKit signs with the secret it shares with the API, and its `sha256` claim must match the body exactly. Anything else gets 401 and changes nothing ([Security](security.md#livekit-webhooks)).
 
 ## Reading the description
