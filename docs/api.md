@@ -20,7 +20,7 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | --- | --- | --- |
 | `GET /api/health` | Anyone | Liveness (Actuator) |
 | `GET /api/oauth2/authorization/google` | Anyone | Starts signing in with Google; `next=signed-in` comes back to `/signed-in` (Google's window, or the tab when the window is blocked), `choose=1` shows Google's account chooser ("Use another account") |
-| `GET /api/login/oauth2/code/google` | Anyone | Google's callback; redirects to `/room` or `/request-access` |
+| `GET /api/login/oauth2/code/google` | Anyone | Google's callback; redirects to `/signed-in` when the sign-in started with `next=signed-in` (`?error=<code>` on a failure), otherwise to `/room` or `/request-access` (`/?error=<code>` on a failure) |
 | `POST /api/auth/logout` | Signed in | Ends the session; 204 |
 | `GET /api/me` | Signed in | Who I am (with my banner, as a profile sends it), and the CSRF cookie; `confirm`: "Is this you?" comes before going in (right after a Google sign-in of an account that already existed, or after 3 days or more away). Each call counts as a visit |
 | `POST /api/me/confirm` | Signed in | "Continue as …": go in without "Is this you?", until the next sign-in or long absence. 204 |

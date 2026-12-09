@@ -7,6 +7,7 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import dev.hbrauveres.xove.TestcontainersConfiguration;
@@ -98,6 +99,22 @@ class AuthTest {
                 .andReturn();
 
         assertThat(SignInReturn.take(result.getRequest())).isTrue();
+    }
+
+    @Test
+    void aFailedSignInFromTheWindowComesBackToSignedInWithItsError() throws Exception {
+        var session = new MockHttpSession();
+        mvc.perform(get("/api/oauth2/authorization/google").param("next", "signed-in").session(session))
+                .andExpect(status().is3xxRedirection());
+
+        mvc.perform(get("/api/login/oauth2/code/google").param("error", "access_denied").param("state", "x").session(session))
+                .andExpect(redirectedUrl("/signed-in?error=login-failed"));
+    }
+
+    @Test
+    void aFailedSignInInTheTabComesBackHomeWithItsError() throws Exception {
+        mvc.perform(get("/api/login/oauth2/code/google").param("error", "access_denied").param("state", "x"))
+                .andExpect(redirectedUrl("/?error=login-failed"));
     }
 
     @Test
