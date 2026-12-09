@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
@@ -87,6 +88,16 @@ public class ProfileController {
     @PutMapping("/api/me/profile")
     public MyProfileView save(@AuthenticationPrincipal OidcUser google, @RequestBody ProfileUpdate update) {
         return profiles.save(currentUser.member(google), update);
+    }
+
+    @Operation(summary = "Set up my profile: the first name, free, once", description = "Members.")
+    @ApiResponse(responseCode = "204", description = "Done")
+    @ApiResponse(responseCode = "409", description = "Already set up")
+    @ApiResponse(responseCode = "422", description = "A rule broken; the detail says which")
+    @PostMapping("/api/me/set-up")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void setUp(@AuthenticationPrincipal OidcUser google, @RequestBody SetUpRequest request) {
+        profiles.setUp(currentUser.member(google), request.name());
     }
 
     @Operation(summary = "Hide one of my previous names from everyone but admins", description = "Members.")

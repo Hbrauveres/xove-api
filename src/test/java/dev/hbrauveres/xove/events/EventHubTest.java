@@ -92,12 +92,12 @@ class EventHubTest {
     static Snapshot member(String code, SeatStatus seat, boolean admin) {
         StreamsView room = new StreamsView(List.of(), 6, 6, seat != null && "in".equals(seat.status()),
                 new StreamsView.Seats(20, 1, 0), List.of(), List.of());
-        return new Snapshot(new MeResponse(code + "@example.com", code, code, null, UserStatus.MEMBER, admin, null, null, null, false),
+        return new Snapshot(new MeResponse(code + "@example.com", code, code, null, UserStatus.MEMBER, admin, null, null, null, false, false),
                 seat, room, admin ? new Snapshot.Admin(List.of(), List.of()) : null);
     }
 
     static Snapshot pending(String code) {
-        return new Snapshot(new MeResponse(code + "@example.com", code, code, null, UserStatus.PENDING, false, null, null, null, false),
+        return new Snapshot(new MeResponse(code + "@example.com", code, code, null, UserStatus.PENDING, false, null, null, null, false, false),
                 null, null, null);
     }
 

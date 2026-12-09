@@ -727,6 +727,58 @@
         "tags" : [ "profile-controller" ]
       }
     },
+    "/api/me/set-up" : {
+      "post" : {
+        "description" : "Members.",
+        "operationId" : "setUp",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SetUpRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "Done"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Already set up"
+          },
+          "422" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "A rule broken; the detail says which"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Set up my profile: the first name, free, once",
+        "tags" : [ "profile-controller" ]
+      }
+    },
     "/api/me/{kind}" : {
       "delete" : {
         "description" : "Members.",
@@ -2049,6 +2101,9 @@
           "picture" : {
             "type" : "string"
           },
+          "setUp" : {
+            "type" : "boolean"
+          },
           "status" : {
             "type" : "string",
             "enum" : [ "NONE", "PENDING", "MEMBER", "DECLINED" ]
@@ -2285,6 +2340,14 @@
           "waiting" : {
             "type" : "integer",
             "format" : "int32"
+          }
+        }
+      },
+      "SetUpRequest" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
           }
         }
       },

@@ -57,6 +57,10 @@ public class User {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
+    /** When they finished "Set up your profile" (workspace spec 0296), or null while it's still to do. */
+    @Column(name = "set_up_at")
+    private Instant setUpAt;
+
     /** Whether others may read and leave comments on this person's profile (on by default). */
     @Column(name = "comments_on", nullable = false)
     private boolean commentsOn = true;
@@ -90,6 +94,13 @@ public class User {
     public UserStatus getStatus() { return status; }
     public Instant getCreatedAt() { return createdAt; }
     public boolean isCommentsOn() { return commentsOn; }
+    /** Whether "Set up your profile" is behind them. */
+    public boolean isSetUp() { return setUpAt != null; }
+
+    /** "Set up your profile" is done, at that moment: it's never shown again. */
+    public void finishSetUp(Instant at) {
+        this.setUpAt = at;
+    }
 
     /** Google's picture, kept for the admin page; the person's own picture is their profile's. */
     public void updateGooglePicture(String avatarUrl) {

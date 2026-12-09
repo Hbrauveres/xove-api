@@ -86,6 +86,29 @@ public class ProfileService {
         return withLimit(me, view(me, false));
     }
 
+    /**
+     * "Set up your profile"'s Continue (workspace spec 0296): the first name, under the profile's rules, is free:
+     * Google's name isn't kept as a previous name and it doesn't count toward the renames. Once only.
+     */
+    @Transactional
+    public void setUp(User me, String name) {
+        if (me.isSetUp()) {
+            throw new SetUpDoneException();
+        }
+        String chosen = NameRules.name(name);
+        boolean renamed = !chosen.equals(me.getName());
+        me.rename(chosen);
+        me.finishSetUp(clock.instant());
+        users.save(me);
+        if (renamed) {
+            afterCommit(() -> {
+                people.renamed(me.getCode(), chosen);
+                room.changed();
+            });
+            told(me);
+        }
+    }
+
     @Transactional
     public MyProfileView save(User me, ProfileUpdate update) {
         String name = NameRules.name(update.name());

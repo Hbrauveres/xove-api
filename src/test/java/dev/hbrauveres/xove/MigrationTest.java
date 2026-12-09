@@ -121,6 +121,19 @@ class MigrationTest {
         }
     }
 
+    @Test
+    void v7MarksTodaysMembersAsSetUpAndNoOneElse() throws SQLException {
+        flyway("6").migrate();
+
+        flyway("7").migrate();
+
+        try (Connection db = connect(url)) {
+            assertThat(rows(db, "select email || ' ' || (set_up_at is not null) from users order by email"))
+                    .containsExactly("ana@x.com true", "bia@x.com false", "caio@x.com false", "dora@x.com true",
+                            "eli@x.com true");
+        }
+    }
+
     private Flyway flyway(String target) {
         return Flyway.configure().dataSource(url, postgres.getUsername(), postgres.getPassword())
                 .target(target).load();
