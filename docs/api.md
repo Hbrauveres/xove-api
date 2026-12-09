@@ -22,7 +22,7 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `GET /api/oauth2/authorization/google` | Anyone | Starts signing in with Google; `next=signed-in` comes back to `/signed-in` (Google's window, or the tab when the window is blocked), `choose=1` shows Google's account chooser ("Use another account") |
 | `GET /api/login/oauth2/code/google` | Anyone | Google's callback; redirects to `/signed-in` when the sign-in started with `next=signed-in` (`?error=<code>` on a failure), otherwise to `/room` or `/request-access` (`/?error=<code>` on a failure) |
 | `POST /api/auth/logout` | Signed in | Ends the session; 204 |
-| `GET /api/me` | Signed in | Who I am (with my banner, as a profile sends it), and the CSRF cookie; `confirm`: "Is this you?" comes before going in (right after a Google sign-in of an account that already existed, or after 3 days or more away). Each call counts as a visit |
+| `GET /api/me` | Signed in | Who I am (with my banner, as a profile sends it), and the CSRF cookie; `confirm`: "Is this you?" comes before going in (right after a Google sign-in of an account that already existed, or after 3 days or more away); `setUp`: a member still has "Set up your profile" to do. Each call counts as a visit |
 | `POST /api/me/confirm` | Signed in | "Continue as …": go in without "Is this you?", until the next sign-in or long absence. 204 |
 | `GET /api/events` | Signed in | My tab's event stream (`text/event-stream`): a snapshot, then every change I may see ([events](events.md)); 429 past 5 open tabs |
 | `POST /api/access-requests` | Signed in, not a member | Asks for access, with an optional message |
@@ -37,6 +37,7 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `POST /api/people/{code}/comments` | Members | Leaves a comment, 1 to 500 characters, or a reply (`replyTo`, the code of the comment answered; a reply to a reply goes under the first comment); 409 when they're off, 422 for a broken rule |
 | `GET /api/people/{code}/{kind}` | Members | A member's `picture` or `banner`; cached for good, since a new image has a new address |
 | `GET /api/me/profile` | Members | My profile, with the renames I have left |
+| `POST /api/me/set-up` | Members | "Set up your profile"'s Continue: `{ name }` becomes my name for free (no previous name kept, no rename counted), once; 204, 422 for a broken rule, 409 when already set up |
 | `PUT /api/me/profile` | Members | Saves my name, About and accounts; 422 for a broken rule, 429 for a 4th rename within 30 minutes |
 | `POST /api/me/previous-names/hide` | Members | Hides one of my previous names from everyone but admins |
 | `POST /api/me/previous-names/hide-all` | Members | Hides all of them |

@@ -33,6 +33,7 @@ erDiagram
     varchar status "NONE, PENDING, MEMBER, DECLINED"
     timestamptz created_at "the profile shows its day as joined"
     boolean comments_on "the owner's switch; on by default"
+    timestamptz set_up_at "when Set up your profile was done; empty while to do"
   }
   access_requests {
     uuid id PK
@@ -108,7 +109,7 @@ erDiagram
 
 | Table | Holds | From |
 | --- | --- | --- |
-| `users` | Everyone who ever signed in, their status (`NONE`: signed in, never asked; `PENDING`, `MEMBER`, `DECLINED`), their code and their profile, with the banner's colours (a type and 1 to 3 colours, as JSON, checked by the API) and what the banner shows | `V1`; `google_subject` in `V2`; UUIDs, the code and the profile in `V3`; the banner's colours in `V5` |
+| `users` | Everyone who ever signed in, their status (`NONE`: signed in, never asked; `PENDING`, `MEMBER`, `DECLINED`), their code and their profile, with the banner's colours (a type and 1 to 3 colours, as JSON, checked by the API) and what the banner shows | `V1`; `google_subject` in `V2`; UUIDs, the code and the profile in `V3`; the banner's colours in `V5`; `set_up_at` (when "Set up your profile" was done; filled for the members of the day) in `V7` |
 | `access_requests` | Each request to get in, with its optional message and who decided it, when | `V1`; UUIDs in `V3` |
 | `name_changes` | Every rename: the name before it, when, and whether its owner hid it. Both the previous names and the rename limit read it | `V3` |
 | `profile_accounts` | "Find me on": up to 8 accounts on other networks, one per network, in the owner's order | `V3` |

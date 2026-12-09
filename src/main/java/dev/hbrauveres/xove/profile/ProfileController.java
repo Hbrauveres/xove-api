@@ -14,6 +14,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -87,6 +88,16 @@ public class ProfileController {
     @PutMapping("/api/me/profile")
     public MyProfileView save(@AuthenticationPrincipal OidcUser google, @RequestBody ProfileUpdate update) {
         return profiles.save(currentUser.member(google), update);
+    }
+
+    @Operation(summary = "Set up my profile: the first name, free, once", description = "Members.")
+    @ApiResponse(responseCode = "204", description = "Done")
+    @ApiResponse(responseCode = "409", description = "Already set up")
+    @ApiResponse(responseCode = "422", description = "A rule broken; the detail says which")
+    @PostMapping("/api/me/set-up")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void setUp(@AuthenticationPrincipal OidcUser google, @RequestBody SetUpRequest request) {
+        profiles.setUp(currentUser.member(google), request.name());
     }
 
     @Operation(summary = "Hide one of my previous names from everyone but admins", description = "Members.")
