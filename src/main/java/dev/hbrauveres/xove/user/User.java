@@ -97,11 +97,12 @@ public class User {
     /** Whether "Set up your profile" is behind them. */
     public boolean isSetUp() { return setUpAt != null; }
 
-    /** Google's picture, kept for the admin page; the person's own picture is their profile's. */
+    /** "Set up your profile" is done, at that moment: it's never shown again. */
     public void finishSetUp(Instant at) {
         this.setUpAt = at;
     }
 
+    /** Google's picture, kept for the admin page; the person's own picture is their profile's. */
     public void updateGooglePicture(String avatarUrl) {
         this.avatarUrl = avatarUrl;
     }
