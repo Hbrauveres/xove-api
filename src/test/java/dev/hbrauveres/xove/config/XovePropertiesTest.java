@@ -46,6 +46,15 @@ class XovePropertiesTest {
     }
 
     @Test
+    void theOfferedQualitiesComeFromTheSettings() {
+        assertThat(bind(Map.of()).room().screenQualities()).isEqualTo("1080p:12,720p:3.5");
+        assertThat(bind(Map.of()).room().cameraQualities()).isEqualTo("720p:4");
+        var set = bind(Map.of("xove.room.screen-qualities", "720p:4", "xove.room.camera-qualities", "480p:2"));
+        assertThat(set.room().screenQualities()).isEqualTo("720p:4");
+        assertThat(set.room().cameraQualities()).isEqualTo("480p:2");
+    }
+
+    @Test
     void withoutTheSettingSixStreamsCanBeLive() {
         assertThat(bind(Map.of()).room().streamPlaces()).isEqualTo(6);
     }

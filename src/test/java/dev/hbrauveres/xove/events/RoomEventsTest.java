@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.hbrauveres.xove.MutableClock;
 import dev.hbrauveres.xove.room.RoomSeats;
+import dev.hbrauveres.xove.stream.StreamQualities;
 import dev.hbrauveres.xove.stream.Streams;
 import dev.hbrauveres.xove.stream.Watching;
 import dev.hbrauveres.xove.user.PeopleDirectory;
@@ -66,7 +67,7 @@ class RoomEventsTest {
                 published.add(event);
             }
         };
-        room = new RoomEvents(seats, new Streams(6, clock), new Watching(), new PeopleDirectory(), publisher,
+        room = new RoomEvents(seats, new Streams(6, StreamQualities.parse("1080p:12,720p:3.5", "720p:4"), clock), new Watching(), new PeopleDirectory(), publisher,
                 new HeldScheduler());
     }
 

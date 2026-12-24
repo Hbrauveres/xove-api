@@ -15,7 +15,7 @@ public record XoveProperties(List<String> adminEmails, Room room) {
                         .filter(e -> !e.isBlank())
                         .map(User::normalizeEmail)
                         .toList();
-        room = room == null ? new Room(null, null) : room;
+        room = room == null ? new Room(null, null, null, null) : room;
     }
 
     public boolean isAdmin(String email) {
@@ -29,11 +29,16 @@ public record XoveProperties(List<String> adminEmails, Room room) {
      *              ({@code XOVE_ROOM_SEATS}); a test environment can use fewer to try the queue
      * @param streamPlaces streams (screens and cameras) live at once: 1 to 6, 6 when not set
      *                     ({@code XOVE_STREAM_PLACES}, a setting both apps share; spec 0191)
+     * @param screenQualities the screen qualities offered, each as name:Mbit/s, best first
+     *                     ({@code XOVE_SCREEN_QUALITIES}, shared with the web app; spec 0386)
+     * @param cameraQualities the same for cameras ({@code XOVE_CAMERA_QUALITIES})
      */
-    public record Room(Integer seats, Integer streamPlaces) {
+    public record Room(Integer seats, Integer streamPlaces, String screenQualities, String cameraQualities) {
 
         public static final int MAX_SEATS = 20;
         public static final int MAX_STREAM_PLACES = 6;
+        public static final String DEFAULT_SCREEN_QUALITIES = "1080p:12,720p:3.5";
+        public static final String DEFAULT_CAMERA_QUALITIES = "720p:4";
 
         public Room {
             if (seats == null) {
@@ -42,6 +47,12 @@ public record XoveProperties(List<String> adminEmails, Room room) {
             if (seats < 1 || seats > MAX_SEATS) {
                 throw new IllegalArgumentException(
                         "XOVE_ROOM_SEATS must be a whole number from 1 to " + MAX_SEATS + ", not " + seats);
+            }
+            if (screenQualities == null) {
+                screenQualities = DEFAULT_SCREEN_QUALITIES;
+            }
+            if (cameraQualities == null) {
+                cameraQualities = DEFAULT_CAMERA_QUALITIES;
             }
             if (streamPlaces == null) {
                 streamPlaces = MAX_STREAM_PLACES;

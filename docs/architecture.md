@@ -117,6 +117,7 @@ sequenceDiagram
 ### Seats and the queue
 
 - **6 stream places** (screens and cameras live at once). The number is a setting both apps share, `XOVE_STREAM_PLACES` (1 to 6, 6 when not set); the API refuses a stream past it with 409 `full`, and says it in the streams answer's `places`.
+- **Offered qualities** (`XOVE_SCREEN_QUALITIES`, `XOVE_CAMERA_QUALITIES`, shared with the web app): a stream asking for a known quality that isn't offered is stored as the nearest offered one.
 - **20 seats,** sharers included. The number is a setting, `XOVE_ROOM_SEATS` (1 to 20, 20 when not set); a test environment can use fewer to try the queue.
 - **Only someone with a seat gets a LiveKit token,** so the room can't go past the seats.
 - **Entering:** the room page asks for a seat (`POST /api/room/enter`). With one free and nobody waiting, you're in. Otherwise the waiting screen shows your place, which moves as events (`seat.updated`); it asks once.

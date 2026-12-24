@@ -292,12 +292,13 @@ class StreamsControllerTest {
     void youChangeTheSettingsOfYourStreamAndEveryoneSeesIt() throws Exception {
         start("sub-friend", "screen");
 
+        // 480p is no longer offered, as from a tab still open: it becomes the nearest (spec 0386).
         settings("sub-friend", "screen", "{\"quality\":\"480p\",\"mode\":\"sharp\"}")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.streams[0].settings.quality").value("480p"));
+                .andExpect(jsonPath("$.streams[0].settings.quality").value("720p"));
 
         room("sub-admin")
-                .andExpect(jsonPath("$.streams[0].settings.quality").value("480p"))
+                .andExpect(jsonPath("$.streams[0].settings.quality").value("720p"))
                 .andExpect(jsonPath("$.streams[0].settings.mode").value("sharp"));
     }
 

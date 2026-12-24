@@ -83,6 +83,9 @@ xove:
     seats: ${XOVE_ROOM_SEATS:20}
     # Streams (screens and cameras) live at once: 1 to 6 (spec 0191). Both apps share it (from xove-ops).
     stream-places: ${XOVE_STREAM_PLACES:6}
+    # The qualities offered, best first, as name:Mbit/s (spec 0386). Shared with the web app (from xove-ops).
+    screen-qualities: ${XOVE_SCREEN_QUALITIES:1080p:12,720p:3.5}
+    camera-qualities: ${XOVE_CAMERA_QUALITIES:720p:4}
   livekit:
     url: ${LIVEKIT_URL:}
     api-key: ${LIVEKIT_API_KEY:}

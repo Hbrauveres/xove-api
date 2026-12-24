@@ -9,10 +9,12 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 class StreamsConfig {
 
-    /** As many places as the room's setting says (spec 0191). */
+    /** As many places and the qualities as the room's settings say (specs 0191, 0386). */
     @Bean
     Streams streams(XoveProperties properties, Clock clock) {
-        return new Streams(properties.room().streamPlaces(), clock);
+        XoveProperties.Room room = properties.room();
+        StreamQualities qualities = StreamQualities.parse(room.screenQualities(), room.cameraQualities());
+        return new Streams(room.streamPlaces(), qualities, clock);
     }
 
     /** Who has which stream on their stage (spec 0104). */

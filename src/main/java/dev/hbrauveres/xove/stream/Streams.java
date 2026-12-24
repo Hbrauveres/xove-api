@@ -24,11 +24,13 @@ import java.util.Objects;
 public class Streams {
 
     private final int places;
+    private final StreamQualities qualities;
     private final Clock clock;
     private final List<Stream> streams = new ArrayList<>();
 
-    public Streams(int places, Clock clock) {
+    public Streams(int places, StreamQualities qualities, Clock clock) {
         this.places = places;
+        this.qualities = qualities;
         this.clock = clock;
     }
 
@@ -60,6 +62,7 @@ public class Streams {
         if (settings == null || !settings.isValidFor(kind)) {
             throw new IllegalArgumentException(StreamSettings.invalidFor(kind));
         }
+        settings = qualities.fit(kind, settings);
         int mine = indexOf(code, kind);
         if (mine >= 0) {
             Stream again = streams.get(mine).with(connection, settings);
@@ -84,7 +87,7 @@ public class Streams {
             throw new IllegalArgumentException(StreamSettings.invalidFor(kind));
         }
         Stream stream = streams.get(mine);
-        streams.set(mine, stream.with(stream.connection(), settings));
+        streams.set(mine, stream.with(stream.connection(), qualities.fit(kind, settings)));
     }
 
     public synchronized void stop(String code, StreamKind kind) {
