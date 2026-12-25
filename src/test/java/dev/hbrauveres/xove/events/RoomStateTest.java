@@ -6,6 +6,7 @@ import dev.hbrauveres.xove.MutableClock;
 import dev.hbrauveres.xove.room.RoomSeats;
 import dev.hbrauveres.xove.stream.SharingConnection;
 import dev.hbrauveres.xove.stream.StreamKind;
+import dev.hbrauveres.xove.stream.StreamQualities;
 import dev.hbrauveres.xove.stream.StreamSettings;
 import dev.hbrauveres.xove.stream.Streams;
 import dev.hbrauveres.xove.stream.Watching;
@@ -34,7 +35,7 @@ class RoomStateTest {
     void setUp() {
         clock = new MutableClock(Instant.parse("2026-12-04T20:00:00Z"));
         seats = new RoomSeats(2, clock);
-        streams = new Streams(6, clock);
+        streams = new Streams(6, StreamQualities.parse("1080p:12,720p:3.5", "720p:4"), clock);
         watching = new Watching();
         people = new PeopleDirectory();
         people.remember(ANA, "Ana", 0);

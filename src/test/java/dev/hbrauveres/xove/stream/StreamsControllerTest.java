@@ -282,6 +282,13 @@ class StreamsControllerTest {
     }
 
     @Test
+    void aTabStillAskingFor480pStartsAt720p() throws Exception {
+        start("sub-friend", "screen", ",\"quality\":\"480p\"")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.streams[0].settings.quality").value("720p"));
+    }
+
+    @Test
     void aCameraCannotStartAt1080p() throws Exception {
         start("sub-friend", "camera", ",\"quality\":\"1080p\"")
                 .andExpect(status().isBadRequest())
@@ -292,12 +299,13 @@ class StreamsControllerTest {
     void youChangeTheSettingsOfYourStreamAndEveryoneSeesIt() throws Exception {
         start("sub-friend", "screen");
 
+        // 480p is no longer offered, as from a tab still open: it becomes the nearest (spec 0386).
         settings("sub-friend", "screen", "{\"quality\":\"480p\",\"mode\":\"sharp\"}")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.streams[0].settings.quality").value("480p"));
+                .andExpect(jsonPath("$.streams[0].settings.quality").value("720p"));
 
         room("sub-admin")
-                .andExpect(jsonPath("$.streams[0].settings.quality").value("480p"))
+                .andExpect(jsonPath("$.streams[0].settings.quality").value("720p"))
                 .andExpect(jsonPath("$.streams[0].settings.mode").value("sharp"));
     }
 

@@ -25,7 +25,7 @@ class StreamsTest {
     @BeforeEach
     void setUp() {
         clock = new MutableClock(Instant.parse("2026-10-03T20:00:00Z"));
-        streams = new Streams(6, clock);
+        streams = new Streams(6, StreamQualities.parse("1080p:12,720p:3.5", "720p:4"), clock);
     }
 
     private Stream start(String code, StreamKind kind) {
@@ -59,7 +59,7 @@ class StreamsTest {
 
     @Test
     void aRoomSetToFourStreamsRefusesTheFifth() {
-        Streams four = new Streams(4, clock);
+        Streams four = new Streams(4, StreamQualities.parse("1080p:12,720p:3.5", "720p:4"), clock);
         for (String user : List.of("ANA00001", "BRN00002")) {
             for (StreamKind kind : new StreamKind[] {SCREEN, CAMERA}) {
                 four.start(user, kind,
@@ -154,7 +154,7 @@ class StreamsTest {
         streams.changeSettings(ANA, SCREEN, new StreamSettings("480p", "sharp"));
 
         assertThat(streams.all()).singleElement()
-                .extracting(Stream::settings).isEqualTo(new StreamSettings("480p", "sharp"));
+                .extracting(Stream::settings).isEqualTo(new StreamSettings("720p", "sharp"));
     }
 
     @Test

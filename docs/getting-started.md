@@ -92,6 +92,7 @@ Its database and Kafka are named `xove-${APP_ENV}-db` and `xove-${APP_ENV}-kafka
 | `XOVE_API_DOCS` | api | `true` serves the API's OpenAPI description at `/api/docs` and its page at `/api/docs/ui` ([API](api.md#reading-the-description)). Off by default, and on the servers |
 | `XOVE_ROOM_SEATS` | api | People in the room at once, sharers included: 1 to 20 (fewer on a test environment, to try the queue); defaults to 20. Anything else stops the API at start-up |
 | `XOVE_STREAM_PLACES` | api, web | Streams (screens and cameras) live at once: 1 to 6; defaults to 6. A setting both apps share; anything else stops the API at start-up |
+| `XOVE_SCREEN_QUALITIES`, `XOVE_CAMERA_QUALITIES` | api, web | The qualities offered, best first, as `name:Mbit/s` (1080p, 720p, 480p; a camera up to 720p); default `1080p:12,720p:3.5` and `720p:4`. A bad value stops the API at start-up |
 
 Their values live outside this repo, one set per environment. There's no `.env` here: each server builds its own.
 
