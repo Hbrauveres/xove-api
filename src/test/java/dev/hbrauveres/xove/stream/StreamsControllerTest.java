@@ -282,6 +282,13 @@ class StreamsControllerTest {
     }
 
     @Test
+    void aTabStillAskingFor480pStartsAt720p() throws Exception {
+        start("sub-friend", "screen", ",\"quality\":\"480p\"")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.streams[0].settings.quality").value("720p"));
+    }
+
+    @Test
     void aCameraCannotStartAt1080p() throws Exception {
         start("sub-friend", "camera", ",\"quality\":\"1080p\"")
                 .andExpect(status().isBadRequest())
