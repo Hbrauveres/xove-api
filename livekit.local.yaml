@@ -1,0 +1,38 @@
+# The video server on a developer's PC. Like the servers', it tells the API who joins and who leaves,
+# so a sharer that crashes ends their stream here too. The servers never read this file.
+#
+#   docker compose -f livekit.local.yaml up -d
+#
+# LIVEKIT_API_KEY and LIVEKIT_API_SECRET are the pair the local API runs with (docs/getting-started.md).
+
+name: xove-dev-livekit
+
+services:
+  livekit:
+    image: livekit/livekit-server:v1.13.7
+    container_name: xove-dev-livekit
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:?is required}: ${LIVEKIT_API_SECRET:?is required}"
+      # Here and not in a file of its own: the webhook needs the key's name, and LiveKit's file can't read variables.
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          # true: no UDP at all, to try the way in for networks that block it.
+          force_tcp: ${LIVEKIT_FORCE_TCP:-false}
+          # The address it tells browsers and the desktop app to use: this PC.
+          use_external_ip: false
+          node_ip: ${LIVEKIT_NODE_IP:-127.0.0.1}
+        webhook:
+          api_key: ${LIVEKIT_API_KEY:?is required}
+          urls:
+            - http://host.docker.internal:8080/api/livekit/webhook
+    # Only this PC reaches it. (LIVEKIT_NODE_IP must be an address of this PC that no other machine can use.)
+    ports:
+      - "127.0.0.1:7880:7880"
+      - "${LIVEKIT_NODE_IP:-127.0.0.1}:7881:7881"
+      - "${LIVEKIT_NODE_IP:-127.0.0.1}:7882:7882/udp"
+    # Docker Desktop knows this name already; Docker on Linux needs it spelled out.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

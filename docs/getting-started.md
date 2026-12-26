@@ -19,7 +19,7 @@ cd xove-api
 
 ## Settings
 
-The API reads its settings from environment variables (the table at the end). The maintainers export them into each new terminal with their private tools, the same way the servers get theirs; nothing is written to disk. Anyone else sets the same variables by hand: a Google OAuth client, a local PostgreSQL, a local Kafka and a LiveKit server (`livekit-server --dev`).
+The API reads its settings from environment variables (the table at the end). The maintainers export them into each new terminal with their private tools, the same way the servers get theirs; nothing is written to disk. Anyone else sets the same variables by hand: a Google OAuth client, a local PostgreSQL, a local Kafka and a LiveKit server (step 4 below).
 
 ## Run the API
 
@@ -51,15 +51,26 @@ Flyway creates the tables on the first start. Your email in `ADMIN_EMAILS` makes
 
 With the web app running too (see [`xove-web`'s Getting started](https://github.com/Hbrauveres/xove-web/blob/main/docs/getting-started.md)), open http://localhost:5173, sign in with Google, and you land in the room.
 
-**4. Video (optional).** Sharing needs a LiveKit server. Run one in development mode with your dev key pair:
+**4. Video (optional).** Sharing needs a LiveKit server. `livekit.local.yaml` runs one that only this PC reaches, with your dev key pair:
 
 ```bash
-docker run -d --name xove-dev-livekit -p 7880:7880 -p 7881:7881 -p 7882:7882/udp \
-  livekit/livekit-server:v1.13.7 --dev --bind 0.0.0.0 \
-  --keys "$LIVEKIT_API_KEY: $LIVEKIT_API_SECRET"
+docker compose -f livekit.local.yaml up -d
 ```
 
-Restart the API after starting it. Without LiveKit everything works except video, and the room shows "Video offline". This dev server sends no webhooks, so a closed tab's streams stay listed until the page comes back, and a seat isn't confirmed by LiveKit: it runs out after a minute and the open page asks for it again with its video connection, which confirms it. On the servers, LiveKit runs one per environment, with webhooks.
+It wants `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` exported, the same the API runs with, and the API's `LIVEKIT_URL` is `ws://localhost:7880`. Restart the API if it started without them. Without LiveKit everything works except video, and the room shows "Video offline".
+
+As on the servers, LiveKit tells the API who joins and who leaves (its webhooks, to port 8080 on this PC): a sharer whose browser crashes leaves the list by themselves, about 20 seconds later.
+
+An older `xove-dev-livekit`, started with `docker run`, keeps the name: remove it first (`docker rm -f xove-dev-livekit`).
+
+**Video over TCP.** Some networks block UDP, and video then goes over TCP. On Windows, TCP doesn't work with the address the file announces by default (`127.0.0.1`): Windows refuses it to WebRTC. Announce the PC's address on the WSL network instead, which other machines can't use either; `LIVEKIT_FORCE_TCP` leaves UDP out:
+
+```bash
+LIVEKIT_NODE_IP=$(ip route show default | awk '{print $3}') LIVEKIT_FORCE_TCP=true \
+  docker compose -f livekit.local.yaml up -d
+```
+
+Run the first command again to go back. On WSL's default network this address changes when the PC restarts.
 
 ## Run it in Docker with a database
 
