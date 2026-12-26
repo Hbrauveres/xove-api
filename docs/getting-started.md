@@ -70,7 +70,7 @@ LIVEKIT_NODE_IP=$(ip route show default | awk '{print $3}') LIVEKIT_FORCE_TCP=tr
   docker compose -f livekit.local.yaml up -d
 ```
 
-Run the first command again to go back. On WSL's default network this address changes when the PC restarts.
+Run the first command again to go back. This is for WSL's default network (NAT), where the address changes when the PC restarts. With mirrored networking the command gives your router's address, and doesn't work.
 
 ## Run it in Docker with a database
 
