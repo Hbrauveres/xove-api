@@ -71,7 +71,14 @@
     </script>
     <script nonce="{{nonce}}">
       // Xovê's logo in small squares, 25 across, each a whole number of the screen's pixels.
-      const pixels = () => Math.min(Math.max(Math.min(innerWidth / 1920, innerHeight / 1080), 2 / 3), 4 / 3);
+      // The browser's zoom makes the window count as smaller. It's measured as before the zoom, so the words do grow.
+      const unzoomed = devicePixelRatio;
+      const pixels = () => {
+        const zoom = devicePixelRatio / unzoomed;
+        return Math.min(Math.max(Math.min((innerWidth * zoom) / 1920, (innerHeight * zoom) / 1080), 2 / 3), 4 / 3);
+      };
+      const fit = () => document.documentElement.style.setProperty("--px", `${pixels()}px`);
+      fit();
       const mark = document.getElementById("mark");
       // `came` is how much of it has come, from its middle outwards.
       function drawMark(came) {
@@ -265,10 +272,14 @@
         return again;
       }
 
-      const again = drawLines(document.getElementById("lines"));
+      let again = () => {};
       let came = matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 0;
       drawMark(came);
-      again();
+      // After the app was asked to open: nothing here can hold that back.
+      addEventListener("load", () => {
+        again = drawLines(document.getElementById("lines"));
+        again();
+      });
       let from = 0;
       const come = (now) => {
         from ||= now;
@@ -278,6 +289,7 @@
       };
       if (came < 1) requestAnimationFrame(come);
       addEventListener("resize", () => {
+        fit();
         drawMark(came);
         again();
       });
