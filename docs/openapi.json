@@ -274,6 +274,49 @@
         "tags" : [ "admin-controller" ]
       }
     },
+    "/api/auth/app/session" : {
+      "post" : {
+        "description" : "Anyone. The code works once, for a minute.",
+        "operationId" : "trade",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AppSignIn"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "Signed in: the XOVE_SESSION cookie"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Used, too old, unknown, or not this app's: start again"
+          },
+          "429" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "10 failed tries in a minute; Retry-After says when"
+          }
+        },
+        "summary" : "Trade the code from the browser and the app's secret for the app's own session",
+        "tags" : [ "app-sign-in-controller" ]
+      }
+    },
     "/api/comments/{code}" : {
       "delete" : {
         "description" : "Its author, the profile's owner or an admin.",
@@ -1836,6 +1879,17 @@
             "enum" : [ "X", "INSTAGRAM", "TIKTOK", "YOUTUBE", "TWITCH", "DISCORD", "STEAM", "XBOX", "PLAYSTATION", "GITHUB", "REDDIT", "BLUESKY" ]
           },
           "url" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AppSignIn" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "secret" : {
             "type" : "string"
           }
         }

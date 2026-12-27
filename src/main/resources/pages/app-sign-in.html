@@ -72,7 +72,10 @@
       <a id="open" href="{{link}}">Open Xovê</a>
     </main>
     <script nonce="{{nonce}}">
-      location.href = document.getElementById("open").href;
+      // Once the page is drawn: the browser may ask before opening the app, over these words.
+      addEventListener("load", () => {
+        location.href = document.getElementById("open").href;
+      });
     </script>
   </body>
 </html>

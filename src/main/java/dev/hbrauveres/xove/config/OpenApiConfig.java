@@ -17,6 +17,7 @@ import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
 import java.util.List;
+import java.util.Set;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springdoc.core.utils.SpringDocUtils;
 import org.springframework.context.annotation.Bean;
@@ -36,8 +37,8 @@ public class OpenApiConfig {
     static final String PROBLEM_REF = "#/components/schemas/" + PROBLEM;
     static final String PROBLEM_JSON = "application/problem+json";
 
-    /** LiveKit's webhook has no session: it proves itself with its signature. */
-    private static final String WEBHOOK = "/api/livekit/webhook";
+    /** No session: LiveKit's webhook proves itself with its signature, the desktop app's trade with its secret. */
+    private static final Set<String> NO_SESSION = Set.of("/api/livekit/webhook", "/api/auth/app/session");
     private static final String FORBIDDEN_READ =
             "Not allowed: problem details for a member call from a non-member; Spring's error body for an admin call";
     private static final String FORBIDDEN_CHANGE =
@@ -73,7 +74,7 @@ public class OpenApiConfig {
     }
 
     /**
-     * Who may call what, and the errors springdoc can't see. Every operation but the webhook needs
+     * Who may call what, and the errors springdoc can't see. Every operation but {@link #NO_SESSION} needs
      * a session: signed out it gets 401, with no body (Spring Security's entry point). It can get
      * 403 too, except GET /api/me, which any signed-in person may call. The other 4xx and 5xx
      * answers come from the controllers, as problem details.
@@ -85,7 +86,7 @@ public class OpenApiConfig {
             openApi.getComponents().addSchemas(PROBLEM, problemSchema());
             openApi.getPaths().forEach((path, item) ->
                     item.readOperationsMap().forEach((method, operation) -> {
-                        if (!path.equals(WEBHOOK)) {
+                        if (!NO_SESSION.contains(path)) {
                             protect(path, method, operation);
                         }
                         operation.getResponses().forEach(OpenApiConfig::problemBody);

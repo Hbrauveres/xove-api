@@ -8,18 +8,16 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.util.Optional;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /** The desktop app's half of a sign-in made in the browser (workspace spec 0398, ADR-0158). */
 @RestController
@@ -53,25 +51,19 @@ public class AppSignInController {
     @ApiResponse(responseCode = "400", description = "Used, too old, unknown, or not this app's: start again")
     @ApiResponse(responseCode = "429", description = "10 failed tries in a minute; Retry-After says when")
     @PostMapping("/api/auth/app/session")
-    public ResponseEntity<ProblemDetail> trade(@RequestBody AppSignIn body, HttpServletRequest request,
-                                               HttpServletResponse response) {
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void trade(@RequestBody AppSignIn body, HttpServletRequest request, HttpServletResponse response) {
         String address = addressOf(request);
-        Optional<Instant> next = limit.next(address);
-        if (next.isPresent()) {
-            long seconds = Math.max(1, Duration.between(clock.instant(), next.get()).toSeconds());
-            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-                    .header(HttpHeaders.RETRY_AFTER, Long.toString(seconds))
-                    .body(ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS,
-                            "Too many tries. Try again in a moment."));
-        }
-        Optional<AppSignIns.Trade> trade = signIns.trade(body.code(), body.secret());
-        if (trade.isEmpty()) {
+        limit.next(address).ifPresent(next -> {
+            long seconds = Math.max(1, Duration.between(clock.instant(), next).toSeconds());
+            response.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(seconds));
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many tries. Try again in a moment.");
+        });
+        AppSignIns.Trade trade = signIns.trade(body.code(), body.secret()).orElseThrow(() -> {
             limit.take(address);
-            return ResponseEntity.badRequest().body(ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
-                    "This sign-in is no longer valid. Start again."));
-        }
-        signIn(trade.get(), request, response);
-        return ResponseEntity.noContent().build();
+            return new ResponseStatusException(HttpStatus.BAD_REQUEST, "This sign-in is no longer valid. Start again.");
+        });
+        signIn(trade, request, response);
     }
 
     private void signIn(AppSignIns.Trade trade, HttpServletRequest request, HttpServletResponse response) {
