@@ -27,6 +27,9 @@ final class BannerCheck {
      * picture is kept: {@code image} needs one, {@code colours} needs colours, sent or kept.
      */
     static void check(BannerLook look, BannerColours kept, boolean hasPicture) {
+        if (look != null && look.onlyPixels()) {
+            return;
+        }
         if (look == null || look.shows() == null || !SHOWS.contains(look.shows())) {
             throw new Refused("Say what the banner shows: image or colours.");
         }

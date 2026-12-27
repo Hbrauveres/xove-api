@@ -28,6 +28,7 @@ erDiagram
     int banner_version "0: no banner"
     text banner_colours "the banner's colours, as JSON"
     varchar banner_shows "image, colours or none"
+    boolean banner_pixels "the desktop app shows the banner in pixels"
     varchar avatar_url "Google's picture, for admins"
     varchar google_subject UK "Google's stable id"
     varchar status "NONE, PENDING, MEMBER, DECLINED"
@@ -116,7 +117,7 @@ erDiagram
 
 | Table | Holds | From |
 | --- | --- | --- |
-| `users` | Everyone who ever signed in, their status (`NONE`: signed in, never asked; `PENDING`, `MEMBER`, `DECLINED`), their code and their profile, with the banner's colours (a type and 1 to 3 colours, as JSON, checked by the API) and what the banner shows | `V1`; `google_subject` in `V2`; UUIDs, the code and the profile in `V3`; the banner's colours in `V5`; `set_up_at` (when "Set up your profile" was done; filled for the members of the day) in `V7` |
+| `users` | Everyone who ever signed in, their status (`NONE`: signed in, never asked; `PENDING`, `MEMBER`, `DECLINED`), their code and their profile, with the banner's colours (a type and 1 to 3 colours, as JSON, checked by the API) what the banner shows, and whether the desktop app shows it in pixels | `V1`; `google_subject` in `V2`; UUIDs, the code and the profile in `V3`; the banner's colours in `V5`; `set_up_at` (when "Set up your profile" was done; filled for the members of the day) in `V7`; `banner_pixels` (off for everyone until they turn it on) in `V9` |
 | `access_requests` | Each request to get in, with its optional message and who decided it, when | `V1`; UUIDs in `V3` |
 | `name_changes` | Every rename: the name before it, when, and whether its owner hid it. Both the previous names and the rename limit read it | `V3` |
 | `profile_accounts` | "Find me on": up to 8 accounts on other networks, one per network, in the owner's order | `V3` |

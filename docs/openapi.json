@@ -1934,6 +1934,9 @@
           "colours" : {
             "$ref" : "#/components/schemas/BannerColours"
           },
+          "pixels" : {
+            "type" : "boolean"
+          },
           "shows" : {
             "type" : "string"
           }
@@ -2137,6 +2140,9 @@
           "bannerColours" : {
             "$ref" : "#/components/schemas/BannerColours"
           },
+          "bannerPixels" : {
+            "type" : "boolean"
+          },
           "bannerShows" : {
             "type" : "string"
           },
@@ -2296,6 +2302,9 @@
           },
           "bannerColours" : {
             "$ref" : "#/components/schemas/BannerColours"
+          },
+          "bannerPixels" : {
+            "type" : "boolean"
           },
           "bannerShows" : {
             "type" : "string"

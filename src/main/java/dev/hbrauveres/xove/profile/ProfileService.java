@@ -151,8 +151,13 @@ public class ProfileService {
     public MyProfileView saveBannerLook(User me, BannerLook look) {
         BannerColours kept = BannerColoursJson.read(me.getBannerColours());
         BannerCheck.check(look, kept, me.getBannerVersion() > 0);
-        BannerColours colours = look.colours() != null ? look.colours() : kept;
-        me.bannerLook(BannerColoursJson.write(colours), look.shows());
+        if (look.pixels() != null) {
+            me.bannerPixels(look.pixels());
+        }
+        if (!look.onlyPixels()) {
+            BannerColours colours = look.colours() != null ? look.colours() : kept;
+            me.bannerLook(BannerColoursJson.write(colours), look.shows());
+        }
         users.save(me);
         told(me);
         return mine(me);
@@ -405,6 +410,7 @@ public class ProfileService {
                 ImageAddress.of(person.getCode(), "picture", person.getPictureVersion()),
                 ImageAddress.of(person.getCode(), "banner", person.getBannerVersion()),
                 BannerColoursJson.read(person.getBannerColours()), person.getBannerShows(),
+                person.isBannerPixels(),
                 LocalDate.ofInstant(person.getCreatedAt(), ZoneOffset.UTC),
                 hidden);
     }

@@ -21,7 +21,7 @@ class BannerCheckTest {
     }
 
     static BannerLook colours(String type, List<BannerColour> list) {
-        return new BannerLook("colours", new BannerColours(type, list));
+        return new BannerLook("colours", new BannerColours(type, list), null);
     }
 
     @Test
@@ -34,7 +34,7 @@ class BannerCheckTest {
 
     @Test
     void imageNeedsAKeptPictureAndKeepsTheColoursSentWithIt() {
-        BannerLook image = new BannerLook("image", new BannerColours("spots", List.of(ok())));
+        BannerLook image = new BannerLook("image", new BannerColours("spots", List.of(ok())), null);
         assertThatCode(() -> BannerCheck.check(image, null, true)).doesNotThrowAnyException();
         assertThatThrownBy(() -> BannerCheck.check(image, null, false))
                 .isInstanceOf(BannerCheck.Refused.class).hasMessageContaining("no picture");
@@ -42,16 +42,25 @@ class BannerCheckTest {
 
     @Test
     void coloursWithoutAnyAreRefusedButKeptOnesAreEnough() {
-        BannerLook bare = new BannerLook("colours", null);
+        BannerLook bare = new BannerLook("colours", null, null);
         assertThatThrownBy(() -> BannerCheck.check(bare, null, true)).isInstanceOf(BannerCheck.Refused.class);
         assertThatCode(() -> BannerCheck.check(bare, new BannerColours("spots", List.of(ok())), false))
                 .doesNotThrowAnyException();
     }
 
+    @Test
+    void thePixelsAloneNeedNothingElse() {
+        assertThatCode(() -> BannerCheck.check(new BannerLook(null, null, false), null, false))
+                .doesNotThrowAnyException();
+        assertThatThrownBy(() -> BannerCheck.check(new BannerLook(null, null, null), null, true))
+                .isInstanceOf(BannerCheck.Refused.class);
+    }
+
     static Stream<Arguments> broken() {
         return Stream.of(
-                Arguments.of("no shows", new BannerLook(null, new BannerColours("spots", List.of(ok())))),
-                Arguments.of("unknown shows", new BannerLook("video", new BannerColours("spots", List.of(ok())))),
+                Arguments.of("no shows", new BannerLook(null, new BannerColours("spots", List.of(ok())), null)),
+                Arguments.of("no shows, with pixels", new BannerLook(null, new BannerColours("spots", List.of(ok())), true)),
+                Arguments.of("unknown shows", new BannerLook("video", new BannerColours("spots", List.of(ok())), null)),
                 Arguments.of("unknown type", colours("waves", List.of(ok()))),
                 Arguments.of("no type", colours(null, List.of(ok()))),
                 Arguments.of("no colours", colours("spots", List.of())),

@@ -49,7 +49,7 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `PUT /api/me/{kind}/crop` | Members | `{ original, x, y, w, h }` (in the original's pixels, as the list gives its size): today's image cut again from one of my originals (adjusting it, or using a recent one again), with a new address; that original moves first. 400 for a bad crop, 404 for a code that isn't mine |
 | `DELETE /api/me/{kind}/originals/{code}` | Members, their own | Forgets an original for good (204); 409 while today's image is cut from it |
 | `DELETE /api/me/{kind}` | Members | Removes my picture or banner; a removed banner shows my colours again, if I kept some |
-| `PUT /api/me/banner-look` | Members | What my banner shows, `image` or `colours`, and the colours kept for it: a type (`spots` or `bars`) and 1 to 3 colours, each `#rrggbb` with a strength and a place from 0 to 100; 400 for anything else, which changes nothing |
+| `PUT /api/me/banner-look` | Members | What my banner shows, `image` or `colours`, and the colours kept for it: a type (`spots` or `bars`) and 1 to 3 colours, each `#rrggbb` with a strength and a place from 0 to 100. `pixels`: whether the desktop app shows it in pixels; left out, it stays, and sent alone, only it changes. 400 for anything else, which changes nothing |
 | `PUT /api/me/comments` | Members | Turns my profile's comments off (hidden, kept) or on |
 | `DELETE /api/comments/{code}` | Its author, the profile's owner or an admin | Deletes a comment and its replies; 403 for anyone else |
 | `POST /api/room/enter` | Members | Asks for a seat, or my place in the queue; then they come as events |

@@ -44,6 +44,10 @@ public class User {
     @Column(name = "banner_shows")
     private String bannerShows;
 
+    /** The desktop app shows the banner in pixels. */
+    @Column(name = "banner_pixels", nullable = false)
+    private boolean bannerPixels;
+
     @Column(name = "avatar_url")
     private String avatarUrl;
 
@@ -87,6 +91,7 @@ public class User {
     public int getBannerVersion() { return bannerVersion; }
     public String getBannerColours() { return bannerColours; }
     public String getBannerShows() { return bannerShows; }
+    public boolean isBannerPixels() { return bannerPixels; }
     public String getEmail() { return email; }
     public String getName() { return name; }
     public String getAvatarUrl() { return avatarUrl; }
@@ -129,6 +134,10 @@ public class User {
     public void bannerLook(String colours, String shows) {
         this.bannerColours = colours;
         this.bannerShows = shows;
+    }
+
+    public void bannerPixels(boolean on) {
+        this.bannerPixels = on;
     }
 
     public void linkGoogleAccount(String googleSubject) {

@@ -62,8 +62,8 @@ class BannerLookTest {
     void migrationRunsOnTheTestDatabase() {
         assertThat(jdbc.queryForList("""
                 select column_name from information_schema.columns
-                where table_name = 'users' and column_name in ('banner_colours', 'banner_shows')""", String.class))
-                .containsExactlyInAnyOrder("banner_colours", "banner_shows");
+                where table_name = 'users' and column_name in ('banner_colours', 'banner_shows', 'banner_pixels')""", String.class))
+                .containsExactlyInAnyOrder("banner_colours", "banner_shows", "banner_pixels");
     }
 
     @Test
@@ -122,6 +122,38 @@ class BannerLookTest {
         upload().andExpect(jsonPath("$.profile.bannerShows").value("image"));
 
         remove().andExpect(jsonPath("$.profile.bannerShows").doesNotExist());
+    }
+
+    @Test
+    void thePixelsAreOffUntilTurnedOnAndStayWhenLeftOut() throws Exception {
+        save(BARS).andExpect(jsonPath("$.profile.bannerPixels").value(false));
+
+        save(BARS.replaceFirst("\\{", "{\"pixels\":true,"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.profile.bannerPixels").value(true));
+        // As today's web app saves it, which doesn't know of them.
+        save(BARS.replace("70", "50")).andExpect(jsonPath("$.profile.bannerPixels").value(true));
+        upload();
+        remove().andExpect(jsonPath("$.profile.bannerPixels").value(true));
+
+        mvc.perform(get("/api/people/" + ana.getCode()).with(as("sub-bruno")))
+                .andExpect(jsonPath("$.bannerPixels").value(true));
+        mvc.perform(get("/api/me").with(as("sub-ana"))).andExpect(jsonPath("$.bannerPixels").value(true));
+    }
+
+    @Test
+    void thePixelsAloneChangeNothingElse() throws Exception {
+        save("{\"pixels\":true}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.profile.bannerPixels").value(true))
+                .andExpect(jsonPath("$.profile.bannerShows").doesNotExist());
+        save(BARS);
+
+        save("{\"pixels\":false}")
+                .andExpect(jsonPath("$.profile.bannerPixels").value(false))
+                .andExpect(jsonPath("$.profile.bannerShows").value("colours"))
+                .andExpect(jsonPath("$.profile.bannerColours.type").value("bars"));
+        save("{}").andExpect(status().isBadRequest());
     }
 
     @Test

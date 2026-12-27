@@ -12,14 +12,14 @@ import dev.hbrauveres.xove.user.UserStatus;
  * (workspace spec 0295); and {@code setUp}: a member still has "Set up your profile" to do (spec 0296).
  */
 public record MeResponse(String email, String name, String code, String picture, UserStatus status, boolean admin,
-                         String banner, BannerColours bannerColours, String bannerShows, boolean confirm,
+                         String banner, BannerColours bannerColours, String bannerShows, boolean bannerPixels, boolean confirm,
                          boolean setUp) {
 
     public static MeResponse from(User user, boolean admin, boolean confirm) {
         MyBanner banner = MyBanner.of(user);
         return new MeResponse(user.getEmail(), user.getName(), user.getCode(),
                 ImageAddress.of(user.getCode(), "picture", user.getPictureVersion()), user.getStatus(), admin,
-                banner.banner(), banner.bannerColours(), banner.bannerShows(), confirm,
+                banner.banner(), banner.bannerColours(), banner.bannerShows(), banner.bannerPixels(), confirm,
                 user.getStatus() == UserStatus.MEMBER && !user.isSetUp());
     }
 }
