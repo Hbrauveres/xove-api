@@ -2,11 +2,19 @@ package dev.hbrauveres.xove.config;
 
 import dev.hbrauveres.xove.user.User;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-/** Settings under "xove:" in application.yml. */
+/**
+ * Settings under "xove:" in application.yml.
+ *
+ * @param appLink the name of the link that opens this environment's desktop app, as in {@code xove://}
+ *                ({@code XOVE_APP_LINK}, spec 0398); "xove" when not set
+ */
 @ConfigurationProperties(prefix = "xove")
-public record XoveProperties(List<String> adminEmails, Room room) {
+public record XoveProperties(List<String> adminEmails, Room room, String appLink) {
+
+    private static final Pattern LINK_NAME = Pattern.compile("[a-z][a-z0-9-]{1,30}");
 
     public XoveProperties {
         adminEmails = adminEmails == null
@@ -16,6 +24,11 @@ public record XoveProperties(List<String> adminEmails, Room room) {
                         .map(User::normalizeEmail)
                         .toList();
         room = room == null ? new Room(null, null, null, null) : room;
+        appLink = appLink == null ? "xove" : appLink;
+        if (!LINK_NAME.matcher(appLink).matches()) {
+            throw new IllegalArgumentException(
+                    "XOVE_APP_LINK must be small letters, digits and hyphens, such as xove-stage, not " + appLink);
+        }
     }
 
     public boolean isAdmin(String email) {

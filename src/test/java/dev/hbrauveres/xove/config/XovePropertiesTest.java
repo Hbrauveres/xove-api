@@ -74,4 +74,20 @@ class XovePropertiesTest {
                     .rootCause().hasMessage("XOVE_STREAM_PLACES must be a whole number from 1 to 6, not " + wrong);
         }
     }
+
+    @Test
+    void theAppsLinkIsXoveUnlessSet() {
+        assertThat(bind(Map.of()).appLink()).isEqualTo("xove");
+        assertThat(bind(Map.of("xove.app-link", "xove-stage")).appLink()).isEqualTo("xove-stage");
+    }
+
+    @Test
+    void whatCantBeALinksNameStopsTheApi() {
+        for (String wrong : new String[] {"", "Xove", "xove://", "xove stage", "1xove", "\"><script>"}) {
+            assertThatThrownBy(() -> bind(Map.of("xove.app-link", wrong)))
+                    .as(wrong)
+                    .isInstanceOf(BindException.class)
+                    .rootCause().hasMessageStartingWith("XOVE_APP_LINK must be");
+        }
+    }
 }

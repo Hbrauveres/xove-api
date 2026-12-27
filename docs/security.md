@@ -31,6 +31,38 @@ Xovê is invite-only: anyone with a Google account can sign in and ask, but only
 - **"Is this you?"** The session keeps a mark (`ConfirmMark`): set after a Google sign-in of an account that already existed (`UserService.knows`, by Google's id or email), and when a browser still signed in comes back 3 days or more after its last visit (each `GET /api/me` is a visit); `/api/me` sends it as `confirm`, and the web app shows "Is this you?" before going in. `POST /api/me/confirm` ("Continue as …") clears it. It isn't a lock: anyone at the computer can press Continue. It shows whose account it is, on a shared computer; signing out is what ends a session. `ConfirmMarkTest`; `LoginSuccessHandlerTest.anAccountThatExistedIsAskedIsThisYou`, `aNewAccountIsNotAsked`; `AuthTest.meSaysWhenIsThisYouComesFirstAndContinueClearsIt`.
 - **Set up your profile.** `users.set_up_at` says when a member finished the first step; `/api/me` sends `setUp: true` to a member whose `set_up_at` is empty (people from before it were marked done by the migration, so only new members get it). `POST /api/me/set-up` with `{ name }` is for members only (`CurrentUser.member`): it saves the name under the profile's rules, without keeping Google's name as a previous name and without counting toward the 3 renames in 30 minutes, then fills `set_up_at`; a second call answers 409, so that free rename can't be used again. `SetUpTest`.
 
+## Signing in to the desktop app
+
+Google refuses to sign people in inside an app's window, so the app does it in the person's browser and gets a session of its own. The browser is left as it was: whoever is signed in to the web there stays, and nobody else is.
+
+```mermaid
+sequenceDiagram
+  participant A as Desktop app
+  participant B as Browser
+  participant X as API
+  participant G as Google
+  A->>A: makes a secret, and its SHA-256: the challenge
+  A->>B: opens /api/oauth2/authorization/google?next=app&challenge=…
+  B->>X: starts
+  X->>B: a cookie for this sign-in only, and off to Google
+  B->>G: the person signs in
+  G->>B: back to /api/login/oauth2/code/google
+  B->>X: Google's answer
+  X->>B: a page with the link xove://signed-in?code=…
+  B->>A: opens the link
+  A->>X: POST /api/auth/app/session: the code and the secret
+  X->>A: the app's own session
+```
+
+- **It has its own filter chain** (`AppSignInSecurityConfig`), before the web's. The start is told by `next=app`, and Google's answer by its `state`, which starts with `app-`. That chain never reads or writes the browser's session or its CSRF cookie. `AppSignInFlowTest.whoeverIsSignedInToTheWebStays`, `aFailedSignInLeavesTheWebAsItWas`, `theAppGetsItsOwnSessionAndTheBrowserNone`.
+- **A sign-in under way** is a session of its own (`PendingSignIns`), found by the cookie `XOVE_APP_SIGN_IN` for up to 10 minutes. It signs nobody in, even with someone in it: `aSignInUnderWayIsNobodysSession`. Only the browser that started can finish: `anotherBrowserCantFinishIt`.
+- **The code** is 32 random bytes, of which only the SHA-256 is kept (`app_sign_ins`). It works once, for a minute, and only with the secret behind the challenge. Any try takes its row out first, in one step, so of two at once only one gets it, and a wrong secret ends it: `AppSignInsTest`. A program that catches the link has a code it can't use. Everything that doesn't work gets the same answer: `everyCodeThatDoesntWorkGetsTheSameAnswer`.
+- **The way back is fixed.** The link's name is a setting (`XOVE_APP_LINK`), never part of the request, so nobody can have the code sent somewhere else.
+- **The page** is the answer to Google's way back itself, so the code is never in an address the browser keeps. It isn't stored, loads nothing, runs only its own script and can't be inside another page: `thePageIsNeverKeptAndLoadsNothingFromElsewhere`.
+- **The trade has no CSRF token.** It's called signed out, and only who has the secret can make it work. After 10 failed tries in a minute from the same address, that address waits (`AppTradeLimit`). The address is the one Cloudflare sends along (`CF-Connecting-IP`): the request's own would be Cloudflare's, shared by many people. Someone who goes around Cloudflare can lie about it, and only avoids the limit.
+- **The app's session is an ordinary one,** with the same person and rights inside. Signing out of one leaves the other; removing a member ends both, and a code under way: `signingOutOfTheAppLeavesTheBrowserIn`, `removingAMemberEndsTheirAppTheirBrowserAndACodeUnderWay`.
+- **"Is this you?"** is asked right after signing in to an account that existed, as on the web. Then, while the app's event stream is open, its last visit is renewed every hour (`AppVisits`), so only an app that was closed for 3 days is asked again. A browser's open tab doesn't count: `anAppLeftOpenIsNeverBackAfterDaysAwayAndABrowserIs`.
+
 ## Sessions
 
 - **Kept in PostgreSQL** (Spring Session JDBC), so they survive restarts and can be ended from the server. The browser holds only an id.
@@ -47,7 +79,7 @@ A forged request from another site would carry the session cookie, so every requ
 - the web app copies it into an `X-XSRF-TOKEN` header on every `POST`, `PUT` and `DELETE`; another site can't read the cookie, so it can't send the header;
 - without it the API answers 403, signed in or not. `AccessFlowTest.requestingAccessNeedsCsrfToken`, `LiveKitControllerTest.withoutTheCsrfTokenItIsRejected`; signed out, on a running server, `ErrorStatusTest.aSignedOutChangeWithoutTheCsrfTokenGets403`. A refused request is forwarded to Spring's error page, and that forward is let through for everyone (`SecurityConfig`; asking for `/error` directly still needs sign-in), so the caller gets that 403 rather than a 401 for the error page itself.
 
-This is Spring Security's setup for single-page apps (`csrf.spa()`). The one exception is LiveKit's webhook, which has no session and proves itself with its signature ([below](#livekit-webhooks)).
+This is Spring Security's setup for single-page apps (`csrf.spa()`). Two calls are exceptions: LiveKit's webhook, which has no session and proves itself with its signature ([below](#livekit-webhooks)), and the desktop app's trade, which proves itself with its secret ([above](#signing-in-to-the-desktop-app)).
 
 ## Access requests and admins
 
