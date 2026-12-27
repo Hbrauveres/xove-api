@@ -19,7 +19,7 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | Method + path | Who | Does |
 | --- | --- | --- |
 | `GET /api/health` | Anyone | Liveness (Actuator) |
-| `GET /api/oauth2/authorization/google` | Anyone | Starts signing in with Google; `next=signed-in` comes back to `/signed-in` (Google's window, or the tab when the window is blocked), `choose=1` shows Google's account chooser ("Use another account"); `next=app&challenge=…` is the desktop app's, and ends on a page that opens it ([Security](security.md#signing-in-to-the-desktop-app)) |
+| `GET /api/oauth2/authorization/google` | Anyone | Starts signing in with Google; `next=signed-in` comes back to `/signed-in` (Google's window, or the tab when the window is blocked), `choose=1` shows Google's account chooser ("Use another account"); `next=app&challenge=…` is the desktop app's, and ends by opening the app ([Security](security.md#signing-in-to-the-desktop-app)) |
 | `GET /api/login/oauth2/code/google` | Anyone | Google's callback; redirects to `/signed-in` when the sign-in started with `next=signed-in` (`?error=<code>` on a failure), otherwise to `/room` or `/request-access` (`/?error=<code>` on a failure) |
 | `POST /api/auth/app/session` | Anyone | The desktop app trades the code from the browser and its secret for its own session: 204 and the cookie. 400 for any code that doesn't work, always with the same words; 429 after 10 failed tries in a minute from the same address ([Security](security.md#signing-in-to-the-desktop-app)) |
 | `POST /api/auth/logout` | Signed in | Ends the session; 204 |

@@ -52,7 +52,7 @@ final class Browser {
     private HttpRequest request(String method, String path, String json, Map<String, String> headers) {
         var request = HttpRequest.newBuilder(URI.create(site + path)).method(method, json == null
                 ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(json));
-        if (json != null) request.header("Content-Type", "application/json");
+        if (json != null && !headers.containsKey("Content-Type")) request.header("Content-Type", "application/json");
         if (!cookies.isEmpty()) {
             request.header("Cookie", cookies.entrySet().stream().map(c -> c.getKey() + "=" + c.getValue())
                     .collect(Collectors.joining("; ")));

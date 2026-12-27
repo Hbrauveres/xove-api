@@ -28,8 +28,12 @@ public class AppSignInStart extends OncePerRequestFilter {
         if (isStart(request)) {
             return "app".equals(request.getParameter("next"));
         }
+        if (!path(request).startsWith(BACK)) {
+            // Its parameters stay unread: that would read an upload's whole body before its endpoint.
+            return false;
+        }
         String state = request.getParameter("state");
-        return path(request).startsWith(BACK) && state != null && state.startsWith(STATE);
+        return state != null && state.startsWith(STATE);
     }
 
     /** Without a challenge nobody could trade the code: refused before going to Google. */

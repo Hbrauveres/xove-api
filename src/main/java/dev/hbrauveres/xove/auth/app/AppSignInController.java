@@ -8,11 +8,16 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.regex.Pattern;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -22,6 +27,10 @@ import org.springframework.web.server.ResponseStatusException;
 /** The desktop app's half of a sign-in made in the browser (workspace spec 0398, ADR-0158). */
 @RestController
 public class AppSignInController {
+
+    private static final String NOT_VALID = "This sign-in is no longer valid. Start again.";
+    /** An address, in either version of IP, and nothing longer. */
+    private static final Pattern ADDRESS = Pattern.compile("[0-9a-fA-F:.]{2,45}");
 
     private final AppSignIns signIns;
     private final AppTradeLimit limit;
@@ -41,7 +50,8 @@ public class AppSignInController {
     }
 
     /**
-     * Called signed out and without a CSRF token: only the app has the secret. The session is the kind
+     * Called signed out and without a CSRF token. Another site can't send it from a person's browser: it
+     * takes only JSON, which a browser won't send to another site unless that site allows it. The session is the kind
      * a Google sign-in gives, with the same person and rights inside, so nothing else tells them apart
      * but "Is this you?" ({@link ConfirmMark}). One the app already had ends.
      */
@@ -50,7 +60,7 @@ public class AppSignInController {
     @ApiResponse(responseCode = "204", description = "Signed in: the XOVE_SESSION cookie")
     @ApiResponse(responseCode = "400", description = "Used, too old, unknown, or not this app's: start again")
     @ApiResponse(responseCode = "429", description = "10 failed tries in a minute; Retry-After says when")
-    @PostMapping("/api/auth/app/session")
+    @PostMapping(path = "/api/auth/app/session", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void trade(@RequestBody AppSignIn body, HttpServletRequest request, HttpServletResponse response) {
         String address = addressOf(request);
@@ -61,9 +71,16 @@ public class AppSignInController {
         });
         AppSignIns.Trade trade = signIns.trade(body.code(), body.secret()).orElseThrow(() -> {
             limit.take(address);
-            return new ResponseStatusException(HttpStatus.BAD_REQUEST, "This sign-in is no longer valid. Start again.");
+            return new ResponseStatusException(HttpStatus.BAD_REQUEST, NOT_VALID);
         });
         signIn(trade, request, response);
+    }
+
+    /** What isn't even JSON hears the same as any code that doesn't work. */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ProblemDetail unreadable(HttpServletRequest request) {
+        limit.take(addressOf(request));
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, NOT_VALID);
     }
 
     private void signIn(AppSignIns.Trade trade, HttpServletRequest request, HttpServletResponse response) {
@@ -80,10 +97,10 @@ public class AppSignInController {
 
     /**
      * The visitor's address. Cloudflare is in front of the servers and sends it along; the request's own
-     * would be Cloudflare's, shared by many people. Someone going around it can lie, and only avoids the limit.
+     * would be Cloudflare's, shared by many people.
      */
     private static String addressOf(HttpServletRequest request) {
         String visitor = request.getHeader("CF-Connecting-IP");
-        return visitor == null ? request.getRemoteAddr() : visitor;
+        return visitor != null && ADDRESS.matcher(visitor).matches() ? visitor : request.getRemoteAddr();
     }
 }

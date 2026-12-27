@@ -1,5 +1,5 @@
 -- The one-time codes that hand a sign-in from the browser to the desktop app (workspace spec 0398).
--- A row lives for a minute at most and goes with its first use. The previous code never reads it.
+-- A code works for a minute. Its row goes with its first use, or when the next code is made. The previous code never reads it.
 create table app_sign_ins (
     -- SHA-256 of the code: the code itself is only in the link
     code_hash  varchar(43) not null primary key,

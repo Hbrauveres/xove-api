@@ -7,6 +7,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.session.FindByIndexNameSessionRepository;
@@ -22,6 +24,8 @@ import org.springframework.stereotype.Component;
 public class AppVisits {
 
     static final Duration EVERY = Duration.ofHours(1);
+
+    private static final Logger log = LoggerFactory.getLogger(AppVisits.class);
 
     private final ConfirmMark confirmMark;
     private final FindByIndexNameSessionRepository<? extends Session> sessions;
@@ -53,7 +57,13 @@ public class AppVisits {
     }
 
     void renew() {
-        open.keySet().forEach(id -> renew(sessions, id));
+        open.keySet().forEach(id -> {
+            try {
+                renew(sessions, id);
+            } catch (RuntimeException e) {
+                log.warn("an open app's visit wasn't renewed; the next hour tries again", e);
+            }
+        });
     }
 
     private <S extends Session> void renew(FindByIndexNameSessionRepository<S> all, String id) {

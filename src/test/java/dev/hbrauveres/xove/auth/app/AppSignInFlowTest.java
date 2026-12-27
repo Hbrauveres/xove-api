@@ -1,9 +1,11 @@
 package dev.hbrauveres.xove.auth.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import dev.hbrauveres.xove.TestcontainersConfiguration;
 import dev.hbrauveres.xove.auth.app.PretendGoogle.Account;
+import dev.hbrauveres.xove.events.EventHub;
 import dev.hbrauveres.xove.user.UserRepository;
 import dev.hbrauveres.xove.user.UserStatus;
 import java.net.URLEncoder;
@@ -15,8 +17,6 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,7 +39,6 @@ import org.springframework.test.context.TestPropertySource;
 class AppSignInFlowTest {
 
     static final PretendGoogle GOOGLE = new PretendGoogle();
-    static final Pattern LINK = Pattern.compile("href=\"(xove-test://signed-in\\?[^\"]*)\"");
     static final Account ADMIN = new Account("sub-admin", "admin@example.com", "Admin", true);
 
     @DynamicPropertySource
@@ -53,10 +52,11 @@ class AppSignInFlowTest {
     @Autowired UserRepository users;
     @Autowired JdbcClient db;
     @Autowired AppVisits visits;
+    @Autowired EventHub hub;
     @Autowired FindByIndexNameSessionRepository<? extends Session> sessions;
 
     final String secret = "secret-" + UUID.randomUUID() + UUID.randomUUID();
-    final String address = UUID.randomUUID().toString();
+    final String address = "2001:db8::" + UUID.randomUUID().toString().substring(9, 18).replace('-', ':');
 
     // The whole way, and what the app gets
 
@@ -66,14 +66,31 @@ class AppSignInFlowTest {
         Browser browser = new Browser(port);
         Browser app = new Browser(port);
 
-        HttpResponse<String> page = signIn(browser, ana);
+        HttpResponse<String> answer = signIn(browser, ana);
 
-        assertThat(page.statusCode()).isEqualTo(200);
-        assertThat(page.body()).contains("You're signed in to the app");
-        assertThat(trade(app, codeOn(page)).statusCode()).isEqualTo(204);
+        assertThat(answer.statusCode()).isEqualTo(302);
+        assertThat(trade(app, codeOn(answer)).statusCode()).isEqualTo(204);
         assertThat(app.get("/api/me").body()).contains(ana.email());
         assertThat(browser.cookies()).isEmpty();
         assertThat(browser.get("/api/me").statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void aPersonMayTakeTheirTimeAtGoogle() {
+        Account ana = someone();
+        Browser browser = new Browser(port);
+        String toGoogle = start(browser, "");
+        startedAgo(sessions, browser.cookies().get(PendingSignIns.COOKIE), Duration.ofMinutes(9));
+
+        HttpResponse<String> answer = back(browser, toGoogle, "code=" + GOOGLE.yes(ana, toGoogle));
+
+        assertThat(trade(new Browser(port), codeOn(answer)).statusCode()).isEqualTo(204);
+    }
+
+    private static <S extends Session> void startedAgo(FindByIndexNameSessionRepository<S> all, String id, Duration ago) {
+        S session = all.findById(id);
+        session.setLastAccessedTime(Instant.now().minus(ago));
+        all.save(session);
     }
 
     @Test
@@ -207,6 +224,27 @@ class AppSignInFlowTest {
     }
 
     @Test
+    void anAppThatClosedIsNoLongerThere() throws Exception {
+        Browser app = signedInApp(someone());
+        try (var stream = app.open("/api/events")) {
+            assertThat(stream.read()).isNotNegative();
+        }
+
+        // The API hears that a stream ended when it next writes to it.
+        await().untilAsserted(() -> {
+            hub.resync();
+            lastVisit(sessions, app, Duration.ofDays(4));
+            visits.renew();
+            assertThat(lastVisitOf(app)).isBefore(Instant.now().minus(Duration.ofDays(3)));
+        });
+        assertThat(app.get("/api/me").body()).contains("\"confirm\":true");
+    }
+
+    private Instant lastVisitOf(Browser client) {
+        return sessions.findById(idOf(client.cookies().get("XOVE_SESSION"))).getAttribute("xove.lastVisitAt");
+    }
+
+    @Test
     void anAppClosedFor3DaysIsAskedAlsoWhenItsStreamOpensFirst() throws Exception {
         Browser app = signedInApp(someone());
         lastVisit(sessions, app, Duration.ofDays(3));
@@ -238,19 +276,29 @@ class AppSignInFlowTest {
     void canceledAtGoogleComesBackToTheAppWithItsReason() {
         Browser browser = new Browser(port);
 
-        HttpResponse<String> page = refuse(browser, start(browser, ""));
+        String toGoogle = start(browser, "");
+        String pending = browser.cookies().get(PendingSignIns.COOKIE);
 
-        assertThat(page.body()).contains("Sign-in was not completed").doesNotContain("code=");
-        assertThat(linkOn(page)).isEqualTo("xove-test://signed-in?error=login-failed");
+        HttpResponse<String> answer = refuse(browser, toGoogle);
+
+        assertThat(sessionIdExists(pending)).isFalse();
+        assertThat(linkOn(answer)).isEqualTo("xove-test://signed-in?error=login-failed");
         assertThat(browser.cookies()).isEmpty();
     }
 
     @Test
     void anEmailGoogleHasntVerifiedIsTurnedAway() {
         Account ana = someone();
-        HttpResponse<String> page = signIn(new Browser(port), new Account(ana.subject(), ana.email(), "Ana", false));
+        Browser browser = new Browser(port);
+        String toGoogle = start(browser, "");
+        String pending = browser.cookies().get(PendingSignIns.COOKIE);
 
-        assertThat(linkOn(page)).isEqualTo("xove-test://signed-in?error=email-not-verified");
+        HttpResponse<String> answer = back(browser, toGoogle,
+                "code=" + GOOGLE.yes(new Account(ana.subject(), ana.email(), "Ana", false), toGoogle));
+
+        assertThat(sessionIdExists(pending)).isFalse();
+
+        assertThat(linkOn(answer)).isEqualTo("xove-test://signed-in?error=email-not-verified");
         assertThat(users.findByGoogleSubject(ana.subject())).isEmpty();
     }
 
@@ -258,9 +306,9 @@ class AppSignInFlowTest {
     void anotherBrowserCantFinishIt() {
         String toGoogle = start(new Browser(port), "");
 
-        HttpResponse<String> page = back(new Browser(port), toGoogle, "code=" + GOOGLE.yes(someone(), toGoogle));
+        HttpResponse<String> answer = back(new Browser(port), toGoogle, "code=" + GOOGLE.yes(someone(), toGoogle));
 
-        assertThat(linkOn(page)).endsWith("error=login-failed");
+        assertThat(linkOn(answer)).endsWith("error=login-failed");
     }
 
     @Test
@@ -274,11 +322,27 @@ class AppSignInFlowTest {
                 trade(app, used), trade(app, "unknown"),
                 app.post("/api/auth/app/session", "{\"code\":\"" + stolen + "\",\"secret\":\"theirs\"}", from()),
                 // A wrong secret ended it: the right one comes too late.
-                trade(app, stolen), app.post("/api/auth/app/session", "{}", from()));
+                trade(app, stolen), app.post("/api/auth/app/session", "{}", from()),
+                app.post("/api/auth/app/session", "not json", from()));
 
         assertThat(answers).allMatch(a -> a.statusCode() == 400);
         assertThat(answers.stream().map(HttpResponse::body).distinct()).hasSize(1);
         assertThat(app.cookies()).doesNotContainKey("XOVE_SESSION");
+    }
+
+    /** What another site could send from a person's browser without asking first: it never signs them in as someone else. */
+    @Test
+    void onlyJsonIsTaken() {
+        Account bruno = someone();
+        Browser browser = signedInWeb(bruno);
+        String code = codeOn(signIn(new Browser(port), someone()));
+
+        for (String type : List.of("text/plain", "application/x-www-form-urlencoded")) {
+            var answer = browser.post("/api/auth/app/session", body(code), Map.of("Content-Type", type));
+            assertThat(answer.statusCode()).as(type).isEqualTo(415);
+        }
+
+        assertThat(browser.get("/api/me").body()).contains(bruno.email());
     }
 
     @Test
@@ -294,18 +358,16 @@ class AppSignInFlowTest {
         assertThat(refused.statusCode()).isEqualTo(429);
         assertThat(Integer.parseInt(refused.headers().firstValue("Retry-After").orElseThrow())).isBetween(1, 60);
         // Nobody else waits, and the code wasn't spent.
-        assertThat(app.post("/api/auth/app/session", body(code), Map.of("CF-Connecting-IP", "other-" + address)).statusCode())
+        assertThat(app.post("/api/auth/app/session", body(code), Map.of("CF-Connecting-IP", address + ":1")).statusCode())
                 .isEqualTo(204);
     }
 
     @Test
-    void thePageIsNeverKeptAndLoadsNothingFromElsewhere() {
-        var headers = signIn(new Browser(port), someone()).headers();
+    void theWayBackToTheAppIsNeverKept() {
+        var answer = signIn(new Browser(port), someone());
 
-        assertThat(headers.firstValue("Cache-Control").orElseThrow()).contains("no-store");
-        assertThat(headers.firstValue("Referrer-Policy")).contains("no-referrer");
-        assertThat(headers.firstValue("Content-Security-Policy").orElseThrow())
-                .contains("default-src 'none'", "frame-ancestors 'none'");
+        assertThat(answer.headers().firstValue("Cache-Control").orElseThrow()).contains("no-store");
+        assertThat(answer.body()).isEmpty();
     }
 
     // The steps
@@ -337,15 +399,13 @@ class AppSignInFlowTest {
                 + URLEncoder.encode(state, StandardCharsets.UTF_8));
     }
 
-    private static String linkOn(HttpResponse<String> page) {
-        Matcher link = LINK.matcher(page.body());
-        assertThat(link.find()).as(page.body()).isTrue();
-        return link.group(1);
+    private static String linkOn(HttpResponse<String> answer) {
+        return answer.headers().firstValue("Location").orElseThrow();
     }
 
-    private static String codeOn(HttpResponse<String> page) {
-        assertThat(linkOn(page)).startsWith("xove-test://signed-in?code=");
-        return linkOn(page).substring("xove-test://signed-in?code=".length());
+    private static String codeOn(HttpResponse<String> answer) {
+        assertThat(linkOn(answer)).startsWith("xove-test://signed-in?code=");
+        return linkOn(answer).substring("xove-test://signed-in?code=".length());
     }
 
     private HttpResponse<String> trade(Browser app, String code) {

@@ -4,9 +4,11 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.client.web.AuthorizationRequestRepository;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
@@ -18,7 +20,7 @@ import org.springframework.web.util.WebUtils;
 /**
  * A sign-in the desktop app started, from the moment the browser leaves for Google until the app
  * trades its code (workspace spec 0398, ADR-0158). It lives where the sessions do, but it isn't the
- * browser's: that one is never read or changed. The browser holds its id in a cookie of its own, for
+ * browser's: who is signed in there never changes. The browser holds its id in a cookie of its own, for
  * the way back from Google. It signs nobody in: who signed in is under {@link #WHO}, which nothing
  * else reads. It's indexed by Google's id, so removing a member ends it with their sessions.
  */
@@ -79,6 +81,10 @@ public class PendingSignIns implements AuthorizationRequestRepository<OAuth2Auth
     /** Google said who it is. Gives the sign-in's id and its challenge, for a code to be made. */
     Pending complete(HttpServletRequest request, Authentication who) {
         String id = (String) request.getAttribute(CURRENT);
+        if (who instanceof AbstractAuthenticationToken token) {
+            // They hold the id of the browser's own session, which the app's must not carry.
+            token.setDetails(null);
+        }
         return new Pending(id, sessions.complete(id, who));
     }
 
@@ -134,6 +140,8 @@ public class PendingSignIns implements AuthorizationRequestRepository<OAuth2Auth
 
         String complete(String id, Authentication who) {
             S session = find(id).orElseThrow(() -> new IllegalStateException("the pending sign-in ran out"));
+            // Counted from now: until here it held when the person left for Google.
+            session.setLastAccessedTime(Instant.now());
             session.setMaxInactiveInterval(AFTER_GOOGLE);
             session.setAttribute(WHO, who);
             session.setAttribute(FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME, who.getName());
