@@ -48,7 +48,7 @@ sequenceDiagram
   B->>G: the person signs in
   G->>B: back to /api/login/oauth2/code/google
   B->>X: Google's answer
-  X->>B: go to xove://signed-in?code=…
+  X->>B: a page with the link xove://signed-in?code=…
   B->>A: opens the link
   A->>X: POST /api/auth/app/session: the code and the secret
   X->>A: the app's own session
@@ -58,7 +58,7 @@ sequenceDiagram
 - **A sign-in under way** is a session of its own (`PendingSignIns`), found by the cookie `XOVE_APP_SIGN_IN` for up to 10 minutes at Google: `aPersonMayTakeTheirTimeAtGoogle`. The code's minute counts from the way back. It signs nobody in, even with someone in it: `aSignInUnderWayIsNobodysSession`. Only the browser that started can finish: `anotherBrowserCantFinishIt`.
 - **The code** is 32 random bytes, of which only the SHA-256 is kept (`app_sign_ins`). It works once, for a minute, and only with the secret behind the challenge. Any try takes its row out first, in one step, so of two at once only one gets it, and a wrong secret ends it: `AppSignInsTest`. A program that catches the link has a code it can't use. Everything that doesn't work gets the same answer: `everyCodeThatDoesntWorkGetsTheSameAnswer`.
 - **The way back is fixed.** The link's name is a setting (`XOVE_APP_LINK`), never part of the request, so nobody can have the code sent somewhere else.
-- **No page in between.** The API answers Google's way back with a redirect to the app's link, for a success (`code=`) and for a failure (`error=login-failed` or `email-not-verified`): the app says how it went. The answer isn't stored: `theWayBackToTheAppIsNeverKept`.
+- **The page** (`AppSignInPage`) says how it went and opens the app, for a success (`code=`) and for a failure (`error=login-failed` or `email-not-verified`). It's the answer to Google's way back itself, so the code is never in an address. It isn't stored, loads nothing, runs only its own script (the policy names it by a value new each time) and can't be inside another page: `thePageIsNeverKeptAndLoadsNothingFromElsewhere`. Once drawn, it changes the tab's address to Xovê's site, so a reload doesn't ask for Google's answer twice.
 - **The trade has no CSRF token.** It's called signed out, so what stops another site from sending it from a person's browser, to sign them in as someone else, is that it takes only JSON: a browser asks first before sending that to another site, and the API never says yes. Anything else gets 415: `onlyJsonIsTaken`. After 10 failed tries in a minute from the same address, that address waits (`AppTradeLimit`). The address is the one Cloudflare sends along (`CF-Connecting-IP`): the request's own would be Cloudflare's, shared by many people.
 - **The app's session is an ordinary one,** with the same person and rights inside. Signing out of one leaves the other; removing a member ends both, and a code under way: `signingOutOfTheAppLeavesTheBrowserIn`, `removingAMemberEndsTheirAppTheirBrowserAndACodeUnderWay`.
 - **"Is this you?"** is asked right after signing in to an account that existed, as on the web. Then, while the app's event stream is open, its last visit is renewed every hour (`AppVisits`), so only an app that was closed for 3 days is asked again: `anAppThatClosedIsNoLongerThere`. A browser's open tab doesn't count: `anAppLeftOpenIsNeverBackAfterDaysAwayAndABrowserIs`.

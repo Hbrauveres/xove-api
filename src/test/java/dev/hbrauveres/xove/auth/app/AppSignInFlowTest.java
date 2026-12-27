@@ -17,6 +17,8 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,6 +41,7 @@ import org.springframework.test.context.TestPropertySource;
 class AppSignInFlowTest {
 
     static final PretendGoogle GOOGLE = new PretendGoogle();
+    static final Pattern LINK = Pattern.compile("href=\"(xove-test://signed-in\\?[^\"]*)\"");
     static final Account ADMIN = new Account("sub-admin", "admin@example.com", "Admin", true);
 
     @DynamicPropertySource
@@ -68,7 +71,8 @@ class AppSignInFlowTest {
 
         HttpResponse<String> answer = signIn(browser, ana);
 
-        assertThat(answer.statusCode()).isEqualTo(302);
+        assertThat(answer.statusCode()).isEqualTo(200);
+        assertThat(answer.body()).contains("You're signed in to the app", ">Continue to Xovê<");
         assertThat(trade(app, codeOn(answer)).statusCode()).isEqualTo(204);
         assertThat(app.get("/api/me").body()).contains(ana.email());
         assertThat(browser.cookies()).isEmpty();
@@ -291,6 +295,7 @@ class AppSignInFlowTest {
         HttpResponse<String> answer = refuse(browser, toGoogle);
 
         assertThat(sessionIdExists(pending)).isFalse();
+        assertThat(answer.body()).contains("Sign-in was not completed", ">Go back to Xovê<").doesNotContain("code=");
         assertThat(linkOn(answer)).isEqualTo("xove-test://signed-in?error=login-failed");
         assertThat(browser.cookies()).isEmpty();
     }
@@ -372,11 +377,16 @@ class AppSignInFlowTest {
     }
 
     @Test
-    void theWayBackToTheAppIsNeverKept() {
-        var answer = signIn(new Browser(port), someone());
+    void thePageIsNeverKeptAndLoadsNothingFromElsewhere() {
+        var page = signIn(new Browser(port), someone());
 
-        assertThat(answer.headers().firstValue("Cache-Control").orElseThrow()).contains("no-store");
-        assertThat(answer.body()).isEmpty();
+        assertThat(page.headers().firstValue("Cache-Control").orElseThrow()).contains("no-store");
+        assertThat(page.headers().firstValue("Referrer-Policy")).contains("no-referrer");
+        Matcher script = Pattern.compile("<script nonce=\"([^\"]+)\">").matcher(page.body());
+        assertThat(script.find()).isTrue();
+        assertThat(page.headers().firstValue("Content-Security-Policy").orElseThrow())
+                .contains("default-src 'none'", "frame-ancestors 'none'", "script-src 'nonce-" + script.group(1) + "'");
+        assertThat(page.body()).doesNotContain("{{");
     }
 
     // The steps
@@ -409,7 +419,9 @@ class AppSignInFlowTest {
     }
 
     private static String linkOn(HttpResponse<String> answer) {
-        return answer.headers().firstValue("Location").orElseThrow();
+        Matcher link = LINK.matcher(answer.body());
+        assertThat(link.find()).as(answer.body()).isTrue();
+        return link.group(1);
     }
 
     private static String codeOn(HttpResponse<String> answer) {
