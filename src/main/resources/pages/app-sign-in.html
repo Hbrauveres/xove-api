@@ -112,7 +112,7 @@
         mark.style.transform = `translate(${off[0]}px, ${off[1]}px)`;
       }
 
-      // The height lines behind the app's first screens: the same ground, in squares of 8 (xove-app,
+      // The height lines behind the app's first screens: the same kind of ground, in squares of 8 (xove-app,
       // design/src/scene/scene.wgsl). Without a graphics card there are none.
       const SQUARE = `#version 300 es
         precision highp float;
@@ -202,11 +202,8 @@
         gl.linkProgram(program);
         if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return () => {};
         gl.useProgram(program);
-        const numbers = new Float32Array(65536);
-        for (let index = 0, last = 9; index < numbers.length; index++) {
-          last = (last * 1103515245 + 12345) & 0x7fffffff;
-          numbers[index] = ((last >> 8) & 65535) / 65535;
-        }
+        // Other lines each time.
+        const numbers = Float32Array.from({ length: 65536 }, Math.random);
         gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, 256, 256, 0, gl.RED, gl.FLOAT, numbers);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
