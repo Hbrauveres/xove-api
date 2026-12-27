@@ -48,8 +48,8 @@ public class AppSignInSecurityConfig {
             .securityContext(context -> context.securityContextRepository(new RequestAttributeSecurityContextRepository()))
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 .sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy()))
-            // Google's own `state` guards the way back, and nothing else here changes anything.
-            .csrf(AbstractHttpConfigurer::disable)
+            // CSRF stays on, with a token nobody has: both steps are GETs, which Google's `state` guards, and
+            // anything else is refused. The web's own token is in a cookie, which this never touches.
             .requestCache(AbstractHttpConfigurer::disable);
         return http.build();
     }

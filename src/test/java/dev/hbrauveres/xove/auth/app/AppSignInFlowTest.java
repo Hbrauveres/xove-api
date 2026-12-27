@@ -273,6 +273,15 @@ class AppSignInFlowTest {
     }
 
     @Test
+    void onlyTheBrowsersOwnStepsAreTaken() {
+        Browser browser = new Browser(port);
+        String start = "/api/oauth2/authorization/google?next=app&challenge=" + AppChallenge.of(secret);
+
+        assertThat(browser.post(start, "{}", Map.of()).statusCode()).isEqualTo(403);
+        assertThat(browser.cookies()).doesNotContainKey(PendingSignIns.COOKIE);
+    }
+
+    @Test
     void canceledAtGoogleComesBackToTheAppWithItsReason() {
         Browser browser = new Browser(port);
 
