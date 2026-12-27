@@ -150,6 +150,7 @@ class AuthTest {
                 .andExpect(jsonPath("$.banner").doesNotExist())
                 .andExpect(jsonPath("$.bannerShows").value("colours"))
                 .andExpect(jsonPath("$.bannerColours.type").value("bars"))
+                .andExpect(jsonPath("$.bannerPixels").value(false))
                 .andExpect(jsonPath("$.confirm").value(false));
     }
 
