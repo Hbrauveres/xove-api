@@ -235,7 +235,7 @@
           const by = moving && moves.last ? Math.min((now - moves.last) / 1000, 0.1) : 0;
           moves.last = moving ? now : 0;
           const part = (speed) => 1 - Math.exp(-by * speed);
-          moves.time += by * look.speed * 1.5;
+          moves.time += by * look.speed * 1.8;
           if (moves.pointed) moves.mouse = moves.mouse.map((from, side) => from + (moves.pointed[side] - from) * part(9));
           moves.hole += ((moves.pointed ? -1.33 : 0) - moves.hole) * part(3.5);
           moves.presses = moves.presses.map((press) => ({ ...press, age: press.age + by })).filter((press) => press.age < 4);
