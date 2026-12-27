@@ -72,7 +72,7 @@ class AppSignInFlowTest {
         HttpResponse<String> answer = signIn(browser, ana);
 
         assertThat(answer.statusCode()).isEqualTo(200);
-        assertThat(answer.body()).contains("You're signed in to the app", ">Continue to Xovê<");
+        assertThat(answer.body()).contains("You're signed in to the app", ">Continue to Xovê<", "data-look=\"done\"");
         assertThat(trade(app, codeOn(answer)).statusCode()).isEqualTo(204);
         assertThat(app.get("/api/me").body()).contains(ana.email());
         assertThat(browser.cookies()).isEmpty();
@@ -295,7 +295,8 @@ class AppSignInFlowTest {
         HttpResponse<String> answer = refuse(browser, toGoogle);
 
         assertThat(sessionIdExists(pending)).isFalse();
-        assertThat(answer.body()).contains("Sign-in was not completed", ">Go back to Xovê<").doesNotContain("code=");
+        assertThat(answer.body()).contains("Sign-in was not completed", ">Go back to Xovê<", "data-look=\"failed\"")
+                .doesNotContain("code=");
         assertThat(linkOn(answer)).isEqualTo("xove-test://signed-in?error=login-failed");
         assertThat(browser.cookies()).isEmpty();
     }

@@ -11,9 +11,9 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 /**
- * The page the browser ends on after a sign-in the desktop app started (workspace specs 0398 and
- * 0445, ADR-0160): it opens the app by its link, and its button opens it again. It's the answer to Google's way back
- * itself, so the code is never in an address the browser keeps.
+ * The page the browser ends on after a sign-in the desktop app started (workspace specs 0398, 0445 and 0446,
+ * ADR-0160): it opens the app by its link, and its button opens it again. It's the answer to Google's way back itself,
+ * so the code is never in an address the browser keeps. It has the look of the app's own first screens.
  */
 @Component
 public class AppSignInPage {
@@ -39,16 +39,16 @@ public class AppSignInPage {
     }
 
     void done(HttpServletResponse response, String code) throws IOException {
-        write(response, "You're signed in to the app", "You can close this tab.", "Continue to Xovê", "code=" + code);
+        write(response, "done", "You're signed in to the app", "You can close this tab.", "Continue to Xovê", "code=" + code);
     }
 
     void failed(HttpServletResponse response, String error) throws IOException {
-        write(response, "Sign-in was not completed", "Try again in the app.", "Go back to Xovê", "error=" + error);
+        write(response, "failed", "Sign-in was not completed", "Try again in the app.", "Go back to Xovê", "error=" + error);
     }
 
     /** Every value put in is ours: fixed words, the setting, and a code of letters, digits, "-" and "_". */
-    private void write(HttpServletResponse response, String title, String line, String button, String answer)
-            throws IOException {
+    private void write(HttpServletResponse response, String look, String title, String line, String button,
+            String answer) throws IOException {
         byte[] bytes = new byte[16];
         random.nextBytes(bytes);
         String nonce = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
@@ -60,6 +60,7 @@ public class AppSignInPage {
         response.setContentType("text/html;charset=UTF-8");
         response.getWriter().write(template
                 .replace("{{nonce}}", nonce)
+                .replace("{{look}}", look)
                 .replace("{{title}}", title)
                 .replace("{{line}}", line)
                 .replace("{{button}}", button)
