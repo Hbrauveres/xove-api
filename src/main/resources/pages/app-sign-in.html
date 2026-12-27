@@ -73,7 +73,8 @@
       // Xovê's logo in small squares, 25 across, each a whole number of the screen's pixels.
       const pixels = () => Math.min(Math.max(Math.min(innerWidth / 1920, innerHeight / 1080), 2 / 3), 4 / 3);
       const mark = document.getElementById("mark");
-      function drawMark() {
+      // `came` is how much of it has come, from its middle outwards.
+      function drawMark(came) {
         const point = Math.max(2, Math.round((72 * pixels() * devicePixelRatio) / 25));
         const side = 27;
         mark.width = mark.height = side * point;
@@ -96,7 +97,8 @@
           if (most <= 0.04) continue;
           const red = (lens >= ring && lens >= corner) || (corner > ring && x > 0 && y < 0);
           pen.fillStyle = red ? "#ff4f4d" : "#ffffff";
-          const solid = Math.min(1, most * 1.1);
+          const here = Math.min(Math.max(came * 1.8 - far / 146, 0), 1);
+          const solid = Math.min(1, most * 1.1) * here * here * (3 - 2 * here);
           const edge = point > 2 ? 0.42 : 0.7;
           // A bright square, and a dim edge at its right and under it, which keeps it apart from the next one.
           pen.globalAlpha = solid * edge;
@@ -264,12 +266,21 @@
       }
 
       const again = drawLines(document.getElementById("lines"));
-      const drawAll = () => {
-        drawMark();
-        again();
+      let came = matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 0;
+      drawMark(came);
+      again();
+      let from = 0;
+      const come = (now) => {
+        from ||= now;
+        came = Math.min((now - from) / 530, 1);
+        drawMark(came);
+        if (came < 1) requestAnimationFrame(come);
       };
-      addEventListener("resize", drawAll);
-      drawAll();
+      if (came < 1) requestAnimationFrame(come);
+      addEventListener("resize", () => {
+        drawMark(came);
+        again();
+      });
     </script>
   </body>
 </html>
