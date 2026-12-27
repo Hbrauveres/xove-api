@@ -37,6 +37,8 @@ public class SecurityConfig {
                 // The OpenAPI description and its page: served only when XOVE_API_DOCS=true (a developer's
                 // machine); off, nothing serves these addresses and they answer 404
                 .requestMatchers("/api/docs", "/api/docs/**").permitAll()
+                // The desktop app has no session yet; it proves itself with its secret (spec 0398)
+                .requestMatchers("/api/auth/app/session").permitAll()
                 // LiveKit has no login; the webhook checks LiveKit's signature itself
                 .requestMatchers("/api/livekit/webhook").permitAll()
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
@@ -66,7 +68,7 @@ public class SecurityConfig {
 
             // CSRF for a single-page app: token in a readable XSRF-TOKEN cookie,
             // sent back by the frontend in the X-XSRF-TOKEN header
-            .csrf(csrf -> csrf.spa().ignoringRequestMatchers("/api/livekit/webhook"));
+            .csrf(csrf -> csrf.spa().ignoringRequestMatchers("/api/livekit/webhook", "/api/auth/app/session"));
 
         return http.build();
     }

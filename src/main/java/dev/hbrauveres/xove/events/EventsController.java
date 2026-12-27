@@ -1,9 +1,11 @@
 package dev.hbrauveres.xove.events;
 
 import dev.hbrauveres.xove.auth.CurrentUser;
+import dev.hbrauveres.xove.auth.app.AppVisits;
 import dev.hbrauveres.xove.user.User;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import jakarta.servlet.http.HttpSession;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -22,10 +24,12 @@ public class EventsController {
 
     private final EventHub hub;
     private final CurrentUser currentUser;
+    private final AppVisits appVisits;
 
-    public EventsController(EventHub hub, CurrentUser currentUser) {
+    public EventsController(EventHub hub, CurrentUser currentUser, AppVisits appVisits) {
         this.hub = hub;
         this.currentUser = currentUser;
+        this.appVisits = appVisits;
     }
 
     @Operation(summary = "My tab's events: a snapshot, then every change I may see (text/event-stream)",
@@ -33,12 +37,17 @@ public class EventsController {
     @ApiResponse(responseCode = "200", description = "The stream")
     @ApiResponse(responseCode = "429", description = "Five tabs already open")
     @GetMapping(path = "/api/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public ResponseEntity<SseEmitter> events(@AuthenticationPrincipal OidcUser google) {
+    public ResponseEntity<SseEmitter> events(@AuthenticationPrincipal OidcUser google, HttpSession session) {
         User me = currentUser.from(google);
         SseEmitter emitter = new SseEmitter(NEVER);
         try {
             Tab tab = hub.open(me.getCode(), new SseTabOutput(emitter));
-            emitter.onCompletion(() -> hub.closed(tab));
+            Runnable left = appVisits.opened(session);
+            // Always the last one called, whatever ended the stream.
+            emitter.onCompletion(() -> {
+                left.run();
+                hub.closed(tab);
+            });
             emitter.onError(e -> hub.closed(tab));
             emitter.onTimeout(() -> hub.closed(tab));
         } catch (TooManyTabsException tooMany) {

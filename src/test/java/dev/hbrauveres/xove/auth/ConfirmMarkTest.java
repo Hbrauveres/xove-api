@@ -66,4 +66,12 @@ class ConfirmMarkTest {
         assertThat(at(SIGNED_IN).visit(session)).isFalse();
         assertThat(at(SIGNED_IN.plus(Duration.ofDays(3))).visit(session)).isTrue();
     }
+
+    @Test
+    void theDesktopAppIsAskedAsABrowserIsAndKnownAsAnApp() {
+        assertThat(ConfirmMark.isApp(session)).isFalse();
+        at(SIGNED_IN).appSignedIn(session, true);
+        assertThat(ConfirmMark.isApp(session)).isTrue();
+        assertThat(at(SIGNED_IN).visit(session)).isTrue();
+    }
 }

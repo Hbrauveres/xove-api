@@ -97,6 +97,7 @@ Its database and Kafka are named `xove-${APP_ENV}-db` and `xove-${APP_ENV}-kafka
 | `KAFKA_BOOTSTRAP_SERVERS` | Compose | Where the environment's Kafka is, for the API's `SPRING_KAFKA_BOOTSTRAP_SERVERS`: on servers the broker on its private network, with `compose.local.yaml` `kafka:9092`. Run directly, the API reads `SPRING_KAFKA_BOOTSTRAP_SERVERS` (default `localhost:9092`) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | api | Google OAuth client |
 | `ADMIN_EMAILS` | api | Comma-separated admin emails |
+| `XOVE_APP_LINK` | api | The link that opens this environment's desktop app from the browser, as in `xove://`: small letters, digits and hyphens, a different one per environment; defaults to `xove`. Anything else stops the API at start-up |
 | `LIVEKIT_URL` | api | Address browsers use to reach LiveKit (`wss://…` on servers) |
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | api | The pair shared with that environment's LiveKit: the API signs tokens with it, LiveKit checks them and signs its webhooks. Secret ≥ 32 characters |
 | `LIVEKIT_ROOM` | api | This environment's room, a different one per environment; defaults to `xove` |

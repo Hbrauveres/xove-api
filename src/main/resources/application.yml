@@ -78,6 +78,8 @@ management:
 
 xove:
   admin-emails: ${ADMIN_EMAILS:}
+  # The link that opens this environment's desktop app from the browser, xove://… (spec 0398).
+  app-link: ${XOVE_APP_LINK:xove}
   room:
     # People in the room at once, sharers included: 1 to 20 (spec 0060). A test environment can use fewer.
     seats: ${XOVE_ROOM_SEATS:20}

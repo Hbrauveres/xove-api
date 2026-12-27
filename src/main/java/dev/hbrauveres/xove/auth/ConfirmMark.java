@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpSession;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import org.springframework.session.Session;
 import org.springframework.stereotype.Component;
 
 /**
@@ -20,6 +21,9 @@ public class ConfirmMark {
     static final String MARK = "xove.confirm";
     static final String LAST_VISIT = "xove.lastVisitAt";
 
+    /** A session the desktop app traded for (workspace spec 0398). */
+    private static final String APP = "xove.app";
+
     private final Clock clock;
 
     public ConfirmMark(Clock clock) {
@@ -31,6 +35,21 @@ public class ConfirmMark {
         session.setAttribute(LAST_VISIT, clock.instant());
         if (existed) session.setAttribute(MARK, Boolean.TRUE);
         else session.removeAttribute(MARK);
+    }
+
+    /** The desktop app's own session, after Google: asked as a browser is. */
+    public void appSignedIn(HttpSession session, boolean existed) {
+        session.setAttribute(APP, Boolean.TRUE);
+        signedIn(session, existed);
+    }
+
+    public static boolean isApp(HttpSession session) {
+        return session.getAttribute(APP) != null;
+    }
+
+    /** An app that never closed: the time counts as being here, and a question already due stays. */
+    public void stillHere(Session session) {
+        session.setAttribute(LAST_VISIT, clock.instant());
     }
 
     /** A visit (the app reading who's signed in): marks a long absence, renews the last visit, says whether to ask. */

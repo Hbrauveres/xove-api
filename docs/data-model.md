@@ -105,6 +105,13 @@ erDiagram
     varchar attribute_name PK
     bytea attribute_bytes
   }
+  app_sign_ins {
+    varchar code_hash PK "SHA-256 of the one-time code"
+    varchar challenge "SHA-256 of the app's secret"
+    varchar pending_id "the session of the sign-in under way"
+    boolean known "the account existed before"
+    timestamptz expires_at "a minute after it was made"
+  }
 ```
 
 | Table | Holds | From |
@@ -117,6 +124,7 @@ erDiagram
 | `profile_images` | The picture and the banner, as the API re-encoded them; their versions are on `users`, so the room and `/api/me` read them without another query. Each points at the original it was cut from, with the version it was cut at: a link from another version (an older API saved an image after a rollback) is ignored | `V3`; the link in `V6` |
 | `profile_originals` | The photos the pictures and banners were cut from, each with its last crop and last cut, at most six of each kind per person, newest first by `used_at`; only their owner gets them. The images saved before `V6` became their own originals, cropped whole | `V6` |
 | `spring_session`, `spring_session_attributes` | Server-side sessions, in [Spring Session JDBC](https://docs.spring.io/spring-session/reference/)'s official schema | `V2` |
+| `app_sign_ins` | The one-time codes that hand a sign-in from the browser to the desktop app ([Security](security.md#signing-in-to-the-desktop-app)). A row goes with its first use; the ones that ran out go when the next is made | `V8` |
 
 **Ids and codes.** Every id is a random version-4 UUID: nothing can be counted or told in order from it, and it never leaves the API. Outside, a person is their **code**: 8 characters of Crockford's base32 (no I, L, O or U), random and unrelated to the id, stored in capitals without the hyphen and written `K7Q4-M2XP`. It's given once and never changes. The API draws a new one with `SecureRandom` and checks no one has it before the insert; the unique index is the last word. Looking a code up uses that index (`CodeLookupTest` checks the plan).
 
