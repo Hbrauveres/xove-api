@@ -23,7 +23,7 @@ public record LiveKitProperties(String url, String apiKey, String apiSecret, Str
     public LiveKitProperties {
         room = room == null || room.isBlank() ? "xove" : room;
         tokenTtl = tokenTtl == null ? Duration.ofHours(1) : tokenTtl;
-        // ws://… is http://…, and wss://… is https://…
+        // The same host, asked as a web server instead of a socket: ws is http, wss is https.
         apiUrl = apiUrl == null || apiUrl.isBlank() ? (url == null ? null : url.replaceFirst("^ws", "http")) : apiUrl;
     }
 
