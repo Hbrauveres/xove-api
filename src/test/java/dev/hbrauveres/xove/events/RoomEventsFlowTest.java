@@ -115,7 +115,7 @@ class RoomEventsFlowTest {
     @Test
     void anApprovalIsToldToThePersonAndTheAdmins() {
         User asking = userService.recordGoogleLogin("sub-" + suffix(), suffix() + "@example.com", "Asking", null);
-        access.requestAccess(asking, "hi");
+        access.requestAccess(asking, "hi", null);
         User admin = userService.recordGoogleLogin("sub-admin", "admin@example.com", "Admin", null);
 
         access.approve(asking.getCode(), admin);

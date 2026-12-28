@@ -157,7 +157,7 @@ class TabTest {
     }
 
     private static RoomView room(String code) {
-        return new RoomView(code, "Sala", null, Role.MEMBER, false, false, 0, false);
+        return new RoomView(code, "Sala", null, Role.MEMBER, false, false, 0, 0, false);
     }
 
     private static StreamsView view() {

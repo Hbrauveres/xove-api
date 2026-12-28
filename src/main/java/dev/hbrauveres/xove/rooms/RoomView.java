@@ -9,14 +9,15 @@ import dev.hbrauveres.xove.inside.LiveRooms;
  * @param role     what I am in it
  * @param favorite whether I marked it; nobody else knows
  * @param asking   whether people can ask to join
+ * @param asks     how many people wait to be let in; 0 for someone who can't answer them
  * @param people   how many people are in it now
  * @param live     whether someone in it is sharing
  */
 public record RoomView(String code, String name, String picture, Role role, boolean favorite, boolean asking,
-                       int people, boolean live) {
+                       int asks, int people, boolean live) {
 
-    static RoomView of(Room room, Role role, boolean favorite, LiveRooms.Outside now) {
+    static RoomView of(Room room, Role role, boolean favorite, int asks, LiveRooms.Outside now) {
         return new RoomView(room.getCode(), room.getName(), room.picture(), role, favorite, room.isAsking(),
-                now.people(), now.live());
+                asks, now.people(), now.live());
     }
 }

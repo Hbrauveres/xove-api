@@ -18,6 +18,7 @@ class RoomActionTest {
     static final Map<RoomAction, Set<Role>> DECIDED = new EnumMap<>(Map.of(
             RoomAction.SEE, Set.of(OWNER, MODERATOR, MEMBER),
             RoomAction.LEAVE, Set.of(MODERATOR, MEMBER),
+            RoomAction.INVITE, Set.of(OWNER, MODERATOR),
             RoomAction.CHANGE, Set.of(OWNER),
             RoomAction.GIVE_ROLES, Set.of(OWNER),
             RoomAction.REMOVE_MEMBER, Set.of(OWNER),

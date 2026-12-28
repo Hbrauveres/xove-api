@@ -42,9 +42,19 @@ public class RoomCalls {
     }
 
     public ResultActions send(User me, String method, String path, String body) throws Exception {
-        var call = MockMvcRequestBuilders.request(org.springframework.http.HttpMethod.valueOf(method), "/api/rooms" + path)
+        return api(me, method, "/api/rooms" + path, body);
+    }
+
+    /** Any other address. */
+    public ResultActions api(User me, String method, String path, String body) throws Exception {
+        var call = MockMvcRequestBuilders.request(org.springframework.http.HttpMethod.valueOf(method), path)
                 .with(as(me)).with(csrf());
         return mvc.perform(body == null ? call : call.contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    /** As Cloudflare passes it on: from this address. */
+    public ResultActions from(String address, User me, String path) throws Exception {
+        return mvc.perform(MockMvcRequestBuilders.get(path).with(as(me)).header("CF-Connecting-IP", address));
     }
 
     public ResultActions picture(User me, String room, byte[] photo, int x, int y, int w, int h) throws Exception {
@@ -60,6 +70,13 @@ public class RoomCalls {
     /** A room of {@code owner}'s; its code. */
     public String room(User owner, String name) throws Exception {
         String answer = post(owner, "", "{\"name\":\"" + name + "\"}").andReturn().getResponse().getContentAsString();
+        return JsonPath.read(answer, "$.code");
+    }
+
+    /** An invite of {@code by}'s to the room; its code. */
+    public String invite(User by, String room, String lasts) throws Exception {
+        String answer = post(by, "/" + room + "/invites", "{\"lasts\":\"" + lasts + "\"}")
+                .andReturn().getResponse().getContentAsString();
         return JsonPath.read(answer, "$.code");
     }
 

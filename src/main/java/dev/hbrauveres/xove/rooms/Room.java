@@ -71,8 +71,13 @@ class Room {
         return pictureVersion > 0;
     }
 
+    /** The same picture for someone who isn't in the room, served somewhere else; or null. */
+    String pictureAt(String address) {
+        return hasPicture() ? address + "?v=" + pictureVersion : null;
+    }
+
     /** Where its picture is served, or null when it has none. */
     String picture() {
-        return hasPicture() ? "/api/rooms/" + code + "/picture?v=" + pictureVersion : null;
+        return pictureAt("/api/rooms/" + code + "/picture");
     }
 }

@@ -26,7 +26,7 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `GET /api/me` | Signed in | Who I am (with my banner, as a profile sends it), and the CSRF cookie; `confirm`: "Is this you?" comes before going in (right after a Google sign-in of an account that already existed, or after 3 days or more away); `setUp`: a member still has "Set up your profile" to do. Each call counts as a visit |
 | `POST /api/me/confirm` | Signed in | "Continue as …": go in without "Is this you?", until the next sign-in or long absence. 204 |
 | `GET /api/events` | Signed in | My tab's event stream (`text/event-stream`): a snapshot, then every change I may see ([events](events.md)); 429 past 5 open tabs. `?for=app` is the desktop app's, with the rooms people create |
-| `POST /api/access-requests` | Signed in, not a member | Asks for access, with an optional message |
+| `POST /api/access-requests` | Signed in, not a member | Asks for access, with an optional message and a room's invite (`invite`): let in, they're in that room too. 404 or 410 when the invite can't be used |
 | `GET /api/admin/access-requests` | Admins | The requests waiting |
 | `POST /api/admin/access-requests/{code}/approve` | Admins | Makes the person (by their code) a member |
 | `POST /api/admin/access-requests/{code}/decline` | Admins | Declines the person's request; they may ask again |
@@ -59,7 +59,7 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `POST /api/streams/{kind}/settings` | Its person | Changes my stream's quality and mode |
 | `POST /api/streams/{kind}/stop` | Members | Ends my stream of that kind |
 | `PUT /api/streams/watching` | Members | What's on my stage |
-| `GET /api/rooms` | Members | The rooms I'm in, with my role in each, whether it's a favorite of mine, whether people can ask to join, how many people are in it now and whether someone is live |
+| `GET /api/rooms` | Members | The rooms I'm in, with my role in each, whether it's a favorite of mine, whether people can ask to join, how many people are in it now, whether someone is live and, for its owner and moderators, how many wait to be let in (`asks`) |
 | `POST /api/rooms` | Members | Creates a room (201): `name`, by a person's name's rules, and `asking`. I'm its owner |
 | `PUT /api/rooms/{room}` | Its owner | Changes the name, or whether people can ask to join; what's left out stays |
 | `DELETE /api/rooms/{room}` | Its owner | Deletes it, for everyone in it (204) |
@@ -72,6 +72,18 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `DELETE /api/rooms/{room}/members/{person}` | Its owner | Takes them out |
 | `POST /api/rooms/{room}/owner` | Its owner | Hands the room over to someone in it (`code`); I become a moderator |
 | `POST /api/rooms/{room}/leave` | In the room, but its owner | Leaves for good (204); 409 for the owner, who hands it over or deletes it first |
+| `GET /api/rooms/{room}/invites` | Its owner and moderators | Its invites, the newest first: `OPEN`, `WAITING` (sent with someone's request for access), `USED`, `ENDED` or `REVOKED`, who made each and who came in with it. Those that ended or were revoked go after 30 days |
+| `POST /api/rooms/{room}/invites` | Its owner and moderators | An invite for one person, that lasts an `HOUR`, a `DAY` or a `WEEK` (201) |
+| `DELETE /api/rooms/{room}/invites/{invite}` | Its owner and moderators | Revokes it (204); 409 once someone used it |
+| `GET /api/rooms/{room}/asks` | Its owner and moderators | Who waits to be let in, the first to ask first |
+| `POST /api/rooms/{room}/asks/{person}/let-in` | Its owner and moderators | They're a member; answers who still waits |
+| `POST /api/rooms/{room}/asks/{person}/turn-away` | Its owner and moderators | They can ask again after a day; answers who still waits |
+| `GET /api/invites/{invite}` | Signed in | What an invite opens: the room's name and picture, who invites and when it ends; `room` only when I'm in it already. 410 when it was used, ended or was revoked, and the detail says which. 10 codes that don't exist in a minute, and then 429, here and below |
+| `GET /api/invites/{invite}/picture` | Signed in | The room's picture, while the invite can be used |
+| `POST /api/invites/{invite}/use` | Members | I'm a member of the room; answers it as I see it |
+| `GET /api/doors/{room}` | Members | What a room's fixed link (its code) shows: its name and picture, whether I asked (`waiting`), and when I can ask again after a no (`again`). 404 while nobody can ask to join it, as for one that doesn't exist |
+| `GET /api/doors/{room}/picture` | Members | The room's picture, the same way |
+| `POST /api/doors/{room}/ask` | Members | Asks to join, with an optional `message` |
 | `POST /api/rooms/{room}/enter` | In the room | Goes into it: a seat, or a place in its queue; then they come as events. Leaves any other room, streams included |
 | `POST /api/rooms/{room}/accept` | In the room | Takes the seat offered |
 | `POST /api/rooms/{room}/exit` | In the room | Goes out of it: my seat, place or offer, and my streams there (204). I'm still a member |
