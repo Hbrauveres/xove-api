@@ -30,6 +30,8 @@ public class EventHub implements EventSink, SmartLifecycle {
     /** A tab whose events keep changing what it may see gets a fresh snapshot at most this often in a row. */
     private static final int MAX_SNAPSHOTS_IN_A_ROW = 3;
 
+    private static final String ROOM_CHANGED = XoveEvent.nameOf(XoveEvent.RoomChanged.class);
+
     private static final Logger log = LoggerFactory.getLogger(EventHub.class);
 
     private final Snapshots snapshots;
@@ -97,11 +99,37 @@ public class EventHub implements EventSink, SmartLifecycle {
                 tabsOf(code.asString()).forEach(Tab::close);
             }
         }
+        if (ROOM_CHANGED.equals(event.type())) {
+            roomChanged(json.readValue(event.data(), XoveEvent.RoomChanged.class));
+            return;
+        }
         for (Tab tab : tabs) {
             if (tab.offer(event)) {
                 snapshot(tab);
             }
         }
+    }
+
+    /** Each of these people's tabs hears the room as it is now, to them; or that it's gone. */
+    private void roomChanged(XoveEvent.RoomChanged change) {
+        for (String person : change.people()) {
+            List<Tab> theirs = tabsOf(person);
+            if (theirs.isEmpty()) {
+                continue;
+            }
+            var room = snapshots.room(person, change.room());
+            tell(theirs, room.isPresent()
+                    ? new XoveEvent.RoomUpdated(person, room.get())
+                    : new XoveEvent.RoomGone(person, change.room()));
+            if (change.members() && room.isPresent()) {
+                tell(theirs, new XoveEvent.MembersChanged(person, change.room()));
+            }
+        }
+    }
+
+    private void tell(List<Tab> tabs, XoveEvent event) {
+        Delivered delivered = new Delivered(event.type(), event.audience(), json.writeValueAsString(event));
+        tabs.forEach(tab -> tab.offer(delivered));
     }
 
     @Override

@@ -4,11 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import dev.hbrauveres.xove.TestcontainersConfiguration;
 import dev.hbrauveres.xove.access.AccessService;
 import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.events.XoveEvent;
+import dev.hbrauveres.xove.profile.TestImages;
 import dev.hbrauveres.xove.user.User;
 import dev.hbrauveres.xove.user.UserService;
 import java.util.List;
@@ -20,9 +22,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Who hears what when a room changes, and what happens to the rooms of someone removed from Xovê. */
+/** Who is told when a room changes, and what happens to the rooms of someone removed from Xovê. */
 @SpringBootTest
 @Import({TestcontainersConfiguration.class, RoomPeople.class, RoomCalls.class})
 @TestPropertySource(properties = "xove.admin-emails=admin@example.com")
@@ -50,42 +53,57 @@ class RoomsEventsTest {
     }
 
     @Test
-    void aChangeReachesEachMemberWithWhatTheRoomIsToThem() throws Exception {
-        calls.put(ana, "/" + room, "{\"name\":\"Sala\"}");
+    void aChangeOfTheRoomIsToldToEveryoneInItOnce() throws Exception {
+        for (Call change : List.<Call>of(
+                () -> calls.put(ana, "/" + room, "{\"name\":\"Sala\"}"),
+                () -> calls.picture(ana, room, TestImages.png(64, 64, false), 0, 0, 64, 64),
+                () -> calls.delete(ana, "/" + room + "/picture"))) {
+            clearInvocations(events);
+            change.make().andExpect(status().isOk());
 
-        assertThat(told(XoveEvent.RoomUpdated.class)).extracting(e -> e.person() + " " + e.room().name() + " " + e.room().role())
-                .containsExactlyInAnyOrder(ana.getCode() + " Sala OWNER", bia.getCode() + " Sala MEMBER", caio.getCode() + " Sala MEMBER");
+            assertThat(told()).usingRecursiveFieldByFieldElementComparatorIgnoringFields("people")
+                    .containsExactly(new XoveEvent.RoomChanged(room, List.of(), false));
+            assertThat(told().getFirst().people()).containsExactlyInAnyOrder(ana.getCode(), bia.getCode(), caio.getCode());
+        }
     }
 
     @Test
-    void aFavoriteIsToldOnlyToWhoMarkedIt() throws Exception {
+    void aNewRoleAndANewOwnerAlsoChangeWhoIsInIt() throws Exception {
+        calls.put(ana, "/" + room + "/members/" + bia.getCode(), "{\"role\":\"MODERATOR\"}").andExpect(status().isOk());
+        calls.post(ana, "/" + room + "/owner", "{\"code\":\"" + bia.getCode() + "\"}").andExpect(status().isOk());
+
+        assertThat(told()).hasSize(2).allSatisfy(change -> {
+            assertThat(change.members()).isTrue();
+            assertThat(change.people()).containsExactlyInAnyOrder(ana.getCode(), bia.getCode(), caio.getCode());
+        });
+    }
+
+    @Test
+    void aNewRoomAndAFavoriteAreToldOnlyToTheirPerson() throws Exception {
+        String another = calls.room(bia, "Outra");
         calls.put(bia, "/" + room + "/favorite", "{\"on\":true}");
 
-        assertThat(told(XoveEvent.RoomUpdated.class)).extracting(XoveEvent.RoomUpdated::person).containsExactly(bia.getCode());
+        assertThat(told()).containsExactly(new XoveEvent.RoomChanged(another, List.of(bia.getCode()), false),
+                new XoveEvent.RoomChanged(room, List.of(bia.getCode()), false));
     }
 
     @Test
-    void whoLeavesLosesTheRoomAndTheOthersReadWhoIsInItAgain() throws Exception {
+    void whoLeavesOrIsTakenOutHearsItWithTheOthersAndTheRoomIsNoLongerTheirs() throws Exception {
         calls.post(bia, "/" + room + "/leave", null);
+        assertThat(told().getLast().people()).containsExactlyInAnyOrder(ana.getCode(), bia.getCode(), caio.getCode());
+        assertThat(roles(bia)).isEmpty();
 
-        assertThat(gone()).containsExactly(bia.getCode());
-        assertThat(toReadAgain()).containsExactlyInAnyOrder(ana.getCode(), caio.getCode());
-        calls.get(bia, "").andExpect(result -> assertThat(result.getResponse().getContentAsString()).isEqualTo("[]"));
+        calls.delete(ana, "/" + room + "/members/" + caio.getCode());
+        assertThat(told().getLast().people()).containsExactlyInAnyOrder(ana.getCode(), caio.getCode());
+        assertThat(roles(caio)).isEmpty();
     }
 
     @Test
-    void whoIsTakenOutLosesTheRoom() throws Exception {
-        calls.delete(ana, "/" + room + "/members/" + bia.getCode());
-
-        assertThat(gone()).containsExactly(bia.getCode());
-        assertThat(toReadAgain()).containsExactlyInAnyOrder(ana.getCode(), caio.getCode());
-    }
-
-    @Test
-    void aDeletedRoomIsGoneForEveryone() throws Exception {
+    void aDeletedRoomIsToldToEveryoneWhoWasInIt() throws Exception {
         calls.delete(ana, "/" + room);
 
-        assertThat(gone()).containsExactlyInAnyOrder(ana.getCode(), bia.getCode(), caio.getCode());
+        assertThat(told()).singleElement().satisfies(change ->
+                assertThat(change.people()).containsExactlyInAnyOrder(ana.getCode(), bia.getCode(), caio.getCode()));
         assertThat(roles(bia)).isEmpty();
     }
 
@@ -95,9 +113,7 @@ class RoomsEventsTest {
 
         assertThat(roles(bia)).containsExactly(Role.OWNER);
         assertThat(roles(caio)).containsExactly(Role.MEMBER);
-        assertThat(gone()).containsExactly(ana.getCode());
-        assertThat(told(XoveEvent.RoomUpdated.class)).extracting(XoveEvent.RoomUpdated::person)
-                .containsExactlyInAnyOrder(bia.getCode(), caio.getCode());
+        assertThat(told().getLast().people()).containsExactlyInAnyOrder(ana.getCode(), bia.getCode(), caio.getCode());
     }
 
     @Test
@@ -118,7 +134,8 @@ class RoomsEventsTest {
 
         access.removeMember(duda.getCode(), admin());
 
-        assertThat(told(XoveEvent.RoomGone.class)).extracting(XoveEvent.RoomGone::code).containsExactlyInAnyOrder(alone, room);
+        assertThat(told().stream().filter(change -> change.people().contains(duda.getCode())))
+                .extracting(XoveEvent.RoomChanged::room).contains(alone, room);
         calls.get(ana, "/" + room + "/members").andExpect(result ->
                 assertThat(result.getResponse().getContentAsString()).doesNotContain(duda.getCode()));
     }
@@ -129,18 +146,16 @@ class RoomsEventsTest {
         return roles.stream().map(Role::valueOf).toList();
     }
 
-    private List<String> gone() {
-        return told(XoveEvent.RoomGone.class).stream().map(XoveEvent.RoomGone::person).toList();
+    /** Something done to the room. */
+    interface Call {
+        ResultActions make() throws Exception;
     }
 
-    private List<String> toReadAgain() {
-        return told(XoveEvent.MembersChanged.class).stream().map(XoveEvent.MembersChanged::person).toList();
-    }
-
-    private <T extends XoveEvent> List<T> told(Class<T> kind) {
+    private List<XoveEvent.RoomChanged> told() {
         ArgumentCaptor<XoveEvent> all = ArgumentCaptor.forClass(XoveEvent.class);
         verify(events, atLeast(0)).publish(all.capture());
-        return all.getAllValues().stream().filter(kind::isInstance).map(kind::cast).toList();
+        return all.getAllValues().stream().filter(XoveEvent.RoomChanged.class::isInstance)
+                .map(XoveEvent.RoomChanged.class::cast).toList();
     }
 
     private User admin() {

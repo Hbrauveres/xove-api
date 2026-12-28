@@ -1,6 +1,7 @@
 package dev.hbrauveres.xove.rooms;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import dev.hbrauveres.xove.TestcontainersConfiguration;
 import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.profile.TestImages;
@@ -17,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
@@ -74,9 +76,21 @@ class RoomsAccessTest {
     void outsideARoomItIsAsIfItDidNotExist(Address address) throws Exception {
         Setting s = setting();
 
-        assertThat(call(address, s, people.member("Outside"))).as("someone who isn't in it").isEqualTo(404);
-        assertThat(call(address, new Setting("ZZZZZZZZ", s.person, s.as), s.as.get(Role.OWNER))).as("no such room").isEqualTo(404);
+        var outside = answer(address, s, people.member("Outside"));
+        var none = answer(address, new Setting("ZZZZZZZZ", s.person, s.as), s.as.get(Role.OWNER));
+        assertThat(outside.getStatus()).as("someone who isn't in it").isEqualTo(404);
+        assertThat(none.getStatus()).as("no such room").isEqualTo(404);
+        assertThat(outside.getContentAsString().replace(s.room, "")).as("the same words")
+                .isEqualTo(none.getContentAsString().replace("ZZZZZZZZ", ""));
         assertThat(call(address, s, people.stranger("Stranger"))).as("someone who isn't on Xovê").isEqualTo(403);
+    }
+
+    @Test
+    void someoneNotOnXoveHasNoRoomsAndMakesNone() throws Exception {
+        User stranger = people.stranger("Stranger");
+
+        calls.get(stranger, "").andExpect(status().isForbidden());
+        calls.post(stranger, "", "{\"name\":\"Sala\"}").andExpect(status().isForbidden());
     }
 
     @Test
@@ -107,10 +121,14 @@ class RoomsAccessTest {
     }
 
     private int call(Address address, Setting s, User me) throws Exception {
+        return answer(address, s, me).getStatus();
+    }
+
+    private MockHttpServletResponse answer(Address address, Setting s, User me) throws Exception {
         var answer = PICTURE.equals(address.call)
                 ? calls.picture(me, s.room, TestImages.png(64, 64, false), 0, 0, 64, 64)
                 : calls.send(me, address.call.split(" ")[0], filled(address.call.split(" ")[1], s), filled(address.body, s));
-        return answer.andReturn().getResponse().getStatus();
+        return answer.andReturn().getResponse();
     }
 
     private static String filled(String text, Setting s) {

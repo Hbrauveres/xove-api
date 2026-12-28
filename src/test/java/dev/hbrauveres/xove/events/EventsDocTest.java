@@ -28,6 +28,7 @@ class EventsDocTest {
         }
 
         Set<String> inCode = Arrays.stream(XoveEvent.class.getPermittedSubclasses())
+                .filter(kind -> !kind.isAnnotationPresent(XoveEvent.Internal.class))
                 .map(XoveEvent::nameOf).collect(Collectors.toCollection(java.util.TreeSet::new));
         inCode.add("snapshot");
 

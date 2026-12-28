@@ -99,7 +99,8 @@ public class AccessService {
                     "Admins can't be removed here; take them out of ADMIN_EMAILS instead");
         }
         member.changeStatus(UserStatus.NONE);
-        users.save(member);
+        // Written now: a room they're making at this moment is made before this, and found below, or refused.
+        users.saveAndFlush(member);
         rooms.leaveAll(member);
         events.publish(new XoveEvent.AccessUpdated(member.getCode(), UserStatus.NONE));
         events.publish(new XoveEvent.MemberRemoved(member.getCode()));

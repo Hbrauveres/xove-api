@@ -6,10 +6,14 @@ import dev.hbrauveres.xove.profile.PictureCut;
 import dev.hbrauveres.xove.user.Codes;
 import dev.hbrauveres.xove.user.NameRules;
 import dev.hbrauveres.xove.user.User;
+import dev.hbrauveres.xove.user.UserRepository;
+import dev.hbrauveres.xove.user.UserStatus;
 import java.time.Clock;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,7 +24,8 @@ import org.springframework.web.server.ResponseStatusException;
  *
  * <p>Whatever changes a room, or who is in it, holds it first ({@link RoomRepository#hold}) and only then
  * reads it, so two changes at once never undo each other and a room always has exactly one owner. Someone who isn't in a room gets the same answer as for one that
- * doesn't exist. Every change is told to the room's members, each with their own view of it.
+ * doesn't exist. Every change is told to the room's members, each with their own view of it
+ * ({@link XoveEvent.RoomChanged}).
  */
 @Service
 public class RoomService {
@@ -28,15 +33,17 @@ public class RoomService {
     private final RoomRepository rooms;
     private final RoomMemberRepository members;
     private final RoomPictureRepository pictures;
+    private final UserRepository users;
     private final Codes codes;
     private final Clock clock;
     private final EventPublisher events;
 
-    RoomService(RoomRepository rooms, RoomMemberRepository members, RoomPictureRepository pictures, Codes codes,
-                Clock clock, EventPublisher events) {
+    RoomService(RoomRepository rooms, RoomMemberRepository members, RoomPictureRepository pictures,
+                UserRepository users, Codes codes, Clock clock, EventPublisher events) {
         this.rooms = rooms;
         this.members = members;
         this.pictures = pictures;
+        this.users = users;
         this.codes = codes;
         this.clock = clock;
         this.events = events;
@@ -48,13 +55,22 @@ public class RoomService {
         return members.roomsOf(me.getId()).stream().map(m -> RoomView.of(m.room(), m.role(), m.favorite())).toList();
     }
 
+    /** One room, as this person sees it now; empty when they aren't in it. */
+    @Transactional(readOnly = true)
+    public Optional<RoomView> seenBy(String person, String room) {
+        return members.roomOf(person, room).map(m -> RoomView.of(m.room(), m.role(), m.favorite()));
+    }
+
     @Transactional
     RoomView create(User me, String name, boolean asking) {
+        // Read again, and held: they may be leaving Xovê right now.
+        if (users.hold(me.getId()).filter(u -> u.getStatus() == UserStatus.MEMBER).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Members only");
+        }
         Room room = rooms.save(new Room(newCode(), NameRules.name(name), asking, clock.instant()));
         members.save(new RoomMember(room.getId(), me.getId(), Role.OWNER, clock.instant()));
-        RoomView view = RoomView.of(room, Role.OWNER, false);
-        events.publish(new XoveEvent.RoomUpdated(me.getCode(), view));
-        return view;
+        tell(room, List.of(me.getCode()), false);
+        return RoomView.of(room, Role.OWNER, false);
     }
 
     /** What isn't given stays as it is. */
@@ -104,7 +120,7 @@ public class RoomService {
         // Held too: the whole row is written, my role in it included.
         Inside inside = holding(me, code, RoomAction.SEE);
         inside.me.favorite(on);
-        events.publish(new XoveEvent.RoomUpdated(me.getCode(), inside.view()));
+        tell(inside.room, List.of(me.getCode()), false);
         return inside.view();
     }
 
@@ -121,7 +137,7 @@ public class RoomService {
         Inside inside = holding(me, code, RoomAction.GIVE_ROLES);
         other(inside, person).become(role);
         members.flush();
-        tellAll(inside.room);
+        tell(inside.room, peopleIn(inside.room), true);
         return membersOf(inside.room);
     }
 
@@ -141,7 +157,9 @@ public class RoomService {
         inside.me.become(Role.MODERATOR);
         members.flush();
         next.become(Role.OWNER);
-        return changed(inside);
+        members.flush();
+        tell(inside.room, peopleIn(inside.room), true);
+        return inside.view();
     }
 
     /** For good. The owner can't: the room would have none. */
@@ -183,8 +201,7 @@ public class RoomService {
                         members.flush();
                         next.become(Role.OWNER);
                         members.flush();
-                        events.publish(new XoveEvent.RoomGone(gone.getCode(), room.getCode()));
-                        tellAll(room);
+                        tell(room, and(peopleIn(room), gone.getCode()), true);
                     }, () -> delete(room));
         });
     }
@@ -192,29 +209,35 @@ public class RoomService {
     private void takeOut(Room room, RoomMember member, String person) {
         members.delete(member);
         members.flush();
-        events.publish(new XoveEvent.RoomGone(person, room.getCode()));
-        members.of(room.getId())
-                .forEach(row -> events.publish(new XoveEvent.MembersChanged(row.code(), room.getCode())));
+        tell(room, and(peopleIn(room), person), true);
     }
 
     private void delete(Room room) {
-        members.of(room.getId()).forEach(row -> events.publish(new XoveEvent.RoomGone(row.code(), room.getCode())));
+        tell(room, peopleIn(room), false);
         // Its members and its picture go with it, in the database.
         rooms.delete(room);
     }
 
     private RoomView changed(Inside inside) {
         members.flush();
-        tellAll(inside.room);
+        tell(inside.room, peopleIn(inside.room), false);
         return inside.view();
     }
 
-    /** Everyone in the room hears how it is now, each with what it is to them, and to read who's in it again. */
-    private void tellAll(Room room) {
-        members.of(room.getId()).forEach(row -> {
-            events.publish(new XoveEvent.RoomUpdated(row.code(), RoomView.of(room, row.role(), row.favorite())));
-            events.publish(new XoveEvent.MembersChanged(row.code(), room.getCode()));
-        });
+    /**
+     * These people's apps hear the room as it is to them once this is saved; {@code who}: who is in it, or a
+     * role, changed.
+     */
+    private void tell(Room room, List<String> people, boolean who) {
+        events.publish(new XoveEvent.RoomChanged(room.getCode(), people, who));
+    }
+
+    private List<String> peopleIn(Room room) {
+        return members.of(room.getId()).stream().map(RoomMemberRepository.Row::code).toList();
+    }
+
+    private static List<String> and(List<String> people, String one) {
+        return Stream.concat(people.stream(), Stream.of(one)).toList();
     }
 
     private List<RoomMemberView> membersOf(Room room) {

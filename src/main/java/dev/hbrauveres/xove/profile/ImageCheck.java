@@ -102,6 +102,21 @@ final class ImageCheck {
     }
 
     static Original original(byte[] upload, long maxPixels) {
+        Read read = photo(upload, maxPixels);
+        BufferedImage image = read.image();
+        Encoded encoded = image.getColorModel().hasAlpha() ? png(image) : jpeg(image);
+        return new Original(encoded, image.getWidth(), image.getHeight(), image, read.sourceWidth(), read.sourceHeight());
+    }
+
+    /** A photo of any size, up to 5 MB, cut once: nothing of the rest is kept. */
+    static Encoded cutOnce(byte[] upload, ImageCrop crop, ImageKind kind) {
+        Read read = photo(upload, MAX_PIXELS);
+        crop.check(read.sourceWidth(), read.sourceHeight(), kind);
+        BufferedImage image = read.image();
+        return cut(image, crop.scaled(read.sourceWidth(), read.sourceHeight(), image.getWidth(), image.getHeight(), kind), kind);
+    }
+
+    private static Read photo(byte[] upload, long maxPixels) {
         if (upload == null || upload.length == 0) {
             throw new Refused("notAnImage", "Choose an image.");
         }
@@ -111,10 +126,7 @@ final class ImageCheck {
         if (!startsWith(upload, PNG) && !startsWith(upload, JPEG)) {
             throw new Refused("notAnImage", "That isn't a PNG or JPEG image.");
         }
-        Read read = readAtMost(upload, maxPixels);
-        BufferedImage image = read.image();
-        Encoded encoded = image.getColorModel().hasAlpha() ? png(image) : jpeg(image);
-        return new Original(encoded, image.getWidth(), image.getHeight(), image, read.sourceWidth(), read.sourceHeight());
+        return readAtMost(upload, maxPixels);
     }
 
     /** A kept original, read back to cut from. */

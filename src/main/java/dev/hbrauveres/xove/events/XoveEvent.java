@@ -14,6 +14,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import java.time.Instant;
+import java.util.List;
 
 /**
  * Everything the API tells the open tabs (workspace spec 0282, ADR-0122; the contract: docs/events.md).
@@ -22,6 +23,12 @@ import java.time.Instant;
  * on the event stream and {@link #audience()} says who may hear it.
  */
 public sealed interface XoveEvent {
+
+    /** An event only the API hears: no tab gets it as it is. */
+    @Retention(RetentionPolicy.RUNTIME)
+    @Target(ElementType.TYPE)
+    @interface Internal {
+    }
 
     /** The event's name on the stream, as the contract writes it. */
     @Retention(RetentionPolicy.RUNTIME)
@@ -152,6 +159,18 @@ public sealed interface XoveEvent {
     @Name("member.added")
     record MemberAdded(MemberView member) implements XoveEvent {
         public Audience audience() { return Audience.admins(); }
+    }
+
+    /**
+     * This room changed for these people. One event however many they are, and it doesn't say how the
+     * room is: the hub reads that when it hears it, so a tab is never told something older than what it
+     * was told before. Each of their tabs then gets {@link RoomUpdated} or {@link RoomGone}, and
+     * {@link MembersChanged} when who is in it, or a role, changed.
+     */
+    @Internal
+    @Name("room.changed")
+    record RoomChanged(String room, List<String> people, boolean members) implements XoveEvent {
+        public Audience audience() { return Audience.nobody(); }
     }
 
     /** A room I'm in, as I see it now: I made it, came into it, or something of it changed. */

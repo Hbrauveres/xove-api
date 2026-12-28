@@ -100,6 +100,7 @@ final class Tab {
             case SEATED -> member && seated;
             case ADMINS -> admin;
             case PERSON -> code.equals(audience.code());
+            case NOBODY -> false;
         };
     }
 

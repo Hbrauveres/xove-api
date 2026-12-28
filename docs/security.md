@@ -114,7 +114,7 @@ Every member endpoint turns the signed-in account into the user on the server (`
 
 - **What each role may do is one table in the code**, `RoomAction`, and the API checks it on every request. Changing the room, giving roles, taking someone out, handing it over and deleting it are its owner's; everyone but the owner can leave. A role that isn't enough gets 403. `RoomActionTest`; `RoomsAccessTest` calls every address as every role, and fails when a new address isn't in it.
 - **A room doesn't exist to someone who isn't in it**: every address, its picture included, answers 404 with the same words as for a code no room has. `RoomsAccessTest.outsideARoomItIsAsIfItDidNotExist`.
-- **Always exactly one owner**, also with two requests at the same moment: each change locks the room and then reads who is in it. When an owner is removed from Xovê, the room goes to the moderator who has been in it the longest, or else the member; with nobody else in it, it's deleted. `RoomOwnerTest`, `RoomsEventsTest`.
+- **Always exactly one owner**, also with two requests at the same moment: each change locks the room and then reads who is in it. When an owner is removed from Xovê, the room goes to the moderator who has been in it the longest, or else the member; with nobody else in it, it's deleted. Making a room and being removed take turns too, so nobody removed keeps one. `RoomOwnerTest`, `RoomsEventsTest`.
 - **Names and pictures** follow a profile's own rules.
 
 ## LiveKit tokens

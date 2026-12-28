@@ -1,6 +1,7 @@
 package dev.hbrauveres.xove.rooms;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -34,6 +35,14 @@ interface RoomMemberRepository extends JpaRepository<RoomMember, RoomMember.Key>
             order by m.since, r.code
             """)
     List<Mine> roomsOf(UUID user);
+
+    /** One of this person's rooms, both by their codes. */
+    @Query("""
+            select new dev.hbrauveres.xove.rooms.RoomMemberRepository$Mine(r, m.role, m.favorite)
+            from RoomMember m join Room r on r.id = m.roomId join User u on u.id = m.userId
+            where u.code = :person and r.code = :room
+            """)
+    Optional<Mine> roomOf(String person, String room);
 
     /** Only their codes: the rooms themselves are read once they're held. */
     @Query("select r.code from RoomMember m join Room r on r.id = m.roomId where m.userId = :user order by r.code")

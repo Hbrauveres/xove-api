@@ -4,6 +4,7 @@ import dev.hbrauveres.xove.access.AccessService;
 import dev.hbrauveres.xove.auth.MeResponse;
 import dev.hbrauveres.xove.room.RoomSeats;
 import dev.hbrauveres.xove.rooms.RoomService;
+import dev.hbrauveres.xove.rooms.RoomView;
 import dev.hbrauveres.xove.stream.RoomViews;
 import dev.hbrauveres.xove.user.User;
 import dev.hbrauveres.xove.user.UserRepository;
@@ -50,5 +51,10 @@ public class SnapshotFactory implements Snapshots {
                 member ? rooms.of(user.getCode()) : null,
                 admin ? new Snapshot.Admin(access.pendingRequests(user), access.members(user)) : null,
                 member ? myRooms.mine(user) : null);
+    }
+
+    @Override
+    public Optional<RoomView> room(String person, String room) {
+        return myRooms.seenBy(person, room);
     }
 }

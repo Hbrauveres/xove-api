@@ -79,6 +79,7 @@ public class RoomsController {
     @Operation(summary = "Change a room's name, or whether people can ask to join", description = "Its owner.")
     @ApiResponse(responseCode = "200", description = "OK")
     @ApiResponse(responseCode = "422", description = "A rule broken; the detail says which")
+    @ApiResponse(responseCode = "404", description = "Not a room of mine")
     @PutMapping("/{room}")
     public RoomView change(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
                            @RequestBody RoomChange change) {
@@ -87,6 +88,7 @@ public class RoomsController {
 
     @Operation(summary = "Delete a room, with everything in it", description = "Its owner.")
     @ApiResponse(responseCode = "204", description = "Deleted")
+    @ApiResponse(responseCode = "404", description = "Not a room of mine")
     @DeleteMapping("/{room}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@AuthenticationPrincipal OidcUser google, @PathVariable String room) {
@@ -114,6 +116,7 @@ public class RoomsController {
     @ApiResponse(responseCode = "400", description = "A crop outside the photo, the wrong shape or under 64 px")
     @ApiResponse(responseCode = "413", description = "Over 5 MB, or too large in pixels")
     @ApiResponse(responseCode = "415", description = "Not a PNG or JPEG image")
+    @ApiResponse(responseCode = "404", description = "Not a room of mine")
     @PutMapping(path = "/{room}/picture", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public RoomView newPicture(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
                                @RequestParam("file") MultipartFile file, @RequestParam int x, @RequestParam int y,
@@ -124,12 +127,16 @@ public class RoomsController {
     }
 
     @Operation(summary = "Remove a room's picture", description = "Its owner.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "404", description = "Not a room of mine")
     @DeleteMapping("/{room}/picture")
     public RoomView noPicture(@AuthenticationPrincipal OidcUser google, @PathVariable String room) {
         return rooms.noPicture(currentUser.member(google), room);
     }
 
     @Operation(summary = "Mark a room as my favorite, or not", description = "Whoever is in the room, for themselves only.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "404", description = "Not a room of mine")
     @PutMapping("/{room}/favorite")
     public RoomView favorite(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
                              @RequestBody Favorite favorite) {
@@ -137,6 +144,8 @@ public class RoomsController {
     }
 
     @Operation(summary = "Who is in a room, the longest first", description = "Whoever is in the room.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "404", description = "Not a room of mine")
     @GetMapping("/{room}/members")
     public List<RoomMemberView> members(@AuthenticationPrincipal OidcUser google, @PathVariable String room) {
         return rooms.members(currentUser.member(google), room);
@@ -145,6 +154,8 @@ public class RoomsController {
     @Operation(summary = "Make someone a moderator or a member", description = "The room's owner. Answers who is in it now.")
     @ApiResponse(responseCode = "200", description = "OK")
     @ApiResponse(responseCode = "409", description = "Myself: hand the room over instead")
+    @ApiResponse(responseCode = "400", description = "Not a role to give")
+    @ApiResponse(responseCode = "404", description = "Not a room of mine, or they aren't in it")
     @PutMapping("/{room}/members/{person}")
     public List<RoomMemberView> give(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
                                      @PathVariable String person, @RequestBody RoleChange change) {
@@ -154,6 +165,7 @@ public class RoomsController {
     @Operation(summary = "Take someone out of a room", description = "Its owner. Answers who is in it now.")
     @ApiResponse(responseCode = "200", description = "OK")
     @ApiResponse(responseCode = "409", description = "Myself")
+    @ApiResponse(responseCode = "404", description = "Not a room of mine, or they aren't in it")
     @DeleteMapping("/{room}/members/{person}")
     public List<RoomMemberView> remove(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
                                        @PathVariable String person) {
@@ -163,6 +175,7 @@ public class RoomsController {
     @Operation(summary = "Hand a room over to someone in it", description = "Its owner, who becomes a moderator.")
     @ApiResponse(responseCode = "200", description = "OK")
     @ApiResponse(responseCode = "409", description = "Myself")
+    @ApiResponse(responseCode = "404", description = "Not a room of mine, or they aren't in it")
     @PostMapping("/{room}/owner")
     public RoomView handOver(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
                              @RequestBody NextOwner next) {
@@ -172,6 +185,7 @@ public class RoomsController {
     @Operation(summary = "Leave a room for good", description = "Moderators and members.")
     @ApiResponse(responseCode = "204", description = "Left")
     @ApiResponse(responseCode = "409", description = "I own it: hand it over or delete it first")
+    @ApiResponse(responseCode = "404", description = "Not a room of mine")
     @PostMapping("/{room}/leave")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void leave(@AuthenticationPrincipal OidcUser google, @PathVariable String room) {

@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.hbrauveres.xove.TestcontainersConfiguration;
+import dev.hbrauveres.xove.access.AccessService;
 import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.user.User;
+import dev.hbrauveres.xove.user.UserService;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
@@ -18,15 +20,19 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /** A room always has exactly one owner, also when two things happen at the same moment. Nothing here is rolled back. */
 @SpringBootTest
 @Import({TestcontainersConfiguration.class, RoomPeople.class, RoomCalls.class})
+@TestPropertySource(properties = "xove.admin-emails=admin@example.com")
 class RoomOwnerTest {
 
     @Autowired RoomPeople people;
     @Autowired RoomService rooms;
+    @Autowired AccessService access;
+    @Autowired UserService userService;
     @Autowired RoomRepository saved;
     @Autowired RoomMemberRepository members;
     @MockitoSpyBean EventPublisher events;
@@ -90,6 +96,19 @@ class RoomOwnerTest {
             assertThat(seen.role()).as("round %d", round).isEqualTo(role);
             assertThat(seen.favorite()).as("round %d", round).isEqualTo(favorite);
         }
+    }
+
+    @RepeatedTest(5)
+    void someoneRemovedFromXoveWhileMakingARoomIsInNone() throws Exception {
+        User duda = people.member("Duda");
+        User admin = userService.recordGoogleLogin("sub-admin", "admin@example.com", "Admin", null);
+
+        atOnce(() -> rooms.create(duda, "Dela", false), () -> {
+            access.removeMember(duda.getCode(), admin);
+            return null;
+        });
+
+        assertThat(rooms.mine(duda)).isEmpty();
     }
 
     private List<String> who(Role role) {
