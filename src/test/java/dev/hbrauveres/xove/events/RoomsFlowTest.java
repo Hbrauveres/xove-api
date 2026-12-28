@@ -98,7 +98,7 @@ class RoomsFlowTest {
         await().atMost(KAFKA).until(() -> anas.ofRooms().size() == 3 && bias.ofRooms().size() == 2);
         String now = "room.updated {\"room\":{\"code\":\"" + room + "\",\"name\":\"Depois\",\"picture\":null,"
                 + "\"role\":\"OWNER\",\"favorite\":false,\"asking\":false,"
-                + "\"people\":0,\"live\":false}}";
+                + "\"asks\":0,\"people\":0,\"live\":false}}";
         assertThat(anas.ofRooms()).containsExactly(now, "members.changed {\"code\":\"" + room + "\"}", now);
         assertThat(bias.ofRooms()).containsOnly("room.gone {\"code\":\"" + room + "\"}");
     }
