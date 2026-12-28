@@ -24,7 +24,7 @@ flowchart LR
 | **Kafka** | Carries the API's events, from the part that changed something to the event streams of the open pages ([Events](events.md)) | [Apache Kafka](https://kafka.apache.org), one single-node broker per environment, no volume |
 | **PostgreSQL** | Users, their profiles and images, access requests, sessions | PostgreSQL 17; the schema is the API's ([Data model](data-model.md)), applied by Flyway when it starts |
 | **LiveKit** | Receives each screen and camera once and forwards it to every viewer | A self-hosted [LiveKit](https://livekit.io) server (a WebRTC SFU), one per environment |
-| **Reverse proxy** | HTTPS certificates; sends `/api/*` to the API and everything else to the web app | Caddy |
+| **Reverse proxy** | HTTPS certificates; sends `/api/*`, and the links to an invite (`/i/*`) and a room (`/r/*`), to the API and everything else to the web app | Caddy |
 
 The database and Kafka are reachable only by the API, each on its own private network; only the proxy and LiveKit's media ports face the internet.
 

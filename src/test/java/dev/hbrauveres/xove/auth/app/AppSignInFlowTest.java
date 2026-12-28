@@ -388,6 +388,8 @@ class AppSignInFlowTest {
         assertThat(page.headers().firstValue("Content-Security-Policy").orElseThrow())
                 .contains("default-src 'none'", "frame-ancestors 'none'", "script-src 'nonce-" + script.group(1) + "'");
         assertThat(page.body()).doesNotContain("{{");
+        // A reload never gives Google's answer again.
+        assertThat(page.body()).contains("data-does=\"OPENS_ONCE\"");
     }
 
     // The steps

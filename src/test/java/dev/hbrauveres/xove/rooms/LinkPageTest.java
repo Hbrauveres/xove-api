@@ -1,5 +1,6 @@
 package dev.hbrauveres.xove.rooms;
 
+import static java.util.stream.Collectors.joining;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -80,8 +81,11 @@ class LinkPageTest {
 
     /** Without what changes every time, and without the code itself. */
     private String page(String kind, String code) throws Exception {
-        return open(kind + code).getContentAsString()
-                .replaceAll("nonce=\"[^\"]+\"", "").replace(code, "CODE").replace(Codes.written(code), "CODE");
+        var answer = open(kind + code);
+        String headers = answer.getHeaderNames().stream().sorted()
+                .map(name -> name + ": " + answer.getHeaders(name) + "\n").collect(joining());
+        return (answer.getStatus() + "\n" + headers + answer.getContentAsString())
+                .replaceAll("nonce(=\"|-)[^\"']+", "").replace(code, "CODE").replace(Codes.written(code), "CODE");
     }
 
     private MockHttpServletResponse open(String address) throws Exception {
