@@ -50,7 +50,7 @@ The audience says who hears it: **members**, **members not admins**, the **seate
 | `room.updated` | each person in the room (app) | `room` | A room I'm in, as `GET /api/rooms` answers: I made it, came into it, or its name, picture, asking, my role or how many wait to be let in changed. Also my own favorite, told only to me |
 | `room.gone` | the person (app) | `code` | I'm no longer in this room: I left, was taken out, or it was deleted |
 | `room.asked` | the room's owner and each moderator (app) | `code`, `name`, `asker` (`code`, `name`, `picture`) | Someone asks to join a room I look after |
-| `room.answered` | who asked (app) | `code`, `name`, `in` | The answer: whether I'm in that room now |
+| `room.answered` | who asked (app) | `code`, `name`, `in` | The answer: whether I'm in that room now. Also a no when the room is deleted |
 | `room.now` | the room's members (app) | `code`, `people`, `live` | How many people are in this room of mine, and whether someone is live |
 | `members.changed` | each person in the room (app) | `code` | Who is in it, or a role, changed: read its members again. Always after `room.updated` |
 | `member.removed` | admins | `code` | A member was removed |

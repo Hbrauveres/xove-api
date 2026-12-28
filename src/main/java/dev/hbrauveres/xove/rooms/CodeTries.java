@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 import org.springframework.http.HttpHeaders;
@@ -33,15 +34,24 @@ public class CodeTries {
 
     /** Does what the code is for, unless this person or this address tried too many. */
     public <T> T trying(User me, HttpServletRequest request, Supplier<T> work) {
-        List<String> keys = List.of("person " + me.getCode(), "address " + VisitorAddress.of(request));
-        keys.forEach(key -> limit.next(key).ifPresent(next -> {
-            throw new TooMany(next);
-        }));
+        // Counted before, so many sent at once never pass together, and given back when the code exists.
+        List<String> counted = new ArrayList<>();
+        boolean wrong = false;
         try {
+            for (String key : List.of("person " + me.getCode(), "address " + VisitorAddress.of(request))) {
+                limit.take(key).ifPresent(next -> {
+                    throw new TooMany(next);
+                });
+                counted.add(key);
+            }
             return work.get();
-        } catch (UnknownCode wrong) {
-            keys.forEach(limit::take);
-            throw wrong;
+        } catch (UnknownCode unknown) {
+            wrong = true;
+            throw unknown;
+        } finally {
+            if (!wrong) {
+                counted.forEach(limit::giveBack);
+            }
         }
     }
 

@@ -142,9 +142,10 @@ To join the video room, a browser needs a token the API signs (`LiveKitTokens`),
 ### Ways into a room
 
 - **An invite lets one person in, once**, however many use it at the same moment: whoever uses it holds the room first. `InviteRaceTest`.
-- **It shows the room's name, its picture and who invites, and nothing else**: not even the room's code. The fixed link shows the first two, only while people can ask to join; otherwise it answers as a code that doesn't exist. `RoomAsksTest.withAskingOffTheLinkIsLikeOneThatOpensNothing`.
-- **Trying codes is slowed down** (`CodeTries`): 10 that don't exist in a minute, for each person and each address, and then 429. `RoomInvitesTest.whoTriesManyCodesWaitsAndTheOthersDont`.
-- **Nobody keeps a way back:** the unused invites of whoever stops being an owner or a moderator, or leaves, are revoked at that moment. `RoomInvitesTest.whoNoLongerLooksAfterTheRoomCantComeBackWithTheirOwn`.
+- **It shows the room's name, its picture and who invites, and nothing else**: not even the room's code. The fixed link shows the first two, only while people can ask to join; otherwise it answers as a code that doesn't exist, except to who is in the room or already waits. `RoomAsksTest.withAskingOffTheLinkIsLikeOneThatOpensNothing`.
+- **Trying codes is slowed down** (`CodeTries`): 10 that don't exist in a minute, for each person and each address, and then 429. Each is counted before it's looked up, so many at once don't pass either. `RoomInvitesTest.whoTriesManyCodesWaitsAndTheOthersDont`.
+- **Nobody keeps a way back:** the unused invites of whoever stops being an owner or a moderator, or leaves, are revoked at that moment, and nobody is ever shown the code of someone else's. `RoomInvitesTest.whoNoLongerLooksAfterTheRoomCantComeBackWithTheirOwn`, `anothersInviteShowsNoCodeSoNobodyKeepsAWayBack`.
+- **Of two decisions at once only one counts**: an admin's yes and another's no, an invite used and revoked, someone let in and removed from Xovê. `InviteRaceTest`.
 
 ## LiveKit webhooks
 

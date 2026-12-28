@@ -17,6 +17,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     Optional<User> findByCode(String code);
 
+    /** Only the id: the person is read once they're held. */
+    @Query("select u.id from User u where u.code = :code")
+    Optional<UUID> idOf(String code);
+
     /**
      * The person, held until the transaction ends: someone being removed from Xovê and what they're
      * doing at that moment take turns.

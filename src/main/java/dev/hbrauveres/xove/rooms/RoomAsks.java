@@ -15,7 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * A room's fixed link, its own code, and asking to join by it (workspace spec 0449). While asking is off
- * it's the same as a room that doesn't exist, to everyone who isn't in it.
+ * it's the same as a room that doesn't exist, to everyone who isn't in it or already waits.
  */
 @Service
 public class RoomAsks {
@@ -63,10 +63,11 @@ public class RoomAsks {
 
     private Door doorOf(Room room, User me) {
         boolean mine = rooms.isIn(room, me);
-        if (!mine && !room.isAsking()) {
+        var ask = asks.findById(new RoomMember.Key(room.getId(), me.getId()));
+        // Asking may be turned off while someone waits: they still see that they do.
+        if (!mine && !room.isAsking() && ask.filter(RoomAsk::isWaiting).isEmpty()) {
             throw UnknownCode.room();
         }
-        var ask = asks.findById(new RoomMember.Key(room.getId(), me.getId()));
         return new Door(room.getName(), room.pictureAt("/api/doors/" + room.getCode() + "/picture"),
                 mine ? room.getCode() : null, ask.filter(RoomAsk::isWaiting).isPresent(),
                 ask.map(a -> a.again(clock.instant())).orElse(null));

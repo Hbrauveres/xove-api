@@ -66,6 +66,7 @@ class RoomInvite {
         this.endsAt = endsAt;
     }
 
+    UUID getId() { return id; }
     String getCode() { return code; }
     UUID getRoomId() { return roomId; }
     UUID getMadeBy() { return madeBy; }

@@ -8,6 +8,7 @@ import com.jayway.jsonpath.JsonPath;
 import dev.hbrauveres.xove.user.User;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
@@ -20,8 +21,10 @@ import org.springframework.web.context.WebApplicationContext;
 public class RoomCalls {
 
     private final MockMvc mvc;
+    private final JdbcTemplate db;
 
-    RoomCalls(WebApplicationContext context) {
+    RoomCalls(WebApplicationContext context, JdbcTemplate db) {
+        this.db = db;
         this.mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
     }
 
@@ -78,6 +81,12 @@ public class RoomCalls {
         String answer = post(by, "/" + room + "/invites", "{\"lasts\":\"" + lasts + "\"}")
                 .andReturn().getResponse().getContentAsString();
         return JsonPath.read(answer, "$.code");
+    }
+
+    /** By its id, which its list gives to everyone who looks after the room. */
+    public ResultActions revoke(User who, String room, String invite) throws Exception {
+        String id = db.queryForObject("select id::text from room_invites where code = ?", String.class, invite);
+        return delete(who, "/" + room + "/invites/" + id);
     }
 
     private static org.springframework.test.web.servlet.request.RequestPostProcessor as(User me) {

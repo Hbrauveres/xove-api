@@ -28,6 +28,10 @@ interface RoomInviteRepository extends JpaRepository<RoomInvite, UUID> {
 
     Optional<RoomInvite> findByHeldBy(UUID person);
 
+    @Modifying
+    @Query("update RoomInvite i set i.heldBy = null where i.heldBy = :person")
+    void letGoOf(UUID person);
+
     /** The newest first. */
     @Query("""
             select new dev.hbrauveres.xove.rooms.RoomInviteRepository$Row(

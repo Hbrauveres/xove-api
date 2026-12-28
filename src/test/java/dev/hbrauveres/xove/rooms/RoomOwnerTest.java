@@ -1,5 +1,6 @@
 package dev.hbrauveres.xove.rooms;
 
+import static dev.hbrauveres.xove.rooms.AtOnce.atOnce;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -9,10 +10,6 @@ import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.user.User;
 import dev.hbrauveres.xove.user.UserService;
 import java.util.List;
-import java.util.concurrent.Callable;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.Executors;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
@@ -114,26 +111,5 @@ class RoomOwnerTest {
     private List<String> who(Role role) {
         return members.of(saved.findByCode(room).orElseThrow().getId()).stream()
                 .filter(row -> row.role() == role).map(RoomMemberRepository.Row::name).toList();
-    }
-
-    /** Both start together; how many weren't refused. */
-    private static long atOnce(Callable<?> one, Callable<?> other) throws Exception {
-        CyclicBarrier start = new CyclicBarrier(2);
-        try (var threads = Executors.newFixedThreadPool(2)) {
-            var running = Stream.of(one, other).map(work -> threads.submit(() -> {
-                start.await();
-                try {
-                    work.call();
-                    return 1L;
-                } catch (org.springframework.web.server.ResponseStatusException refused) {
-                    return 0L;
-                }
-            })).toList();
-            long done = 0;
-            for (var each : running) {
-                done += each.get();
-            }
-            return done;
-        }
     }
 }

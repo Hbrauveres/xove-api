@@ -4,6 +4,7 @@ import dev.hbrauveres.xove.auth.CurrentUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
@@ -36,7 +37,8 @@ public class RoomInvitesController {
     }
 
     @Operation(summary = "A room's invites, the newest first",
-            description = "Its owner and moderators. Those that ended or were revoked go after 30 days.")
+            description = "Its owner and moderators. Each one's code is only for whoever made it. Those that ended or "
+                    + "were revoked over 30 days ago go when the next one is made.")
     @ApiResponse(responseCode = "200", description = "OK")
     @ApiResponse(responseCode = "403", description = "My role doesn't allow it")
     @ApiResponse(responseCode = "404", description = "Not a room of mine")
@@ -64,7 +66,7 @@ public class RoomInvitesController {
     @ApiResponse(responseCode = "409", description = "Someone already used it")
     @DeleteMapping("/invites/{invite}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void revoke(@AuthenticationPrincipal OidcUser google, @PathVariable String room, @PathVariable String invite) {
+    public void revoke(@AuthenticationPrincipal OidcUser google, @PathVariable String room, @PathVariable UUID invite) {
         invites.revoke(currentUser.member(google), room, invite);
     }
 

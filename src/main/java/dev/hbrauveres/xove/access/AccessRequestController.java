@@ -43,8 +43,14 @@ public class AccessRequestController {
                               @RequestBody(required = false) NewAccessRequest body,
                               HttpServletRequest request) {
         User me = currentUser.from(google);
+        String message = body == null ? null : body.message();
+        String invite = body == null ? null : body.invite();
+        if (invite == null || invite.isBlank()) {
+            accessService.requestAccess(me, message, null);
+            return;
+        }
         tries.trying(me, request, () -> {
-            accessService.requestAccess(me, body == null ? null : body.message(), body == null ? null : body.invite());
+            accessService.requestAccess(me, message, invite);
             return null;
         });
     }

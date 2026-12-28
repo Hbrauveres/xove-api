@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,12 +45,14 @@ public class RoomInvites {
     /**
      * An invite, for whoever looks after the room.
      *
+     * @param id     what it's revoked by
+     * @param code   only for whoever made it: another one could keep it and come back with it once taken out
      * @param state  {@code OPEN}, {@code WAITING} (with someone's request for access), {@code USED},
      *               {@code ENDED} or {@code REVOKED}
      * @param by     who made it, or null
      * @param usedBy who came in with it, or null
      */
-    public record InviteView(String code, String state, Person by, Instant madeAt, Instant endsAt, Person usedBy,
+    public record InviteView(UUID id, String code, String state, Person by, Instant madeAt, Instant endsAt, Person usedBy,
                              Instant usedAt) {
     }
 
@@ -76,7 +79,7 @@ public class RoomInvites {
 
     @Transactional(readOnly = true)
     List<InviteView> of(User me, String code) {
-        return viewsOf(rooms.seen(me, code, RoomAction.INVITE));
+        return viewsOf(rooms.seen(me, code, RoomAction.INVITE), me);
     }
 
     @Transactional
@@ -93,14 +96,14 @@ public class RoomInvites {
         }
         invites.saveAndFlush(new RoomInvite(drawn, room.getId(), me.getId(), now, now.plus(lasts.time)));
         String made = drawn;
-        return viewsOf(room).stream().filter(invite -> invite.code().equals(made)).findFirst().orElseThrow();
+        return viewsOf(room, me).stream().filter(invite -> made.equals(invite.code())).findFirst().orElseThrow();
     }
 
     /** Revoked again, or once it ended, it stays as it was. */
     @Transactional
-    void revoke(User me, String code, String invite) {
+    void revoke(User me, String code, UUID invite) {
         Room room = rooms.held(me, code, RoomAction.INVITE);
-        RoomInvite it = Codes.read(invite).flatMap(invites::findByCode).filter(i -> i.getRoomId().equals(room.getId()))
+        RoomInvite it = invites.findById(invite).filter(i -> i.getRoomId().equals(room.getId()))
                 .orElseThrow(UnknownCode::invite);
         switch (it.state(clock.instant())) {
             case USED -> throw new ResponseStatusException(HttpStatus.CONFLICT, "Someone already used this invite.");
@@ -146,6 +149,8 @@ public class RoomInvites {
     @Transactional
     public void holdFor(User person, String invite) {
         held(invite);
+        // One of an earlier request that was never let go, if there is.
+        invites.letGoOf(person.getId());
         usable(invite, person).holdFor(person.getId());
         invites.flush();
     }
@@ -196,9 +201,10 @@ public class RoomInvites {
         }
     }
 
-    private List<InviteView> viewsOf(Room room) {
+    private List<InviteView> viewsOf(Room room, User me) {
         Instant now = clock.instant();
-        return invites.of(room.getId()).stream().map(row -> new InviteView(row.invite().getCode(),
+        return invites.of(room.getId()).stream().map(row -> new InviteView(row.invite().getId(),
+                me.getId().equals(row.invite().getMadeBy()) ? row.invite().getCode() : null,
                 row.invite().state(now).name(), Person.of(row.byCode(), row.byName(), row.byPicture()),
                 row.invite().getMadeAt(), row.invite().getEndsAt(),
                 Person.of(row.usedCode(), row.usedName(), row.usedPicture()), row.invite().getUsedAt())).toList();

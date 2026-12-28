@@ -240,7 +240,9 @@ public class RoomService {
     /** Someone who no longer looks after a room could come back with an invite they kept: theirs are revoked. */
     private void noInvitesUnless(Role role, Room room, UUID person) {
         if (role == null || !RoomAction.INVITE.allowedTo(role)) {
-            invites.unusedOf(room.getId(), person).forEach(invite -> invite.revoke(clock.instant()));
+            invites.unusedOf(room.getId(), person).stream()
+                    .filter(invite -> invite.state(clock.instant()) != RoomInvite.State.ENDED)
+                    .forEach(invite -> invite.revoke(clock.instant()));
         }
     }
 
@@ -321,6 +323,9 @@ public class RoomService {
 
     private void delete(Room room) {
         tell(room, peopleIn(room), false);
+        // Whoever waits to be let in never will be.
+        asks.waiting(room.getId()).forEach(one ->
+                events.publish(new XoveEvent.RoomAnswered(one.code(), room.getCode(), room.getName(), false)));
         onceSaved(() -> live.close(room.getCode()));
         // Its members and its picture go with it, in the database.
         rooms.delete(room);

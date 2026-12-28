@@ -1,5 +1,6 @@
 package dev.hbrauveres.xove.rooms;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
@@ -62,7 +63,7 @@ class RoomInvitesTest {
                 .andExpect(jsonPath("$[0].by.name").value("Bia")).andExpect(jsonPath("$[0].usedBy.name").value("Gui"));
         use(people.member("Leo"), invite).andExpect(status().isGone())
                 .andExpect(jsonPath("$.detail").value(containsString("already used")));
-        calls.delete(ana, "/" + room + "/invites/" + invite).andExpect(status().isConflict());
+        calls.revoke(ana, room, invite).andExpect(status().isConflict());
     }
 
     @Test
@@ -72,7 +73,7 @@ class RoomInvitesTest {
         db.update("update room_invites set ends_at = now() - interval '1 minute' where code = ?", ended);
         saved.clear();
         String revoked = calls.invite(ana, room, "WEEK");
-        calls.delete(bia, "/" + room + "/invites/" + revoked).andExpect(status().isNoContent());
+        calls.revoke(bia, room, revoked).andExpect(status().isNoContent());
 
         for (String way : new String[] {"GET", "POST"}) {
             String more = way.equals("GET") ? "" : "/use";
@@ -103,10 +104,10 @@ class RoomInvitesTest {
             var refused = other == caio ? status().isForbidden() : status().isNotFound();
             calls.get(other, "/" + room + "/invites").andExpect(refused);
             calls.post(other, "/" + room + "/invites", "{\"lasts\":\"DAY\"}").andExpect(refused);
-            calls.delete(other, "/" + room + "/invites/" + invite).andExpect(refused);
+            calls.revoke(other, room, invite).andExpect(refused);
         }
         String another = calls.room(guest, "Outra");
-        calls.delete(guest, "/" + another + "/invites/" + invite).andExpect(status().isNotFound());
+        calls.revoke(guest, another, invite).andExpect(status().isNotFound());
         calls.post(ana, "/" + room + "/invites", "{}").andExpect(status().isBadRequest());
         calls.post(ana, "/" + room + "/invites", "{\"lasts\":\"YEAR\"}").andExpect(status().isBadRequest());
     }
@@ -123,6 +124,40 @@ class RoomInvitesTest {
         calls.delete(ana, "/" + room + "/members/" + bia.getCode()).andExpect(status().isOk());
         use(bia, again).andExpect(status().isGone());
         use(guest, anas).andExpect(status().isOk());
+    }
+
+    @Test
+    void anothersInviteShowsNoCodeSoNobodyKeepsAWayBack() throws Exception {
+        String anas = calls.invite(ana, room, "WEEK");
+        String bias = calls.invite(bia, room, "WEEK");
+
+        calls.get(bia, "/" + room + "/invites").andExpect(jsonPath("$[0].code").value(bias))
+                .andExpect(jsonPath("$[1].code").isEmpty()).andExpect(jsonPath("$[1].id").isNotEmpty());
+        calls.revoke(bia, room, anas).andExpect(status().isNoContent());
+        use(guest, anas).andExpect(status().isGone());
+    }
+
+    @Test
+    void whoLeavesTakesTheirInvitesButOnesThatEndedStayEnded() throws Exception {
+        String ended = calls.invite(bia, room, "HOUR");
+        saved.flush();
+        db.update("update room_invites set ends_at = now() - interval '1 minute' where code = ?", ended);
+        saved.clear();
+        String open = calls.invite(bia, room, "HOUR");
+        calls.post(bia, "/" + room + "/leave", null).andExpect(status().isNoContent());
+
+        use(guest, open).andExpect(jsonPath("$.detail").value(containsString("revoked")));
+        use(guest, ended).andExpect(jsonPath("$.detail").value(containsString("ended")));
+    }
+
+    @Test
+    void theyLastWhatWasChosen() throws Exception {
+        for (String lasts : new String[] {"HOUR", "DAY", "WEEK"}) {
+            calls.invite(ana, room, lasts);
+        }
+        saved.flush();
+        assertThat(db.queryForList("select (extract(epoch from ends_at - made_at) / 3600)::int from room_invites "
+                + "order by ends_at - made_at", Integer.class)).containsExactly(1, 24, 168);
     }
 
     @Test
@@ -145,7 +180,7 @@ class RoomInvitesTest {
         calls.get(stranger, "/" + room + "/picture").andExpect(status().isForbidden());
         use(stranger, invite).andExpect(status().isForbidden());
 
-        calls.delete(ana, "/" + room + "/invites/" + invite);
+        calls.revoke(ana, room, invite);
         calls.api(stranger, "GET", "/api/invites/" + invite + "/picture", null).andExpect(status().isGone());
     }
 
@@ -158,7 +193,18 @@ class RoomInvitesTest {
 
         from("2.2.2.2", guest, invite).andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"));
         from("1.1.1.1", people.member("Leo"), invite).andExpect(status().isTooManyRequests());
+        // The other doors count together with this one.
+        use(guest, invite).andExpect(status().isTooManyRequests());
+        calls.api(guest, "GET", "/api/doors/" + room, null).andExpect(status().isTooManyRequests());
         from("2.2.2.2", people.member("Rui"), invite).andExpect(status().isOk());
+    }
+
+    @Test
+    void codesThatExistDontCount() throws Exception {
+        String invite = calls.invite(ana, room, "DAY");
+        for (int i = 0; i < CodeTries.WRONG + 5; i++) {
+            from("3.3.3.3", guest, invite).andExpect(status().isOk());
+        }
     }
 
     @Test

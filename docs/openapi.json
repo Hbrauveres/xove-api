@@ -2690,7 +2690,7 @@
     },
     "/api/rooms/{room}/invites" : {
       "get" : {
-        "description" : "Its owner and moderators. Those that ended or were revoked go after 30 days.",
+        "description" : "Its owner and moderators. Each one's code is only for whoever made it. Those that ended or were revoked over 30 days ago go when the next one is made.",
         "operationId" : "invites",
         "parameters" : [ {
           "in" : "path",
@@ -2836,7 +2836,8 @@
           "name" : "invite",
           "required" : true,
           "schema" : {
-            "type" : "string"
+            "type" : "string",
+            "format" : "uuid"
           }
         } ],
         "responses" : {
@@ -4319,6 +4320,10 @@
           "endsAt" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
           },
           "madeAt" : {
             "type" : "string",

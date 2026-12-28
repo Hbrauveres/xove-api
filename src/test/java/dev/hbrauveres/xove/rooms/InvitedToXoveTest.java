@@ -81,9 +81,34 @@ class InvitedToXoveTest {
     }
 
     @Test
+    void aNewRequestLetsGoOfTheInviteOfAnOldOne() throws Exception {
+        request(nina, invite);
+        access.decline(nina.getCode(), admin);
+        saved.flush();
+        // As an older API leaves it, which knows nothing of invites.
+        db.update("update room_invites set held_by = ? where code = ?", nina.getId(), invite);
+        saved.clear();
+
+        request(nina, calls.invite(ana, room, "DAY")).andExpect(status().isCreated());
+        saved.flush();
+        saved.clear();
+        use(people.member("Leo")).andExpect(status().isOk());
+    }
+
+    @Test
+    void otherPeoplesWrongCodesNeverStopSomeoneWithoutAnInvite() throws Exception {
+        for (int i = 0; i < CodeTries.WRONG; i++) {
+            calls.api(ana, "GET", "/api/invites/00000000", null);
+        }
+
+        request(nina, invite).andExpect(status().isTooManyRequests());
+        request(nina, "").andExpect(status().isCreated());
+    }
+
+    @Test
     void revokedOrWithItsRoomGoneTheyStillGetIntoXove() throws Exception {
         request(nina, invite);
-        calls.delete(ana, "/" + room + "/invites/" + invite).andExpect(status().isNoContent());
+        calls.revoke(ana, room, invite).andExpect(status().isNoContent());
         User rui = people.stranger("Rui");
         String another = calls.room(ana, "Outra");
         request(rui, calls.invite(ana, another, "DAY")).andExpect(status().isCreated());
@@ -100,7 +125,7 @@ class InvitedToXoveTest {
 
     @Test
     void oneThatCantBeUsedSaysWhyAndWithoutOneTheyAskAsBefore() throws Exception {
-        calls.delete(ana, "/" + room + "/invites/" + invite);
+        calls.revoke(ana, room, invite);
         request(nina, invite).andExpect(status().isGone());
         request(nina, "00000000").andExpect(status().isNotFound());
         request(nina, "").andExpect(status().isCreated());

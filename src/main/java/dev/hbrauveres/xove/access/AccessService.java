@@ -45,7 +45,9 @@ public class AccessService {
 
     /** {@code invite}: the room invite they came with, or null. It waits with them, for them only. */
     @Transactional
-    public void requestAccess(User user, String message, String invite) {
+    public void requestAccess(User me, String message, String invite) {
+        // Held and read again: the same request can be sent twice at once.
+        User user = users.hold(me.getId()).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         if (user.getStatus() == UserStatus.MEMBER) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You already have access");
         }
@@ -59,8 +61,6 @@ public class AccessService {
         }
 
         if (invite != null && !invite.isBlank()) {
-            // The person first and then the room, as everywhere.
-            users.hold(user.getId());
             invites.holdFor(user, invite);
         }
         AccessRequest request = requests.save(new AccessRequest(user, cleaned == null || cleaned.isEmpty() ? null : cleaned));
@@ -122,7 +122,8 @@ public class AccessService {
     /** A person has at most one pending request, so their code names it. */
     private void decide(String code, User admin, AccessRequestStatus decision, UserStatus newUserStatus) {
         requireAdmin(admin);
-        User person = Codes.read(code).flatMap(users::findByCode)
+        // Held before anything about them is read, so of two admins at once only one decides.
+        User person = Codes.read(code).flatMap(users::idOf).flatMap(users::hold)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such request"));
         AccessRequest request = requests.findByUserIdAndStatus(person.getId(), AccessRequestStatus.PENDING)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "This request was already decided"));

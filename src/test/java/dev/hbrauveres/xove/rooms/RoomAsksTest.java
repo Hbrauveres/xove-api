@@ -31,6 +31,7 @@ class RoomAsksTest {
 
     @Autowired RoomPeople people;
     @Autowired RoomCalls calls;
+    @Autowired RoomService rooms;
     @Autowired CodeTries tries;
     @Autowired JdbcTemplate db;
     @Autowired EntityManager saved;
@@ -89,7 +90,7 @@ class RoomAsksTest {
         calls.get(ana, "/" + room + "/asks").andExpect(jsonPath("$", hasSize(0)));
 
         saved.flush();
-        db.update("update room_asks set turned_away_at = now() - interval '25 hours'");
+        db.update("update room_asks set turned_away_at = now() - interval '25 hours' where user_id = ?", guest.getId());
         saved.clear();
         door(guest).andExpect(jsonPath("$.again").isEmpty());
         ask(guest, null).andExpect(status().isOk());
@@ -107,6 +108,33 @@ class RoomAsksTest {
         ask(guest, null).andExpect(status().isNotFound());
         calls.api(guest, "GET", "/api/doors/" + room + "/picture", null).andExpect(status().isNotFound());
         door(caio).andExpect(status().isOk()).andExpect(jsonPath("$.room").value(room));
+    }
+
+    @Test
+    void whoAlreadyWaitsStillSeesItOnceAskingIsOff() throws Exception {
+        ask(guest, null);
+        asking(false);
+
+        door(guest).andExpect(status().isOk()).andExpect(jsonPath("$.waiting").value(true));
+        door(people.member("Leo")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void whoWaitsHearsWhenTheRoomIsDeleted() throws Exception {
+        ask(guest, null);
+        calls.delete(ana, "/" + room).andExpect(status().isNoContent());
+
+        assertThat(told(XoveEvent.RoomAnswered.class))
+                .containsExactly(new XoveEvent.RoomAnswered(guest.getCode(), room, "Sofá", false));
+    }
+
+    @Test
+    void whoIsNoLongerOnXoveNoLongerWaits() throws Exception {
+        ask(guest, null);
+        rooms.leaveAll(guest);
+
+        calls.get(ana, "/" + room + "/asks").andExpect(jsonPath("$", hasSize(0)));
+        calls.get(ana, "").andExpect(jsonPath("$[0].asks").value(0));
     }
 
     @Test
