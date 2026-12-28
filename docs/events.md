@@ -6,7 +6,7 @@ How the API tells the open pages what changed, the moment it changes, with no pa
 
 `GET /api/events`, signed in, answers `text/event-stream` and never ends:
 
-1. **`snapshot`** first: everything this person may see now, the same as the old reads (`me`, `seat`, `room`, `admin`). A page applies it whole.
+1. **`snapshot`** first: everything this person may see now, the same as the old reads (`me`, `seat`, `room`, `admin`), and the rooms they're in (`rooms`). A page applies it whole.
 2. Then **one event per change**, each named (`event: <type>`) with its JSON (`data: …`). An event describes a state, not a step ("this stream has these settings", "this person left"), so applying one twice does no harm.
 3. **A comment** (`:`) every 25 seconds while nothing happens, so no proxy takes a quiet stream for a dead one.
 
@@ -20,7 +20,7 @@ The audience says who hears it: **members**, **members not admins**, the **seate
 
 | Event | Audience | Data | Says |
 | --- | --- | --- | --- |
-| `snapshot` | the stream's person | `me`, `seat`, `room`, `admin` | Everything they may see now; first on every stream |
+| `snapshot` | the stream's person | `me`, `seat`, `room`, `admin`, `rooms` | Everything they may see now; first on every stream |
 | `stream.updated` | members | `kind`, `code`, `name`, `picture`, `since`, `settings` | This stream is live, with these settings |
 | `stream.ended` | members | `code`, `kind` | This stream ended |
 | `seats.updated` | members | `total`, `taken`, `waiting` | How full the room is |
@@ -37,6 +37,9 @@ The audience says who hears it: **members**, **members not admins**, the **seate
 | `access.requested` | admins | `request` | Someone asks for access |
 | `access.decided` | admins | `code` | Their request was approved or declined |
 | `member.added` | admins | `member` | Someone became a member |
+| `room.updated` | each person in the room | `room` | A room I'm in, as `GET /api/rooms` answers: I made it, came into it, or its name, picture, asking or my role changed. Also my own favorite, told only to me |
+| `room.gone` | the person | `code` | I'm no longer in this room: I left, was taken out, or it was deleted |
+| `members.changed` | each person in the room | `code` | Who is in it, or a role, changed: read its members again |
 | `member.removed` | admins | `code` | A member was removed |
 
 `EventsDocTest` checks this table names every event the code has, and only those.

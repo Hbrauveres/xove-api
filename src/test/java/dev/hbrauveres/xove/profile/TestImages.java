@@ -7,14 +7,14 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 /** Images made in the test, some carrying something the API must not keep. */
-final class TestImages {
+public final class TestImages {
 
     static final String SECRET = "GPS 38.7223 -9.1393 SECRET";
 
     private TestImages() {
     }
 
-    static byte[] png(int width, int height, boolean transparent) {
+    public static byte[] png(int width, int height, boolean transparent) {
         var image = new BufferedImage(width, height, transparent ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
         var g = image.createGraphics();
         g.setColor(transparent ? new Color(200, 40, 40, 120) : new Color(200, 40, 40));

@@ -59,6 +59,19 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `POST /api/streams/{kind}/settings` | Its person | Changes my stream's quality and mode |
 | `POST /api/streams/{kind}/stop` | Members | Ends my stream of that kind |
 | `PUT /api/streams/watching` | Members | What's on my stage |
+| `GET /api/rooms` | Members | The rooms I'm in, with my role in each, whether it's a favorite of mine, and whether people can ask to join |
+| `POST /api/rooms` | Members | Creates a room (201): `name`, by a person's name's rules, and `asking`. I'm its owner |
+| `PUT /api/rooms/{room}` | Its owner | Changes the name, or whether people can ask to join; what's left out stays |
+| `DELETE /api/rooms/{room}` | Its owner | Deletes it, for everyone in it (204) |
+| `GET /api/rooms/{room}/picture` | In the room | Its picture |
+| `PUT /api/rooms/{room}/picture` | Its owner | A new picture, cut from the photo at the crop (`x`, `y`, `w`, `h`); the photo isn't kept |
+| `DELETE /api/rooms/{room}/picture` | Its owner | Removes it |
+| `PUT /api/rooms/{room}/favorite` | In the room | My own mark on the room (`on`); nobody else sees it |
+| `GET /api/rooms/{room}/members` | In the room | Who is in it, with their roles, the longest first |
+| `PUT /api/rooms/{room}/members/{person}` | Its owner | Makes them a `MODERATOR` or a `MEMBER` |
+| `DELETE /api/rooms/{room}/members/{person}` | Its owner | Takes them out |
+| `POST /api/rooms/{room}/owner` | Its owner | Hands the room over to someone in it (`code`); I become a moderator |
+| `POST /api/rooms/{room}/leave` | In the room, but its owner | Leaves for good (204); 409 for the owner, who hands it over or deletes it first |
 | `POST /api/livekit/token` | Members with a seat | A token to join the video room |
 | `POST /api/livekit/webhook` | LiveKit | The video room's events |
 

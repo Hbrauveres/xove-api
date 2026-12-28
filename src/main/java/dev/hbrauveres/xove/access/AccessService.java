@@ -3,6 +3,7 @@ package dev.hbrauveres.xove.access;
 import dev.hbrauveres.xove.config.XoveProperties;
 import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.events.XoveEvent;
+import dev.hbrauveres.xove.rooms.RoomService;
 import dev.hbrauveres.xove.user.Codes;
 import dev.hbrauveres.xove.user.User;
 import dev.hbrauveres.xove.user.UserRepository;
@@ -26,9 +27,12 @@ public class AccessService {
     private final XoveProperties properties;
     private final FindByIndexNameSessionRepository<? extends Session> sessions;
     private final EventPublisher events;
+    private final RoomService rooms;
 
     public AccessService(AccessRequestRepository requests, UserRepository users, XoveProperties properties,
-                         FindByIndexNameSessionRepository<? extends Session> sessions, EventPublisher events) {
+                         FindByIndexNameSessionRepository<? extends Session> sessions, EventPublisher events,
+                         RoomService rooms) {
+        this.rooms = rooms;
         this.events = events;
         this.requests = requests;
         this.users = users;
@@ -96,6 +100,7 @@ public class AccessService {
         }
         member.changeStatus(UserStatus.NONE);
         users.save(member);
+        rooms.leaveAll(member);
         events.publish(new XoveEvent.AccessUpdated(member.getCode(), UserStatus.NONE));
         events.publish(new XoveEvent.MemberRemoved(member.getCode()));
 

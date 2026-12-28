@@ -1,0 +1,41 @@
+package dev.hbrauveres.xove.rooms;
+
+import java.util.List;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+
+interface RoomMemberRepository extends JpaRepository<RoomMember, RoomMember.Key> {
+
+    /** Someone in a room, with what the room shows of them. */
+    record Row(UUID userId, String code, String name, int pictureVersion, Role role, boolean favorite,
+               java.time.Instant since) {
+    }
+
+    /** A room someone is in, with what it is to them. */
+    record Mine(Room room, Role role, boolean favorite) {
+    }
+
+    /** Who is in the room, the longest first. */
+    @Query("""
+            select new dev.hbrauveres.xove.rooms.RoomMemberRepository$Row(
+                u.id, u.code, u.name, u.pictureVersion, m.role, m.favorite, m.since)
+            from RoomMember m join User u on u.id = m.userId
+            where m.roomId = :room
+            order by m.since, u.code
+            """)
+    List<Row> of(UUID room);
+
+    /** The rooms this person is in, the longest first. */
+    @Query("""
+            select new dev.hbrauveres.xove.rooms.RoomMemberRepository$Mine(r, m.role, m.favorite)
+            from RoomMember m join Room r on r.id = m.roomId
+            where m.userId = :user
+            order by m.since, r.code
+            """)
+    List<Mine> roomsOf(UUID user);
+
+    /** Only their codes: the rooms themselves are read once they're held. */
+    @Query("select r.code from RoomMember m join Room r on r.id = m.roomId where m.userId = :user order by r.code")
+    List<String> codesOfRoomsOf(UUID user);
+}

@@ -1,0 +1,275 @@
+package dev.hbrauveres.xove.rooms;
+
+import dev.hbrauveres.xove.events.EventPublisher;
+import dev.hbrauveres.xove.events.XoveEvent;
+import dev.hbrauveres.xove.profile.PictureCut;
+import dev.hbrauveres.xove.user.Codes;
+import dev.hbrauveres.xove.user.NameRules;
+import dev.hbrauveres.xove.user.User;
+import java.time.Clock;
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * The rooms people create, who is in them and with which role (workspace spec 0169, ADR-0164).
+ *
+ * <p>Whatever changes a room, or who is in it, holds it first ({@link RoomRepository#hold}) and only then
+ * reads it, so two changes at once never undo each other and a room always has exactly one owner. Someone who isn't in a room gets the same answer as for one that
+ * doesn't exist. Every change is told to the room's members, each with their own view of it.
+ */
+@Service
+public class RoomService {
+
+    private final RoomRepository rooms;
+    private final RoomMemberRepository members;
+    private final RoomPictureRepository pictures;
+    private final Codes codes;
+    private final Clock clock;
+    private final EventPublisher events;
+
+    RoomService(RoomRepository rooms, RoomMemberRepository members, RoomPictureRepository pictures, Codes codes,
+                Clock clock, EventPublisher events) {
+        this.rooms = rooms;
+        this.members = members;
+        this.pictures = pictures;
+        this.codes = codes;
+        this.clock = clock;
+        this.events = events;
+    }
+
+    /** The rooms I'm in, the one I came into first first. */
+    @Transactional(readOnly = true)
+    public List<RoomView> mine(User me) {
+        return members.roomsOf(me.getId()).stream().map(m -> RoomView.of(m.room(), m.role(), m.favorite())).toList();
+    }
+
+    @Transactional
+    RoomView create(User me, String name, boolean asking) {
+        Room room = rooms.save(new Room(newCode(), NameRules.name(name), asking, clock.instant()));
+        members.save(new RoomMember(room.getId(), me.getId(), Role.OWNER, clock.instant()));
+        RoomView view = RoomView.of(room, Role.OWNER, false);
+        events.publish(new XoveEvent.RoomUpdated(me.getCode(), view));
+        return view;
+    }
+
+    /** What isn't given stays as it is. */
+    @Transactional
+    RoomView change(User me, String code, String name, Boolean asking) {
+        Inside inside = holding(me, code, RoomAction.CHANGE);
+        if (name != null) {
+            inside.room.rename(NameRules.name(name));
+        }
+        if (asking != null) {
+            inside.room.ask(asking);
+        }
+        return changed(inside);
+    }
+
+    /** Refuses who can't change the room: asked before a photo is opened, which is slow. */
+    @Transactional(readOnly = true)
+    void mayChange(User me, String code) {
+        inside(me, code, RoomAction.CHANGE);
+    }
+
+    @Transactional
+    RoomView picture(User me, String code, PictureCut cut) {
+        Inside inside = holding(me, code, RoomAction.CHANGE);
+        pictures.save(new RoomPicture(inside.room.getId(), cut.bytes(), cut.contentType()));
+        inside.room.newPicture();
+        return changed(inside);
+    }
+
+    @Transactional
+    RoomView noPicture(User me, String code) {
+        Inside inside = holding(me, code, RoomAction.CHANGE);
+        pictures.deleteById(inside.room.getId());
+        inside.room.noPicture();
+        return changed(inside);
+    }
+
+    @Transactional(readOnly = true)
+    RoomPicture pictureOf(User me, String code) {
+        return pictures.findById(inside(me, code, RoomAction.SEE).room.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No picture"));
+    }
+
+    /** My own mark on the room: nobody else hears it. */
+    @Transactional
+    RoomView favorite(User me, String code, boolean on) {
+        // Held too: the whole row is written, my role in it included.
+        Inside inside = holding(me, code, RoomAction.SEE);
+        inside.me.favorite(on);
+        events.publish(new XoveEvent.RoomUpdated(me.getCode(), inside.view()));
+        return inside.view();
+    }
+
+    @Transactional(readOnly = true)
+    List<RoomMemberView> members(User me, String code) {
+        return membersOf(inside(me, code, RoomAction.SEE).room);
+    }
+
+    @Transactional
+    List<RoomMemberView> give(User me, String code, String person, Role role) {
+        if (role == null || role == Role.OWNER) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A role is MODERATOR or MEMBER.");
+        }
+        Inside inside = holding(me, code, RoomAction.GIVE_ROLES);
+        other(inside, person).become(role);
+        members.flush();
+        tellAll(inside.room);
+        return membersOf(inside.room);
+    }
+
+    @Transactional
+    List<RoomMemberView> remove(User me, String code, String person) {
+        Inside inside = holding(me, code, RoomAction.REMOVE_MEMBER);
+        takeOut(inside.room, other(inside, person), Codes.read(person).orElseThrow());
+        return membersOf(inside.room);
+    }
+
+    /** The room goes to someone else in it, and I become a moderator. */
+    @Transactional
+    RoomView handOver(User me, String code, String person) {
+        Inside inside = holding(me, code, RoomAction.HAND_OVER);
+        RoomMember next = other(inside, person);
+        // One at a time: the database never holds two owners, not even for a moment.
+        inside.me.become(Role.MODERATOR);
+        members.flush();
+        next.become(Role.OWNER);
+        return changed(inside);
+    }
+
+    /** For good. The owner can't: the room would have none. */
+    @Transactional
+    void leave(User me, String code) {
+        Inside inside = holding(me, code, RoomAction.LEAVE);
+        takeOut(inside.room, inside.me, me.getCode());
+    }
+
+    @Transactional
+    void delete(User me, String code) {
+        delete(holding(me, code, RoomAction.DELETE).room);
+    }
+
+    /**
+     * Someone who's no longer on Xovê is in no room. A room of theirs goes to the moderator who has been
+     * in it the longest, or else to the member; with nobody else in it, it's deleted.
+     */
+    @Transactional
+    public void leaveAll(User gone) {
+        // Always in the same order, so two people going at once never wait for each other.
+        members.codesOfRoomsOf(gone.getId())
+                .forEach(code -> rooms.hold(code).ifPresent(room -> goneFrom(room, gone)));
+    }
+
+    private void goneFrom(Room room, User gone) {
+        members.findById(new RoomMember.Key(room.getId(), gone.getId())).ifPresent(member -> {
+            boolean owned = member.getRole() == Role.OWNER;
+            if (!owned) {
+                takeOut(room, member, gone.getCode());
+                return;
+            }
+            members.of(room.getId()).stream().filter(row -> row.role() != Role.OWNER)
+                    // In the order of the roles; those of one role stay in the order they came.
+                    .min(Comparator.comparing(RoomMemberRepository.Row::role))
+                    .flatMap(row -> members.findById(new RoomMember.Key(room.getId(), row.userId())))
+                    .ifPresentOrElse(next -> {
+                        members.delete(member);
+                        members.flush();
+                        next.become(Role.OWNER);
+                        members.flush();
+                        events.publish(new XoveEvent.RoomGone(gone.getCode(), room.getCode()));
+                        tellAll(room);
+                    }, () -> delete(room));
+        });
+    }
+
+    private void takeOut(Room room, RoomMember member, String person) {
+        members.delete(member);
+        members.flush();
+        events.publish(new XoveEvent.RoomGone(person, room.getCode()));
+        members.of(room.getId())
+                .forEach(row -> events.publish(new XoveEvent.MembersChanged(row.code(), room.getCode())));
+    }
+
+    private void delete(Room room) {
+        members.of(room.getId()).forEach(row -> events.publish(new XoveEvent.RoomGone(row.code(), room.getCode())));
+        // Its members and its picture go with it, in the database.
+        rooms.delete(room);
+    }
+
+    private RoomView changed(Inside inside) {
+        members.flush();
+        tellAll(inside.room);
+        return inside.view();
+    }
+
+    /** Everyone in the room hears how it is now, each with what it is to them, and to read who's in it again. */
+    private void tellAll(Room room) {
+        members.of(room.getId()).forEach(row -> {
+            events.publish(new XoveEvent.RoomUpdated(row.code(), RoomView.of(room, row.role(), row.favorite())));
+            events.publish(new XoveEvent.MembersChanged(row.code(), room.getCode()));
+        });
+    }
+
+    private List<RoomMemberView> membersOf(Room room) {
+        return members.of(room.getId()).stream().map(RoomMemberView::of).toList();
+    }
+
+    /** A room and what I am in it. */
+    private record Inside(Room room, RoomMember me) {
+
+        RoomView view() {
+            return RoomView.of(room, me.getRole(), me.isFavorite());
+        }
+    }
+
+    private Inside inside(User me, String code, RoomAction action) {
+        return allowed(me, Codes.read(code).flatMap(rooms::findByCode).orElseThrow(RoomService::noRoom), action);
+    }
+
+    private Inside holding(User me, String code, RoomAction action) {
+        return allowed(me, Codes.read(code).flatMap(rooms::hold).orElseThrow(RoomService::noRoom), action);
+    }
+
+    private Inside allowed(User me, Room room, RoomAction action) {
+        RoomMember mine = members.findById(new RoomMember.Key(room.getId(), me.getId()))
+                .orElseThrow(RoomService::noRoom);
+        if (!action.allowedTo(mine.getRole())) {
+            throw action == RoomAction.LEAVE
+                    ? new ResponseStatusException(HttpStatus.CONFLICT, "Hand the room over or delete it first.")
+                    : new ResponseStatusException(HttpStatus.FORBIDDEN, "Your role in this room doesn't allow it.");
+        }
+        return new Inside(room, mine);
+    }
+
+    /** Someone else in the room, by their code. */
+    private RoomMember other(Inside inside, String person) {
+        UUID room = inside.room.getId();
+        String code = Codes.read(person).orElse("");
+        RoomMember other = members.of(room).stream().filter(row -> row.code().equals(code)).findFirst()
+                .flatMap(row -> members.findById(new RoomMember.Key(room, row.userId())))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "They aren't in this room."));
+        if (other.getUserId().equals(inside.me.getUserId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "That's you.");
+        }
+        return other;
+    }
+
+    private String newCode() {
+        String code = codes.draw();
+        while (rooms.existsByCode(code)) {
+            code = codes.draw();
+        }
+        return code;
+    }
+
+    private static ResponseStatusException noRoom() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "No such room");
+    }
+}

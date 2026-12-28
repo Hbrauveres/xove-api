@@ -6,6 +6,7 @@ import dev.hbrauveres.xove.access.AccessRequestView;
 import dev.hbrauveres.xove.access.MemberView;
 import dev.hbrauveres.xove.profile.ProfileView;
 import dev.hbrauveres.xove.room.SeatStatus;
+import dev.hbrauveres.xove.rooms.RoomView;
 import dev.hbrauveres.xove.stream.StreamSettings;
 import dev.hbrauveres.xove.user.UserStatus;
 import java.lang.annotation.ElementType;
@@ -151,6 +152,24 @@ public sealed interface XoveEvent {
     @Name("member.added")
     record MemberAdded(MemberView member) implements XoveEvent {
         public Audience audience() { return Audience.admins(); }
+    }
+
+    /** A room I'm in, as I see it now: I made it, came into it, or something of it changed. */
+    @Name("room.updated")
+    record RoomUpdated(@JsonIgnore String person, RoomView room) implements XoveEvent {
+        public Audience audience() { return Audience.person(person); }
+    }
+
+    /** I'm no longer in this room: I left, was taken out, or it was deleted. */
+    @Name("room.gone")
+    record RoomGone(@JsonIgnore String person, String code) implements XoveEvent {
+        public Audience audience() { return Audience.person(person); }
+    }
+
+    /** Who is in this room of mine, or someone's role, changed: read its members again. */
+    @Name("members.changed")
+    record MembersChanged(@JsonIgnore String person, String code) implements XoveEvent {
+        public Audience audience() { return Audience.person(person); }
     }
 
     /** {@code code} is no longer a member. */

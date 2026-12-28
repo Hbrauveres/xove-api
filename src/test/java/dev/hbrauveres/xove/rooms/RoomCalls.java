@@ -1,0 +1,69 @@
+package dev.hbrauveres.xove.rooms;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+
+import com.jayway.jsonpath.JsonPath;
+import dev.hbrauveres.xove.user.User;
+import org.springframework.boot.test.context.TestComponent;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+
+/** The rooms' addresses, called as someone. */
+@TestComponent
+class RoomCalls {
+
+    private final MockMvc mvc;
+
+    RoomCalls(WebApplicationContext context) {
+        this.mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+    }
+
+    ResultActions get(User me, String path) throws Exception {
+        return send(me, "GET", path, null);
+    }
+
+    ResultActions put(User me, String path, String body) throws Exception {
+        return send(me, "PUT", path, body);
+    }
+
+    ResultActions post(User me, String path, String body) throws Exception {
+        return send(me, "POST", path, body);
+    }
+
+    ResultActions delete(User me, String path) throws Exception {
+        return send(me, "DELETE", path, null);
+    }
+
+    ResultActions send(User me, String method, String path, String body) throws Exception {
+        var call = MockMvcRequestBuilders.request(org.springframework.http.HttpMethod.valueOf(method), "/api/rooms" + path)
+                .with(as(me)).with(csrf());
+        return mvc.perform(body == null ? call : call.contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    ResultActions picture(User me, String room, byte[] photo, int x, int y, int w, int h) throws Exception {
+        MockMultipartHttpServletRequestBuilder call = MockMvcRequestBuilders.multipart("/api/rooms/" + room + "/picture");
+        call.file("file", photo).with(request -> {
+            request.setMethod("PUT");
+            return request;
+        });
+        return mvc.perform(call.param("x", "" + x).param("y", "" + y).param("w", "" + w).param("h", "" + h)
+                .with(as(me)).with(csrf()));
+    }
+
+    /** A room of {@code owner}'s; its code. */
+    String room(User owner, String name) throws Exception {
+        String answer = post(owner, "", "{\"name\":\"" + name + "\"}").andReturn().getResponse().getContentAsString();
+        return JsonPath.read(answer, "$.code");
+    }
+
+    private static org.springframework.test.web.servlet.request.RequestPostProcessor as(User me) {
+        return oidcLogin().idToken(t -> t.subject(me.getGoogleSubject()));
+    }
+}

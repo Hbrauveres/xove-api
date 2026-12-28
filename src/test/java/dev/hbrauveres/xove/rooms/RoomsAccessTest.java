@@ -1,0 +1,119 @@
+package dev.hbrauveres.xove.rooms;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import dev.hbrauveres.xove.TestcontainersConfiguration;
+import dev.hbrauveres.xove.events.EventPublisher;
+import dev.hbrauveres.xove.profile.TestImages;
+import dev.hbrauveres.xove.user.User;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+
+/**
+ * Every address inside a room, called by every role, by someone who isn't in it, and by someone who isn't on
+ * Xovê (workspace ADR-0164). A new address fails here until it says who may use it.
+ */
+@SpringBootTest
+@Import({TestcontainersConfiguration.class, RoomPeople.class, RoomCalls.class})
+@Transactional
+class RoomsAccessTest {
+
+    private static final String PICTURE = "PUT /{room}/picture";
+
+    /** An address, what's sent to it, and what the owner, a moderator and a member get. */
+    record Address(String call, String body, int owner, int moderator, int member) {
+    }
+
+    static List<Address> inARoom() {
+        return List.of(
+                new Address("PUT /{room}", "{\"name\":\"Sala\"}", 200, 403, 403),
+                new Address("DELETE /{room}", null, 204, 403, 403),
+                new Address("GET /{room}/picture", null, 200, 200, 200),
+                new Address(PICTURE, null, 200, 403, 403),
+                new Address("DELETE /{room}/picture", null, 200, 403, 403),
+                new Address("PUT /{room}/favorite", "{\"on\":true}", 200, 200, 200),
+                new Address("GET /{room}/members", null, 200, 200, 200),
+                new Address("PUT /{room}/members/{person}", "{\"role\":\"MODERATOR\"}", 200, 403, 403),
+                new Address("DELETE /{room}/members/{person}", null, 200, 403, 403),
+                new Address("POST /{room}/owner", "{\"code\":\"{person}\"}", 200, 403, 403),
+                new Address("POST /{room}/leave", null, 409, 204, 204));
+    }
+
+    @Autowired RoomPeople people;
+    @Autowired RoomCalls calls;
+    /** By its name: Spring has more than one. */
+    @Autowired @Qualifier("requestMappingHandlerMapping") RequestMappingHandlerMapping addresses;
+    @MockitoSpyBean EventPublisher events;
+
+    @ParameterizedTest
+    @MethodSource("inARoom")
+    void eachRoleGetsWhatWasDecided(Address address) throws Exception {
+        Map<Role, Integer> decided = new EnumMap<>(Map.of(
+                Role.OWNER, address.owner, Role.MODERATOR, address.moderator, Role.MEMBER, address.member));
+        for (Role role : Role.values()) {
+            // A room each: some of these end it.
+            Setting s = setting();
+            assertThat(call(address, s, s.as.get(role))).as("%s as %s", address.call, role).isEqualTo(decided.get(role));
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("inARoom")
+    void outsideARoomItIsAsIfItDidNotExist(Address address) throws Exception {
+        Setting s = setting();
+
+        assertThat(call(address, s, people.member("Outside"))).as("someone who isn't in it").isEqualTo(404);
+        assertThat(call(address, new Setting("ZZZZZZZZ", s.person, s.as), s.as.get(Role.OWNER))).as("no such room").isEqualTo(404);
+        assertThat(call(address, s, people.stranger("Stranger"))).as("someone who isn't on Xovê").isEqualTo(403);
+    }
+
+    @Test
+    void everyAddressIsHere() {
+        TreeSet<String> inCode = addresses.getHandlerMethods().entrySet().stream()
+                .filter(e -> e.getValue().getBeanType() == RoomsController.class)
+                .flatMap(e -> e.getKey().getPatternValues().stream()
+                        .map(path -> e.getKey().getMethodsCondition().getMethods().iterator().next() + " "
+                                + path.substring("/api/rooms".length())))
+                .filter(call -> call.contains("{room}"))
+                .collect(Collectors.toCollection(TreeSet::new));
+
+        TreeSet<String> here = inARoom().stream().map(Address::call).collect(Collectors.toCollection(TreeSet::new));
+        assertThat(here).isEqualTo(inCode);
+    }
+
+    /** A room with a picture, someone of each role, and one more member to act on. */
+    record Setting(String room, User person, Map<Role, User> as) {
+    }
+
+    private Setting setting() throws Exception {
+        User owner = people.member("Owner");
+        String room = calls.room(owner, "Sofá");
+        calls.picture(owner, room, TestImages.png(64, 64, false), 0, 0, 64, 64);
+        return new Setting(room, people.in(room, "Person", Role.MEMBER, 0), Map.of(Role.OWNER, owner,
+                Role.MODERATOR, people.in(room, "Moderator", Role.MODERATOR, 0),
+                Role.MEMBER, people.in(room, "Member", Role.MEMBER, 0)));
+    }
+
+    private int call(Address address, Setting s, User me) throws Exception {
+        var answer = PICTURE.equals(address.call)
+                ? calls.picture(me, s.room, TestImages.png(64, 64, false), 0, 0, 64, 64)
+                : calls.send(me, address.call.split(" ")[0], filled(address.call.split(" ")[1], s), filled(address.body, s));
+        return answer.andReturn().getResponse().getStatus();
+    }
+
+    private static String filled(String text, Setting s) {
+        return text == null ? null : text.replace("{room}", s.room).replace("{person}", s.person.getCode());
+    }
+}
