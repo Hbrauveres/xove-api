@@ -47,7 +47,7 @@
       @media (prefers-reduced-motion: reduce) { a { transition: none; } }
     </style>
   </head>
-  <body>
+  <body data-does="{{does}}">
     <canvas id="lines" data-look="{{look}}" aria-hidden="true"></canvas>
     <svg class="word" viewBox="0 -33 472 166" role="img" aria-label="Xovê">
       <path d="M29 -28H5V-4M29 128H5V104M443 128H467V104M36.75 3.3L117.25 96.7M36.75 96.7L117.25 3.3M439 5H376V95H439M376 50H432M146 50a45 45 0 1 0 90 0a45 45 0 1 0 -90 0z" />
@@ -64,9 +64,10 @@
     <script nonce="{{nonce}}">
       // Once the page is drawn: the browser may ask before opening the app, over these words.
       addEventListener("load", () => {
+        const { does } = document.body.dataset;
         // A reload would ask for Google's answer again and find it used: from now on, it opens Xovê's site.
-        history.replaceState(null, "", "/");
-        location.href = document.getElementById("open").href;
+        if (does === "OPENS_ONCE") history.replaceState(null, "", "/");
+        if (does !== "WAITS") location.href = document.getElementById("open").href;
       });
     </script>
     <script nonce="{{nonce}}">

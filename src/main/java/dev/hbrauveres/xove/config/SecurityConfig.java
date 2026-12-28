@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
@@ -39,6 +40,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/docs", "/api/docs/**").permitAll()
                 // The desktop app has no session yet; it proves itself with its secret (spec 0398)
                 .requestMatchers("/api/auth/app/session").permitAll()
+                // The links people send: a page that says nothing about what they open (spec 0450)
+                .requestMatchers(HttpMethod.GET, "/i/*", "/r/*").permitAll()
                 // LiveKit has no login; the webhook checks LiveKit's signature itself
                 .requestMatchers("/api/livekit/webhook").permitAll()
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
