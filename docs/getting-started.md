@@ -99,6 +99,7 @@ Its database and Kafka are named `xove-${APP_ENV}-db` and `xove-${APP_ENV}-kafka
 | `ADMIN_EMAILS` | api | Comma-separated admin emails |
 | `XOVE_APP_LINK` | api | The link that opens this environment's desktop app from the browser, as in `xove://`: small letters, digits and hyphens, a different one per environment; defaults to `xove`. Anything else stops the API at start-up |
 | `LIVEKIT_URL` | api | Address browsers use to reach LiveKit (`wss://…` on servers) |
+| `LIVEKIT_API_URL` | api | Address the API itself calls LiveKit at, to take someone out of a room's video. `LIVEKIT_URL`'s host when not set |
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | api | The pair shared with that environment's LiveKit: the API signs tokens with it, LiveKit checks them and signs its webhooks. Secret ≥ 32 characters |
 | `LIVEKIT_ROOM` | api | This environment's room, a different one per environment; defaults to `xove` |
 | `XOVE_API_DOCS` | api | `true` serves the API's OpenAPI description at `/api/docs` and its page at `/api/docs/ui` ([API](api.md#reading-the-description)). Off by default, and on the servers |

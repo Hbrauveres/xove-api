@@ -1,10 +1,12 @@
 package dev.hbrauveres.xove.stream;
 
+import dev.hbrauveres.xove.config.XoveProperties;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Predicate;
 
 /**
  * The live streams of the room (spec 0060). Plain Java: no Spring, no HTTP, no database.
@@ -27,6 +29,12 @@ public class Streams {
     private final StreamQualities qualities;
     private final Clock clock;
     private final List<Stream> streams = new ArrayList<>();
+
+    /** A room's streams, with as many places and the qualities the settings say (specs 0191, 0386). */
+    public static Streams of(XoveProperties.Room settings, Clock clock) {
+        return new Streams(settings.streamPlaces(),
+                StreamQualities.parse(settings.screenQualities(), settings.cameraQualities()), clock);
+    }
 
     public Streams(int places, StreamQualities qualities, Clock clock) {
         this.places = places;
@@ -92,6 +100,11 @@ public class Streams {
 
     public synchronized void stop(String code, StreamKind kind) {
         streams.removeIf(s -> s.isOf(code, kind));
+    }
+
+    /** Ends every stream of the people this says are out. */
+    public synchronized void endOf(Predicate<String> out) {
+        streams.removeIf(s -> out.test(s.code()));
     }
 
     /**

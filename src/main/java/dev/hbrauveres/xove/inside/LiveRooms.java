@@ -1,0 +1,206 @@
+package dev.hbrauveres.xove.inside;
+
+import dev.hbrauveres.xove.config.XoveProperties;
+import dev.hbrauveres.xove.events.EventPublisher;
+import dev.hbrauveres.xove.events.OneRoomEvents;
+import dev.hbrauveres.xove.events.Program;
+import dev.hbrauveres.xove.events.RoomPresence;
+import dev.hbrauveres.xove.livekit.VideoRooms;
+import dev.hbrauveres.xove.room.RoomSeats;
+import dev.hbrauveres.xove.room.SeatStatus;
+import dev.hbrauveres.xove.stream.InsideRoom;
+import dev.hbrauveres.xove.stream.RoomViews;
+import dev.hbrauveres.xove.stream.Streams;
+import dev.hbrauveres.xove.stream.Watching;
+import dev.hbrauveres.xove.user.PeopleDirectory;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.scheduling.TaskScheduler;
+import org.springframework.stereotype.Component;
+
+/**
+ * What goes on inside every room people create (workspace spec 0448): each has its own seats, queue,
+ * streams and events, with today's room's rules and numbers. A person is in one room at a time. Kept in
+ * memory: after an API restart, each open app goes in again.
+ *
+ * <p>Who may go into a room isn't decided here ({@link InsideService}). Going in and out is one step under
+ * this object's lock; telling people comes after it, so Kafka never holds the other rooms.
+ */
+@Component
+public class LiveRooms implements RoomPresence {
+
+    /** How a room looks from outside. */
+    public record Outside(int people, boolean live) {
+        static final Outside EMPTY = new Outside(0, false);
+    }
+
+    /** What going in gave, and the rooms it changed: {@link #tell} them once nothing is held. */
+    public record Entered(SeatStatus seat, List<InsideRoom> changed) {
+        public void tell() {
+            changed.forEach(room -> room.changed().run());
+        }
+    }
+
+    private final XoveProperties.Room settings;
+    private final Clock clock;
+    private final PeopleDirectory people;
+    private final EventPublisher publisher;
+    private final TaskScheduler scheduler;
+    private final VideoRooms video;
+    private final RoomViews views;
+
+    /** By code: the rooms someone went into since the API started. */
+    private final Map<String, InsideRoom> rooms = new HashMap<>();
+    /** Who has the desktop app's stream open. */
+    private final Set<String> here = new HashSet<>();
+
+    public LiveRooms(XoveProperties properties, Clock clock, PeopleDirectory people, EventPublisher publisher,
+                     @Qualifier("eventsScheduler") TaskScheduler scheduler, VideoRooms video, RoomViews views) {
+        this.settings = properties.room();
+        this.clock = clock;
+        this.people = people;
+        this.publisher = publisher;
+        this.scheduler = scheduler;
+        this.video = video;
+        this.views = views;
+    }
+
+    /**
+     * A seat in this room, or a place in its queue; and out of any other.
+     *
+     * @param participantSid their connection to its video, if they already have one (after an API restart)
+     */
+    public synchronized Entered enter(String room, String person, String participantSid) {
+        List<InsideRoom> changed = new ArrayList<>();
+        rooms.forEach((code, other) -> {
+            if (!code.equals(room) && other.seats().standing(person) != null) {
+                putOut(other, person);
+                changed.add(other);
+            }
+        });
+        InsideRoom into = rooms.computeIfAbsent(room, this::empty);
+        SeatStatus seat = into.seats().enter(person, participantSid);
+        if (!here.contains(person)) {
+            // Their app's stream isn't open: as if it had just closed, so nothing is kept for good.
+            into.seats().disconnected(person);
+        }
+        changed.add(into);
+        return new Entered(seat, changed);
+    }
+
+    /** Out of this room: their seat or place, and their streams. Not being in it is fine. */
+    public void exit(String room, String person) {
+        find(room).ifPresent(inside -> {
+            synchronized (this) {
+                putOut(inside, person);
+            }
+            inside.changed().run();
+        });
+    }
+
+    /** No longer a member of this room: out of it, and of its video whatever program they use. */
+    public void noLongerMember(String room, String person) {
+        exit(room, person);
+        video.takeOut(room, person, () -> isInside(room, person));
+    }
+
+    /** The room was deleted: everyone is out. */
+    public void close(String room) {
+        InsideRoom gone;
+        synchronized (this) {
+            gone = rooms.remove(room);
+            if (gone != null) {
+                gone.seats().standings().keySet().forEach(person -> putOut(gone, person));
+            }
+        }
+        if (gone != null) {
+            gone.changed().run();
+        }
+        video.close(room);
+    }
+
+    /** What goes on in this room, if someone went into it since the API started. */
+    public synchronized Optional<InsideRoom> find(String room) {
+        return Optional.ofNullable(rooms.get(room));
+    }
+
+    /** Has a seat in this room. */
+    public boolean isInside(String room, String person) {
+        return find(room).filter(inside -> inside.seats().isSeated(person)).isPresent();
+    }
+
+    public Outside outside(String room) {
+        return find(room).map(inside -> new Outside(inside.seats().occupancy().taken(), !inside.streams().all().isEmpty()))
+                .orElse(Outside.EMPTY);
+    }
+
+    /** The room this person is in, or waiting for; what goes on in it only with a seat. */
+    public synchronized Optional<InsideView> whereIs(String person) {
+        for (Map.Entry<String, InsideRoom> each : rooms.entrySet()) {
+            InsideRoom room = each.getValue();
+            SeatStatus seat = room.seats().standing(person);
+            if (seat != null) {
+                return Optional.of(new InsideView(each.getKey(), seat,
+                        "in".equals(seat.status()) ? views.of(room, person) : null));
+            }
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    public Program program() {
+        return Program.APP;
+    }
+
+    @Override
+    public void connected(String person) {
+        whenHere(person, true);
+    }
+
+    @Override
+    public void disconnected(String person) {
+        whenHere(person, false);
+    }
+
+    private void whenHere(String person, boolean open) {
+        List<InsideRoom> theirs;
+        synchronized (this) {
+            if (open) {
+                here.add(person);
+            } else {
+                here.remove(person);
+            }
+            theirs = rooms.values().stream().filter(room -> room.seats().standing(person) != null).toList();
+            theirs.forEach(room -> {
+                if (open) {
+                    room.seats().connected(person);
+                } else {
+                    room.seats().disconnected(person);
+                }
+            });
+        }
+        theirs.forEach(room -> room.changed().run());
+    }
+
+    private static void putOut(InsideRoom room, String person) {
+        room.seats().leave(person);
+        room.streams().endOf(person::equals);
+        room.watching().clear(person);
+    }
+
+    private InsideRoom empty(String room) {
+        RoomSeats seats = new RoomSeats(settings.seats(), clock);
+        Streams streams = Streams.of(settings, clock);
+        Watching watching = new Watching();
+        OneRoomEvents events = new OneRoomEvents(room, seats, streams, watching, people, publisher, scheduler,
+                person -> video.takeOut(room, person, () -> isInside(room, person)));
+        return new InsideRoom(seats, streams, watching, events::changed);
+    }
+}

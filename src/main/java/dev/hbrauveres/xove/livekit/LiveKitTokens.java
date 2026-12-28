@@ -8,6 +8,7 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
@@ -46,13 +47,14 @@ public class LiveKitTokens {
      * @param name     what other people see
      */
     public String create(String identity, String name) {
-        if (!isConfigured()) {
-            throw new IllegalStateException("LiveKit is not configured");
-        }
-        Instant now = clock.instant();
+        return create(identity, name, properties.room(), properties.tokenTtl());
+    }
+
+    /** The same, for another room, and to connect within {@code ttl}. */
+    public String create(String identity, String name, String room, Duration ttl) {
 
         Map<String, Object> video = Map.of(
-                "room", properties.room(),
+                "room", room,
                 "roomJoin", true,
                 "canSubscribe", true,
                 "canPublish", true,
@@ -60,11 +62,25 @@ public class LiveKitTokens {
                 "canPublishData", false,
                 "canUpdateOwnMetadata", false);
 
+        return signed(identity, ttl, video, name);
+    }
+
+    /** For the API's own calls about one room: taking someone out of it, or closing it. */
+    String forServer(String room) {
+        return signed("xove-api", Duration.ofMinutes(1),
+                Map.of("room", room, "roomAdmin", true, "roomCreate", true), null);
+    }
+
+    private String signed(String subject, Duration ttl, Map<String, Object> video, String name) {
+        if (!isConfigured()) {
+            throw new IllegalStateException("LiveKit is not configured");
+        }
+        Instant now = clock.instant();
         JWTClaimsSet claims = new JWTClaimsSet.Builder()
                 .issuer(properties.apiKey())
-                .subject(identity)
+                .subject(subject)
                 .notBeforeTime(Date.from(now))
-                .expirationTime(Date.from(now.plus(properties.tokenTtl())))
+                .expirationTime(Date.from(now.plus(ttl)))
                 .claim("name", name)
                 .claim("video", video)
                 .build();

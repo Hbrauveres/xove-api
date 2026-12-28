@@ -25,7 +25,16 @@ public class RoomViews {
         this.people = people;
     }
 
+    /** Today's room. */
     public StreamsView of(String viewerCode) {
+        return of(streams, seats, watching, viewerCode);
+    }
+
+    public StreamsView of(InsideRoom room, String viewerCode) {
+        return of(room.streams(), room.seats(), room.watching(), viewerCode);
+    }
+
+    private StreamsView of(Streams streams, RoomSeats seats, Watching watching, String viewerCode) {
         boolean seated = seats.isSeated(viewerCode);
         return StreamsView.of(streams, viewerCode, seated, seats.occupancy(),
                 watching.current(seats::isSeated, streams), seated ? seats.arrivals() : Map.of(), people);

@@ -90,6 +90,8 @@ xove:
     camera-qualities: ${XOVE_CAMERA_QUALITIES:720p:4}
   livekit:
     url: ${LIVEKIT_URL:}
+    # Where the API itself calls LiveKit, inside the server (spec 0448); LIVEKIT_URL's host when not set.
+    api-url: ${LIVEKIT_API_URL:}
     api-key: ${LIVEKIT_API_KEY:}
     api-secret: ${LIVEKIT_API_SECRET:}
     # Each environment has its own room; spec 0044.

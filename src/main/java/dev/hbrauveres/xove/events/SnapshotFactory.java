@@ -2,6 +2,7 @@ package dev.hbrauveres.xove.events;
 
 import dev.hbrauveres.xove.access.AccessService;
 import dev.hbrauveres.xove.auth.MeResponse;
+import dev.hbrauveres.xove.inside.LiveRooms;
 import dev.hbrauveres.xove.room.RoomSeats;
 import dev.hbrauveres.xove.rooms.RoomService;
 import dev.hbrauveres.xove.rooms.RoomView;
@@ -26,9 +27,11 @@ public class SnapshotFactory implements Snapshots {
     private final RoomViews rooms;
     private final AccessService access;
     private final RoomService myRooms;
+    private final LiveRooms live;
 
     public SnapshotFactory(UserRepository users, UserService userService, RoomSeats seats, RoomViews rooms,
-                           AccessService access, RoomService myRooms) {
+                           AccessService access, RoomService myRooms, LiveRooms live) {
+        this.live = live;
         this.myRooms = myRooms;
         this.users = users;
         this.userService = userService;
@@ -49,8 +52,20 @@ public class SnapshotFactory implements Snapshots {
                 MeResponse.from(user, admin, false),
                 member ? seats.standing(user.getCode()) : null,
                 member ? rooms.of(user.getCode()) : null,
-                admin ? new Snapshot.Admin(access.pendingRequests(user), access.members(user)) : null,
-                member ? myRooms.mine(user) : null);
+                admin ? new Snapshot.Admin(access.pendingRequests(user), access.members(user)) : null);
+    }
+
+    @Override
+    public Optional<AppSnapshot> app(String code) {
+        return users.findByCode(code).map(user -> {
+            boolean admin = userService.isAdmin(user);
+            boolean member = user.getStatus() == UserStatus.MEMBER;
+            return new AppSnapshot(
+                    MeResponse.from(user, admin, false),
+                    admin ? new Snapshot.Admin(access.pendingRequests(user), access.members(user)) : null,
+                    member ? myRooms.mine(user) : null,
+                    member ? live.whereIs(code).orElse(null) : null);
+        });
     }
 
     @Override

@@ -1,11 +1,16 @@
 package dev.hbrauveres.xove.livekit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import dev.hbrauveres.xove.TestcontainersConfiguration;
+import dev.hbrauveres.xove.inside.LiveRooms;
 import dev.hbrauveres.xove.room.RoomSeats;
 import dev.hbrauveres.xove.stream.SharingConnection;
 import dev.hbrauveres.xove.stream.Stream;
@@ -24,6 +29,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -50,6 +56,8 @@ class LiveKitWebhookControllerTest {
     @Autowired Streams streams;
     @Autowired RoomSeats seats;
     @Autowired Watching watching;
+    @Autowired LiveRooms rooms;
+    @MockitoSpyBean VideoRooms video;
 
     MockMvc mvc;
     User ana;
@@ -62,6 +70,7 @@ class LiveKitWebhookControllerTest {
         bruno = member("sub-bruno", "bruno@example.com", "Bruno");
         streams.all().forEach(s -> streams.stop(s.code(), s.kind()));
         seats.clear();
+        rooms.close(ROOM);
     }
 
     // 0038 AC-1; 0060 AC-4: all of a person's streams end when their connection leaves.
@@ -269,6 +278,38 @@ class LiveKitWebhookControllerTest {
     }
 
     /** A connection that dropped: LiveKit gives a reason other than the client leaving. */
+    // 0448 AC-4: an old pass doesn't bring anyone back into a room's video.
+    @Test
+    void whoComesIntoARoomsVideoWithoutASeatIsTakenOut() throws Exception {
+        send(inRoom(joined(ana, "PA_ana"))).andExpect(status().isOk());
+        verify(video).takeOut(eq(ROOM), eq(ana.getCode()), any());
+
+        rooms.enter(ROOM, bruno.getCode(), null);
+        send(inRoom(joined(bruno, "PA_bruno"))).andExpect(status().isOk());
+        verify(video, never()).takeOut(eq(ROOM), eq(bruno.getCode()), any());
+    }
+
+    // 0448 AC-1: each room's video ends only that room's streams.
+    @Test
+    void leavingARoomsVideoEndsTheStreamsThereAndNotTodays() throws Exception {
+        anaShares();
+        rooms.enter(ROOM, ana.getCode(), null);
+        Streams inTheRoom = rooms.find(ROOM).orElseThrow().streams();
+        inTheRoom.start(ana.getCode(), StreamKind.SCREEN, new SharingConnection("PA_ana", "TR_ana_screen"),
+                StreamSettings.defaultFor(StreamKind.SCREEN));
+
+        send(inRoom(left(ana, "PA_ana"))).andExpect(status().isOk());
+
+        assertThat(inTheRoom.all()).isEmpty();
+        assertThat(holder()).isEqualTo(ana.getCode());
+    }
+
+    private static final String ROOM = "S0FA0001";
+
+    private static String inRoom(String event) {
+        return event.replace("\"name\":\"xove\"", "\"name\":\"xove-" + ROOM + "\"");
+    }
+
     private static String left(User who, String participantSid) {
         return left(who, participantSid, "SIGNAL_CLOSE");
     }
