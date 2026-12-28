@@ -135,7 +135,7 @@ To join the video room, a browser needs a token the API signs (`LiveKitTokens`),
 ### The rooms people create
 
 - **A pass to a room's video lasts 2 minutes**, only to connect, and only for that room. It takes being a member and having a seat, both asked at that moment. `InsideControllerTest.thePassIsForThatRoomsVideoAndLastsTwoMinutes`.
-- **Without a seat, nobody stays in the video.** Whoever loses theirs, leaves for good, is taken out, or whose room is deleted, is taken out by the API; an old pass brings them in only until LiveKit says so, and they're out again. `LiveRoomsTest`, `LiveKitWebhookControllerTest.whoComesIntoARoomsVideoWithoutASeatIsTakenOut`.
+- **Without a seat, nobody stays in the video.** Whoever loses theirs, leaves for good, is taken out, or whose room is deleted, is taken out by the API; an old pass brings them in only until LiveKit says so, and they're out again seconds later. `LiveRoomsTest`, `LiveKitWebhookControllerTest.whoComesIntoARoomsVideoWithoutASeatIsTakenOut`.
 - **Someone being taken out of a room can't slip in**: going in holds the room, as every change to who is in it does.
 - **The API's own calls** are signed for one room and last a minute (`LiveKitTokens.forServer`); that grant is never in anyone's pass. `VideoRoomsTest`.
 
@@ -173,5 +173,5 @@ Accepted for a small group of friends, and written down so they're decisions, no
 - **A voice could be sent on its own.** Any seated member's token may publish a microphone; the web app sends it only with a screen or a camera, by the sharer's choice, but LiveKit can't tell the difference, so a modified client could send a voice alone.
 - **In today's room, a token outlives a seat.** It stays valid for its hour, so someone whose seat ran out could rejoin LiveKit with an old one until it expires.
 - **A new Google account with a known email takes over that user.** Signing in with a Google account the API doesn't know yet matches an existing user by email and links the new account to it. Normally only one Google account holds a given email at a time, so this mostly matters for accounts created before Google's id was stored, or an email that moved to a new Google account.
-- **If LiveKit can't be reached**, someone taken out of a room may go on seeing its video until they close it: the API gives up after three tries. They hear nothing more of it and get no new pass.
+- **If LiveKit can't be reached**, someone taken out of a room may go on seeing its video until they close it: the API gives up after three tries. They hear nothing more of it and get no new pass. The same goes for someone taken out as the API restarts, and for a program that never asks for its seat again after a restart: LiveKit doesn't say again who is in.
 - **After an API restart, the API takes a page's word** for its LiveKit connection when it asks for its seat again, so a member could keep a seat they don't use.

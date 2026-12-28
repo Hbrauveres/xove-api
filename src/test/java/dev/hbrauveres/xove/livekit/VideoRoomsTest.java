@@ -47,7 +47,8 @@ class VideoRoomsTest {
         // The web's address, never called here: the API has its own way.
         LiveKitProperties properties = new LiveKitProperties("wss://rtc.example.com", "APItest",
                 "0123456789abcdef".repeat(3), "test", null, "http://localhost:" + server.getAddress().getPort()); // gitleaks:allow (fake test value)
-        video = new VideoRooms(properties, new LiveKitTokens(properties, Clock.systemUTC()), JsonMapper.shared());
+        video = new VideoRooms(properties, new LiveKitTokens(properties, Clock.systemUTC()), JsonMapper.shared(),
+                Duration.ofMillis(100), List.of(Duration.ofMillis(10), Duration.ofMillis(10)));
     }
 
     @AfterEach
@@ -81,10 +82,24 @@ class VideoRoomsTest {
     }
 
     @Test
+    void whoComesInAMomentBeforeTheirSeatStays() {
+        AtomicBoolean seated = new AtomicBoolean();
+        AtomicBoolean asked = new AtomicBoolean();
+        video.takeOutSoon(ROOM, ANA, () -> {
+            asked.set(true);
+            return seated.get();
+        });
+        seated.set(true);
+
+        await().untilTrue(asked);
+        assertThat(calls).isEmpty();
+    }
+
+    @Test
     void aFailureIsTriedAgainAndSomeoneWhoWasntThereIsnt() {
         answer = 500;
         video.takeOut(ROOM, ANA, () -> false);
-        await().atMost(Duration.ofSeconds(5)).until(() -> calls.size() == 2);
+        await().until(() -> calls.size() == 2);
 
         answer = 404;
         video.takeOut(ROOM, ANA, () -> false);

@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
@@ -32,15 +33,28 @@ public class VideoRooms {
 
     private static final Logger log = LoggerFactory.getLogger(VideoRooms.class);
     private static final Duration PATIENCE = Duration.ofSeconds(3);
-    private static final List<Duration> WAITS = List.of(Duration.ofSeconds(1), Duration.ofSeconds(5));
+    /** For an app that reaches the video before the API: it asks for its seat again right after. */
+    private static final Duration ON_THE_WAY = Duration.ofSeconds(5);
+    /** Before each new try. */
+    private static final List<Duration> AGAIN = List.of(Duration.ofSeconds(1), Duration.ofSeconds(5));
 
     private final LiveKitProperties properties;
     private final LiveKitTokens tokens;
     private final JsonMapper json;
+    private final Duration onTheWay;
+    private final List<Duration> again;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(PATIENCE).build();
     private final ThreadPoolTaskScheduler calls = new ThreadPoolTaskScheduler();
 
+    @Autowired
     public VideoRooms(LiveKitProperties properties, LiveKitTokens tokens, JsonMapper json) {
+        this(properties, tokens, json, ON_THE_WAY, AGAIN);
+    }
+
+    VideoRooms(LiveKitProperties properties, LiveKitTokens tokens, JsonMapper json, Duration onTheWay,
+               List<Duration> again) {
+        this.onTheWay = onTheWay;
+        this.again = again;
         this.properties = properties;
         this.tokens = tokens;
         this.json = json;
@@ -62,12 +76,21 @@ public class VideoRooms {
 
     /** Takes this person out of the room's video, unless by then {@code back} says they may be there. */
     public void takeOut(String room, String person, BooleanSupplier back) {
-        call("RemoveParticipant", nameOf(room), Map.of("room", nameOf(room), "identity", person), back, 0);
+        takeOut(room, person, back, Duration.ZERO);
+    }
+
+    /** The same for someone who just came into the video without a seat, and may be about to have one. */
+    public void takeOutSoon(String room, String person, BooleanSupplier back) {
+        takeOut(room, person, back, onTheWay);
+    }
+
+    private void takeOut(String room, String person, BooleanSupplier back, Duration wait) {
+        call("RemoveParticipant", nameOf(room), Map.of("room", nameOf(room), "identity", person), back, 0, wait);
     }
 
     /** Ends the room's video for everyone. */
     public void close(String room) {
-        call("DeleteRoom", nameOf(room), Map.of("room", nameOf(room)), () -> false, 0);
+        call("DeleteRoom", nameOf(room), Map.of("room", nameOf(room)), () -> false, 0, Duration.ZERO);
     }
 
     /** A room's name in LiveKit: the environment's, and the room's code. */
@@ -82,7 +105,8 @@ public class VideoRooms {
                 .filter(Codes::isCode);
     }
 
-    private void call(String method, String video, Map<String, String> body, BooleanSupplier notNeeded, int tries) {
+    private void call(String method, String video, Map<String, String> body, BooleanSupplier notNeeded, int tries,
+                      Duration wait) {
         if (!tokens.isConfigured()) {
             return;
         }
@@ -90,13 +114,13 @@ public class VideoRooms {
             if (notNeeded.getAsBoolean() || answered(method, video, body)) {
                 return;
             }
-            if (tries < WAITS.size()) {
-                call(method, video, body, notNeeded, tries + 1);
+            if (tries < again.size()) {
+                call(method, video, body, notNeeded, tries + 1, again.get(tries));
             } else {
                 log.warn("LiveKit didn't do {} for {} after {} tries", method, video, tries + 1);
             }
         };
-        calls.schedule(work, tries == 0 ? Instant.now() : Instant.now().plus(WAITS.get(tries - 1)));
+        calls.schedule(work, Instant.now().plus(wait));
     }
 
     /** True once LiveKit did it, or says there was nothing to do: they, or the room, weren't there. */

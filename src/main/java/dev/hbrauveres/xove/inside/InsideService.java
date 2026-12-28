@@ -33,10 +33,9 @@ class InsideService {
     }
 
     SeatStatus accept(User me, String code) {
-        InsideRoom room = insideOf(me, code);
-        SeatStatus seat = room.seats().accept(me.getCode());
-        room.changed().run();
-        return seat;
+        LiveRooms.Entered entered = live.accept(rooms.mustBeIn(me, code), me.getCode());
+        entered.tell();
+        return entered.seat();
     }
 
     void exit(User me, String code) {

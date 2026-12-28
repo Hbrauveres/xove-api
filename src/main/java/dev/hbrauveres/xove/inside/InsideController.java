@@ -147,6 +147,7 @@ public class InsideController {
     public void watching(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
                          @RequestBody WatchRequest request) {
         User me = currentUser.member(google);
+        inside.seatedIn(me, room);
         streams.watching(inside.insideOf(me, room), me.getCode(), request);
     }
 

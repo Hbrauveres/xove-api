@@ -110,7 +110,8 @@ class InsideFlowTest {
 
         Heard anas = open(ana, Program.APP);
         calls.post(ana, "/" + sofa + "/enter", null);
-        await().atMost(KAFKA).until(() -> anas.has("snapshot", "\"inside\":{\"room\":\"" + sofa + "\""));
+        // Told after her seat, to every member: Bia would have heard it by then.
+        await().atMost(KAFKA).until(() -> anas.has("room.now", sofa, "\"people\":1"));
 
         assertThat(bias.lines.subList(before, bias.lines.size())).noneMatch(line -> line.contains(sofa));
     }

@@ -277,16 +277,15 @@ class LiveKitWebhookControllerTest {
                 .content(body));
     }
 
-    /** A connection that dropped: LiveKit gives a reason other than the client leaving. */
     // 0448 AC-4: an old pass doesn't bring anyone back into a room's video.
     @Test
     void whoComesIntoARoomsVideoWithoutASeatIsTakenOut() throws Exception {
         send(inRoom(joined(ana, "PA_ana"))).andExpect(status().isOk());
-        verify(video).takeOut(eq(ROOM), eq(ana.getCode()), any());
+        verify(video).takeOutSoon(eq(ROOM), eq(ana.getCode()), any());
 
         rooms.enter(ROOM, bruno.getCode(), null);
         send(inRoom(joined(bruno, "PA_bruno"))).andExpect(status().isOk());
-        verify(video, never()).takeOut(eq(ROOM), eq(bruno.getCode()), any());
+        verify(video, never()).takeOutSoon(eq(ROOM), eq(bruno.getCode()), any());
     }
 
     // 0448 AC-1: each room's video ends only that room's streams.
@@ -310,6 +309,7 @@ class LiveKitWebhookControllerTest {
         return event.replace("\"name\":\"xove\"", "\"name\":\"xove-" + ROOM + "\"");
     }
 
+    /** A connection that dropped: LiveKit gives a reason other than the client leaving. */
     private static String left(User who, String participantSid) {
         return left(who, participantSid, "SIGNAL_CLOSE");
     }

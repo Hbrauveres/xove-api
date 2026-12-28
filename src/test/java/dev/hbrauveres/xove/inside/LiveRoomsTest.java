@@ -176,6 +176,34 @@ class LiveRoomsTest {
     }
 
     @Test
+    void aSeatAcceptedWithTheStreamClosedIsntKeptForGoodEither() {
+        go(ANA, SOFA);
+        go(BIA, SOFA);
+        go(CAU, SOFA);
+        rooms.exit(SOFA, ANA);
+        rooms.disconnected(CAU);
+
+        rooms.accept(SOFA, CAU).tell();
+        rooms.find(SOFA).orElseThrow().seats().joined(CAU, "PA_cau");
+        assertThat(rooms.isInside(SOFA, CAU)).isTrue();
+        clock.advance(Duration.ofSeconds(30));
+
+        assertThat(rooms.isInside(SOFA, CAU)).isFalse();
+    }
+
+    @Test
+    void whoIsInTheVideoOfAFullRoomAfterARestartIsTakenOut() {
+        go(ANA, SOFA);
+        go(BIA, SOFA);
+
+        rooms.enter(SOFA, CAU, "PA_cau");
+
+        assertThat(rooms.whereIs(CAU).orElseThrow().seat().status()).isEqualTo("waiting");
+        verify(video).takeOut(eq(SOFA), eq(CAU), any());
+        verify(video, never()).takeOut(eq(SOFA), eq(ANA), any());
+    }
+
+    @Test
     void noLongerAMemberIsOutOfItAndOfItsVideoEvenWithoutASeat() {
         rooms.noLongerMember(SOFA, BIA);
         verify(video).takeOut(eq(SOFA), eq(BIA), any());

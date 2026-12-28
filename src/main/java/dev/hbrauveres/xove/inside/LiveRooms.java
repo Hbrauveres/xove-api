@@ -6,6 +6,7 @@ import dev.hbrauveres.xove.events.OneRoomEvents;
 import dev.hbrauveres.xove.events.Program;
 import dev.hbrauveres.xove.events.RoomPresence;
 import dev.hbrauveres.xove.livekit.VideoRooms;
+import dev.hbrauveres.xove.room.NoSeatOfferException;
 import dev.hbrauveres.xove.room.RoomSeats;
 import dev.hbrauveres.xove.room.SeatStatus;
 import dev.hbrauveres.xove.stream.InsideRoom;
@@ -87,12 +88,28 @@ public class LiveRooms implements RoomPresence {
         });
         InsideRoom into = rooms.computeIfAbsent(room, this::empty);
         SeatStatus seat = into.seats().enter(person, participantSid);
-        if (!here.contains(person)) {
-            // Their app's stream isn't open: as if it had just closed, so nothing is kept for good.
-            into.seats().disconnected(person);
+        keepOnlyWhileHere(into, person);
+        if (!into.seats().isSeated(person)) {
+            // After an API restart someone can still be in the video, and find the room full.
+            video.takeOut(room, person, () -> isInside(room, person));
         }
         changed.add(into);
         return new Entered(seat, changed);
+    }
+
+    /** The seat offered to them in this room. */
+    public synchronized Entered accept(String room, String person) {
+        InsideRoom into = find(room).orElseThrow(NoSeatOfferException::new);
+        SeatStatus seat = into.seats().accept(person);
+        keepOnlyWhileHere(into, person);
+        return new Entered(seat, List.of(into));
+    }
+
+    /** With their app's stream closed it's as if it had just closed: nothing is kept for good. */
+    private void keepOnlyWhileHere(InsideRoom room, String person) {
+        if (!here.contains(person)) {
+            room.seats().disconnected(person);
+        }
     }
 
     /** Out of this room: their seat or place, and their streams. Not being in it is fine. */
@@ -120,10 +137,11 @@ public class LiveRooms implements RoomPresence {
                 gone.seats().standings().keySet().forEach(person -> putOut(gone, person));
             }
         }
+        // Before each of them is taken out one by one, which can take a slow LiveKit a while.
+        video.close(room);
         if (gone != null) {
             gone.changed().run();
         }
-        video.close(room);
     }
 
     /** What goes on in this room, if someone went into it since the API started. */
