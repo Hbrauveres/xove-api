@@ -85,12 +85,14 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `GET /api/doors/{room}` | Members | What a room's fixed link (its code) shows: its name and picture, whether I asked (`waiting`), and when I can ask again after a no (`again`). 404 while nobody can ask to join it, as for one that doesn't exist, except for who is in it or already waits |
 | `GET /api/doors/{room}/picture` | Members | The room's picture, the same way |
 | `POST /api/doors/{room}/ask` | Members | Asks to join, with an optional `message` |
+| `GET /api/rooms/{room}/outside` | In the room | How it looks without going into it: `total`, `taken`, `waiting`, its `people` and its `streams`, each stream with its `cover` only. Takes no seat, and nobody is told |
 | `POST /api/rooms/{room}/enter` | In the room | Goes into it: a seat, or a place in its queue; then they come as events. Leaves any other room, streams included |
 | `POST /api/rooms/{room}/accept` | In the room | Takes the seat offered |
 | `POST /api/rooms/{room}/exit` | In the room | Goes out of it: my seat, place or offer, and my streams there (204). I'm still a member |
 | `POST /api/rooms/{room}/video` | With a seat in it | A pass to its video, to connect within 2 minutes |
 | `POST /api/rooms/{room}/streams` | With a seat in it | Starts my screen or camera there |
 | `POST /api/rooms/{room}/streams/{kind}/settings` | Its person | Changes my stream's quality and mode |
+| `PUT /api/rooms/{room}/streams/{kind}/cover` | Its person | Gives my stream its cover: 32 × 18 colours in base64 (204). It's all that members outside the room get of the stream |
 | `POST /api/rooms/{room}/streams/{kind}/stop` | With a seat in it | Ends my stream of that kind |
 | `PUT /api/rooms/{room}/watching` | In the room | What's on my stage |
 | `POST /api/livekit/token` | Members with a seat | A token to join the video room |

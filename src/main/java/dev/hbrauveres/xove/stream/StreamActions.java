@@ -46,6 +46,13 @@ public class StreamActions {
         return changed(room, me);
     }
 
+    public void cover(InsideRoom room, String me, String kind, String cover) {
+        StreamKind streamKind = kindOf(kind);
+        Cover read = Cover.read(cover).orElseThrow(() -> refused(Cover.WRONG));
+        room.streams().cover(me, streamKind, read);
+        room.changed().run();
+    }
+
     public StreamsView stop(InsideRoom room, String me, String kind) {
         room.streams().stop(me, kindOf(kind));
         return changed(room, me);

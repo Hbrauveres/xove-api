@@ -7,6 +7,7 @@ import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.events.RoomEvents;
 import dev.hbrauveres.xove.events.Audience;
 import dev.hbrauveres.xove.events.XoveEvent;
+import dev.hbrauveres.xove.inside.LiveRooms;
 import dev.hbrauveres.xove.user.ImageAddress;
 import dev.hbrauveres.xove.user.PeopleDirectory;
 import dev.hbrauveres.xove.user.User;
@@ -55,15 +56,17 @@ public class ProfileService {
     private final Clock clock;
     private final EventPublisher events;
     private final RoomEvents room;
+    private final LiveRooms rooms;
 
     public ProfileService(UserRepository users, NameChangeRepository nameChanges, ProfileAccountRepository accounts,
                           ProfileImageRepository images, ProfileOriginalRepository originals,
                           PeopleDirectory people, Clock clock, EventPublisher events, RoomEvents room,
-                          Codes codes) {
+                          LiveRooms rooms, Codes codes) {
         this.originals = originals;
         this.codes = codes;
         this.events = events;
         this.room = room;
+        this.rooms = rooms;
         this.images = images;
         this.users = users;
         this.nameChanges = nameChanges;
@@ -103,7 +106,7 @@ public class ProfileService {
         if (renamed) {
             afterCommit(() -> {
                 people.renamed(me.getCode(), chosen);
-                room.changed();
+                roomsShow(me);
             });
             told(me);
         }
@@ -320,7 +323,7 @@ public class ProfileService {
             me.pictureVersion(version);
             afterCommit(() -> {
                 people.pictureChanged(me.getCode(), version);
-                room.changed();
+                roomsShow(me);
             });
         } else {
             me.bannerVersion(version);
@@ -345,7 +348,7 @@ public class ProfileService {
         me.rename(name);
         afterCommit(() -> {
             people.renamed(me.getCode(), name);
-            room.changed();
+            roomsShow(me);
         });
     }
 
@@ -358,6 +361,12 @@ public class ProfileService {
                 ImageAddress.of(me.getCode(), "picture", me.getPictureVersion())));
         events.publish(new XoveEvent.ProfileChanged(view(me, false), Audience.membersNotAdmins()));
         events.publish(new XoveEvent.ProfileChanged(view(me, true), Audience.admins()));
+    }
+
+    /** Where they are shows their new name and picture: today's room, and the one they're in of those people create. */
+    private void roomsShow(User me) {
+        room.changed();
+        rooms.shownAnew(me.getCode());
     }
 
     /** The room learns a change only once it's saved: a save that fails leaves it as it was. */

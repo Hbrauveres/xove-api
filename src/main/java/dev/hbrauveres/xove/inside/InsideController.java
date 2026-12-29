@@ -6,6 +6,7 @@ import dev.hbrauveres.xove.livekit.VideoRooms;
 import dev.hbrauveres.xove.room.NoSeatOfferException;
 import dev.hbrauveres.xove.room.SeatStatus;
 import dev.hbrauveres.xove.stream.StartRequest;
+import dev.hbrauveres.xove.stream.OutsideView;
 import dev.hbrauveres.xove.stream.StreamActions;
 import dev.hbrauveres.xove.stream.StreamSettings;
 import dev.hbrauveres.xove.stream.StreamsView;
@@ -19,6 +20,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -62,6 +64,16 @@ public class InsideController {
     public SeatStatus enter(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
                             @RequestBody(required = false) EnterRoom request) {
         return inside.enter(currentUser.member(google), room, request == null ? null : request.participantSid());
+    }
+
+    @Operation(summary = "How a room looks without being in it",
+            description = "Its members. Who is in it, who is live, each stream's cover, and how many wait. "
+                    + "Ask again when room.now comes with another version. Takes no seat, and nobody is told.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "404", description = "Not a room of mine")
+    @GetMapping("/outside")
+    public OutsideView outside(@AuthenticationPrincipal OidcUser google, @PathVariable String room) {
+        return inside.outside(currentUser.member(google), room);
     }
 
     @Operation(summary = "Take the seat offered in a room", description = "Its members.")
@@ -120,6 +132,25 @@ public class InsideController {
                                 @PathVariable String kind, @RequestBody(required = false) StreamSettings settings) {
         User me = currentUser.member(google);
         return streams.settings(inside.insideOf(me, room), me.getCode(), kind, settings);
+    }
+
+    record NewCover(
+            @Schema(description = "32 x 18 colours, row by row, red, green and blue: 1,728 bytes in base64")
+            String cover) {
+    }
+
+    @Operation(summary = "Give my stream in a room its cover",
+            description = "Its person. It's all that members outside the room get of the stream.")
+    @ApiResponse(responseCode = "204", description = "OK")
+    @ApiResponse(responseCode = "400", description = "An unknown kind, or not 32 x 18 colours")
+    @ApiResponse(responseCode = "404", description = "Not a room of mine")
+    @ApiResponse(responseCode = "409", description = "You don't have that stream")
+    @PutMapping("/streams/{kind}/cover")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cover(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
+                      @PathVariable String kind, @RequestBody NewCover request) {
+        User me = currentUser.member(google);
+        streams.cover(inside.insideOf(me, room), me.getCode(), kind, request.cover());
     }
 
     @Operation(summary = "End my stream of that kind in a room; nothing to stop is fine",
