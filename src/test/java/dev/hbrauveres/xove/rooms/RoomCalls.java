@@ -8,6 +8,7 @@ import com.jayway.jsonpath.JsonPath;
 import dev.hbrauveres.xove.user.User;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
@@ -20,8 +21,10 @@ import org.springframework.web.context.WebApplicationContext;
 public class RoomCalls {
 
     private final MockMvc mvc;
+    private final JdbcTemplate db;
 
-    RoomCalls(WebApplicationContext context) {
+    RoomCalls(WebApplicationContext context, JdbcTemplate db) {
+        this.db = db;
         this.mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
     }
 
@@ -42,9 +45,19 @@ public class RoomCalls {
     }
 
     public ResultActions send(User me, String method, String path, String body) throws Exception {
-        var call = MockMvcRequestBuilders.request(org.springframework.http.HttpMethod.valueOf(method), "/api/rooms" + path)
+        return api(me, method, "/api/rooms" + path, body);
+    }
+
+    /** Any other address. */
+    public ResultActions api(User me, String method, String path, String body) throws Exception {
+        var call = MockMvcRequestBuilders.request(org.springframework.http.HttpMethod.valueOf(method), path)
                 .with(as(me)).with(csrf());
         return mvc.perform(body == null ? call : call.contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    /** As Cloudflare passes it on: from this address. */
+    public ResultActions from(String address, User me, String path) throws Exception {
+        return mvc.perform(MockMvcRequestBuilders.get(path).with(as(me)).header("CF-Connecting-IP", address));
     }
 
     public ResultActions picture(User me, String room, byte[] photo, int x, int y, int w, int h) throws Exception {
@@ -61,6 +74,19 @@ public class RoomCalls {
     public String room(User owner, String name) throws Exception {
         String answer = post(owner, "", "{\"name\":\"" + name + "\"}").andReturn().getResponse().getContentAsString();
         return JsonPath.read(answer, "$.code");
+    }
+
+    /** An invite of {@code by}'s to the room; its code. */
+    public String invite(User by, String room, String lasts) throws Exception {
+        String answer = post(by, "/" + room + "/invites", "{\"lasts\":\"" + lasts + "\"}")
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(answer, "$.code");
+    }
+
+    /** By its id, which its list gives to everyone who looks after the room. */
+    public ResultActions revoke(User who, String room, String invite) throws Exception {
+        String id = db.queryForObject("select id::text from room_invites where code = ?", String.class, invite);
+        return delete(who, "/" + room + "/invites/" + id);
     }
 
     private static org.springframework.test.web.servlet.request.RequestPostProcessor as(User me) {

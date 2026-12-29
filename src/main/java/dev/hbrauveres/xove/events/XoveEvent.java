@@ -213,6 +213,21 @@ public sealed interface XoveEvent {
         public Audience audience() { return Audience.person(person).on(Program.APP); }
     }
 
+    /** Someone asks to join a room I look after, by its fixed link. */
+    @Name("room.asked")
+    record RoomAsked(@JsonIgnore String person, String code, String name, Asker asker) implements XoveEvent {
+        /** Who asks. */
+        public record Asker(String code, String name, String picture) {
+        }
+        public Audience audience() { return Audience.person(person).on(Program.APP); }
+    }
+
+    /** The answer to what I asked: whether I'm in that room now. */
+    @Name("room.answered")
+    record RoomAnswered(@JsonIgnore String person, String code, String name, boolean in) implements XoveEvent {
+        public Audience audience() { return Audience.person(person).on(Program.APP); }
+    }
+
     /** {@code code} is no longer a member. */
     @Name("member.removed")
     record MemberRemoved(String code) implements XoveEvent {

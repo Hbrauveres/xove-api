@@ -3,6 +3,7 @@ package dev.hbrauveres.xove.access;
 import dev.hbrauveres.xove.config.XoveProperties;
 import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.events.XoveEvent;
+import dev.hbrauveres.xove.rooms.RoomInvites;
 import dev.hbrauveres.xove.rooms.RoomService;
 import dev.hbrauveres.xove.user.Codes;
 import dev.hbrauveres.xove.user.User;
@@ -28,10 +29,12 @@ public class AccessService {
     private final FindByIndexNameSessionRepository<? extends Session> sessions;
     private final EventPublisher events;
     private final RoomService rooms;
+    private final RoomInvites invites;
 
     public AccessService(AccessRequestRepository requests, UserRepository users, XoveProperties properties,
                          FindByIndexNameSessionRepository<? extends Session> sessions, EventPublisher events,
-                         RoomService rooms) {
+                         RoomService rooms, RoomInvites invites) {
+        this.invites = invites;
         this.rooms = rooms;
         this.events = events;
         this.requests = requests;
@@ -40,8 +43,11 @@ public class AccessService {
         this.sessions = sessions;
     }
 
+    /** {@code invite}: the room invite they came with, or null. It waits with them, for them only. */
     @Transactional
-    public void requestAccess(User user, String message) {
+    public void requestAccess(User me, String message, String invite) {
+        // Held and read again: the same request can be sent twice at once.
+        User user = users.hold(me.getId()).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         if (user.getStatus() == UserStatus.MEMBER) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You already have access");
         }
@@ -54,6 +60,9 @@ public class AccessService {
                     "Message is too long (max " + MAX_MESSAGE_LENGTH + " characters)");
         }
 
+        if (invite != null && !invite.isBlank()) {
+            invites.holdFor(user, invite);
+        }
         AccessRequest request = requests.save(new AccessRequest(user, cleaned == null || cleaned.isEmpty() ? null : cleaned));
         user.changeStatus(UserStatus.PENDING);
         users.save(user);
@@ -113,12 +122,19 @@ public class AccessService {
     /** A person has at most one pending request, so their code names it. */
     private void decide(String code, User admin, AccessRequestStatus decision, UserStatus newUserStatus) {
         requireAdmin(admin);
-        User person = Codes.read(code).flatMap(users::findByCode)
+        // Held before anything about them is read, so of two admins at once only one decides.
+        User person = Codes.read(code).flatMap(users::idOf).flatMap(users::hold)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such request"));
         AccessRequest request = requests.findByUserIdAndStatus(person.getId(), AccessRequestStatus.PENDING)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "This request was already decided"));
         request.decide(decision, admin);
         request.getUser().changeStatus(newUserStatus);
+        users.flush();
+        if (newUserStatus == UserStatus.MEMBER) {
+            invites.cameWith(person);
+        } else {
+            invites.letGo(person);
+        }
         events.publish(new XoveEvent.AccessUpdated(person.getCode(), newUserStatus));
         events.publish(new XoveEvent.AccessDecided(person.getCode()));
         if (newUserStatus == UserStatus.MEMBER) {

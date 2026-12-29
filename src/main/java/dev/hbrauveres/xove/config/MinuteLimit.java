@@ -35,6 +35,14 @@ public class MinuteLimit {
         return next;
     }
 
+    /** The last one didn't count after all. */
+    public synchronized void giveBack(String key) {
+        Deque<Instant> mine = times.get(key);
+        if (mine != null) {
+            mine.pollLast();
+        }
+    }
+
     /** Counts nothing; empty when one more is allowed, else when it is. */
     public synchronized Optional<Instant> next(String key) {
         Instant start = clock.instant().minus(WINDOW);

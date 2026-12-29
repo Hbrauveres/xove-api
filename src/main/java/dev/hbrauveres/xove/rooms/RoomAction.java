@@ -11,6 +11,8 @@ enum RoomAction {
     SEE(Role.OWNER, Role.MODERATOR, Role.MEMBER),
     /** For good. The owner hands the room over, or deletes it. */
     LEAVE(Role.MODERATOR, Role.MEMBER),
+    /** Making and revoking invites, and answering who asks to join. */
+    INVITE(Role.OWNER, Role.MODERATOR),
     CHANGE(Role.OWNER),
     GIVE_ROLES(Role.OWNER),
     REMOVE_MEMBER(Role.OWNER),

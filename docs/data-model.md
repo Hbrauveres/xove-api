@@ -18,6 +18,9 @@ erDiagram
   users ||--o{ room_members : "in rooms"
   rooms ||--|{ room_members : "who is in it"
   rooms ||--o| room_pictures : "its picture"
+  rooms ||--o{ room_invites : "ways in"
+  rooms ||--o{ room_asks : "who asks to join"
+  users ||--o{ room_asks : "asks"
   spring_session ||--o{ spring_session_attributes : "holds"
 
   users {
@@ -115,6 +118,25 @@ erDiagram
     bytea bytes "re-encoded by the API"
     varchar content_type "image/png, image/jpeg"
   }
+  room_invites {
+    uuid id PK
+    varchar code UK "8 characters"
+    uuid room_id FK
+    uuid made_by FK
+    timestamptz made_at
+    timestamptz ends_at "an hour, a day or a week later"
+    timestamptz revoked_at
+    uuid used_by FK "who came in with it"
+    timestamptz used_at
+    uuid held_by FK "whoever sent it with their request for access, until it's decided"
+  }
+  room_asks {
+    uuid room_id PK, FK
+    uuid user_id PK, FK
+    varchar message "optional, up to 500"
+    timestamptz asked_at
+    timestamptz turned_away_at "kept for a day after a no"
+  }
   spring_session {
     char primary_id PK
     char session_id UK
@@ -150,6 +172,8 @@ erDiagram
 | `rooms` | The rooms people create. What goes on inside one isn't here | `V10` |
 | `room_members` | Who is in each room, with their role, since when, and whether it's a favorite of theirs. The owner is a row like any other | `V10` |
 | `room_pictures` | Each room's picture, as the API re-encoded it; the photo it was cut from isn't kept | `V10` |
+| `room_invites` | Ways into a room, each for one person. What became of one is read from its dates and people, never kept apart | `V11` |
+| `room_asks` | Who asked to join a room by its fixed link. Let in, theirs is deleted; turned away, it stays, and asking again a day later writes over it | `V11` |
 | `spring_session`, `spring_session_attributes` | Server-side sessions, in [Spring Session JDBC](https://docs.spring.io/spring-session/reference/)'s official schema | `V2` |
 | `app_sign_ins` | The one-time codes that hand a sign-in from the browser to the desktop app ([Security](security.md#signing-in-to-the-desktop-app)). A row goes with its first use; the ones that ran out go when the next is made | `V8` |
 

@@ -42,6 +42,16 @@
           "403" : {
             "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
           },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "No such invite"
+          },
           "409" : {
             "content" : {
               "application/problem+json" : {
@@ -51,6 +61,26 @@
               }
             },
             "description" : "Already a member, or a request is already waiting"
+          },
+          "410" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The invite was used, ended or was revoked; the detail says which"
+          },
+          "429" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Too many invites that don't exist"
           }
         },
         "security" : [ {
@@ -357,6 +387,207 @@
         "tags" : [ "comment-controller" ]
       }
     },
+    "/api/doors/{room}" : {
+      "get" : {
+        "description" : "Members of Xovê.",
+        "operationId" : "door",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Door"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Not allowed: problem details for a member call from a non-member; Spring's error body for an admin call"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "No such room, or nobody can ask to join it"
+          },
+          "429" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Too many codes that don't open a room"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "What a room's fixed link shows, and where what I asked stands",
+        "tags" : [ "coming-in-controller" ]
+      }
+    },
+    "/api/doors/{room}/ask" : {
+      "post" : {
+        "description" : "Members of Xovê. Its owner and moderators hear it.",
+        "operationId" : "ask",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Ask"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Door"
+                }
+              }
+            },
+            "description" : "Asked"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "A message over 500 characters"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "No such room, or nobody can ask to join it"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "I'm in it, I already asked, or I was turned away less than a day ago"
+          },
+          "429" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Too many codes that don't open a room"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Ask to join a room",
+        "tags" : [ "coming-in-controller" ]
+      }
+    },
+    "/api/doors/{room}/picture" : {
+      "get" : {
+        "description" : "Members of Xovê.",
+        "operationId" : "doorPicture",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "byte"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Not allowed: problem details for a member call from a non-member; Spring's error body for an admin call"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "None, no such room, or nobody can ask to join it"
+          },
+          "429" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Too many codes that don't open a room"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "The picture of a room, by its fixed link",
+        "tags" : [ "coming-in-controller" ]
+      }
+    },
     "/api/events" : {
       "get" : {
         "description" : "Signed in. The contract: docs/events.md.",
@@ -403,6 +634,218 @@
         } ],
         "summary" : "My tab's events: a snapshot, then every change I may see (text/event-stream)",
         "tags" : [ "events-controller" ]
+      }
+    },
+    "/api/invites/{invite}" : {
+      "get" : {
+        "description" : "Anyone signed in, on Xovê or not yet.",
+        "operationId" : "invite_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "invite",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InvitedTo"
+                }
+              }
+            },
+            "description" : "It can be used, or I'm in the room already"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Not allowed: problem details for a member call from a non-member; Spring's error body for an admin call"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "It never existed"
+          },
+          "410" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Used, ended or revoked; the detail says which"
+          },
+          "429" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Too many codes that don't exist"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "What an invite opens: the room's name and picture, and who invites",
+        "tags" : [ "coming-in-controller" ]
+      }
+    },
+    "/api/invites/{invite}/picture" : {
+      "get" : {
+        "description" : "Anyone signed in, while it can be used.",
+        "operationId" : "invitePicture",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "invite",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "byte"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Not allowed: problem details for a member call from a non-member; Spring's error body for an admin call"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "It never existed, or the room has no picture"
+          },
+          "410" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Used, ended or revoked"
+          },
+          "429" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Too many codes that don't exist"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "The picture of the room an invite opens",
+        "tags" : [ "coming-in-controller" ]
+      }
+    },
+    "/api/invites/{invite}/use" : {
+      "post" : {
+        "description" : "Members of Xovê.",
+        "operationId" : "use",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "invite",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RoomView"
+                }
+              }
+            },
+            "description" : "The room, as I see it"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "It never existed"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "I'm in the room already; the invite is still good"
+          },
+          "410" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Used, ended or revoked; the detail says which"
+          },
+          "429" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Too many codes that don't exist"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Come into a room with an invite: I'm a member of it",
+        "tags" : [ "coming-in-controller" ]
       }
     },
     "/api/livekit/token" : {
@@ -1878,6 +2321,220 @@
         "tags" : [ "inside-controller" ]
       }
     },
+    "/api/rooms/{room}/asks" : {
+      "get" : {
+        "description" : "Its owner and moderators.",
+        "operationId" : "asks",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/AskView"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/AskView"
+                  }
+                }
+              }
+            },
+            "description" : "My role doesn't allow it"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Who waits to be let in, the first to ask first",
+        "tags" : [ "room-invites-controller" ]
+      }
+    },
+    "/api/rooms/{room}/asks/{person}/let-in" : {
+      "post" : {
+        "description" : "Its owner and moderators. Answers who still waits.",
+        "operationId" : "letIn",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "person",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/AskView"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/AskView"
+                  }
+                }
+              }
+            },
+            "description" : "My role doesn't allow it"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "It was already answered"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Let someone in: they become a member",
+        "tags" : [ "room-invites-controller" ]
+      }
+    },
+    "/api/rooms/{room}/asks/{person}/turn-away" : {
+      "post" : {
+        "description" : "Its owner and moderators. Answers who still waits.",
+        "operationId" : "turnAway",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "person",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/AskView"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/AskView"
+                  }
+                }
+              }
+            },
+            "description" : "My role doesn't allow it"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "It was already answered"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Turn someone away: they can ask again after a day",
+        "tags" : [ "room-invites-controller" ]
+      }
+    },
     "/api/rooms/{room}/enter" : {
       "post" : {
         "description" : "Its members. Once; then the place and the offer come as events (GET /api/events?for=app). Leaves any other room, streams included.",
@@ -2029,6 +2686,196 @@
         } ],
         "summary" : "Mark a room as my favorite, or not",
         "tags" : [ "rooms-controller" ]
+      }
+    },
+    "/api/rooms/{room}/invites" : {
+      "get" : {
+        "description" : "Its owner and moderators. Each one's code is only for whoever made it. Those that ended or were revoked over 30 days ago go when the next one is made.",
+        "operationId" : "invites",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/InviteView"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/InviteView"
+                  }
+                }
+              }
+            },
+            "description" : "My role doesn't allow it"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "A room's invites, the newest first",
+        "tags" : [ "room-invites-controller" ]
+      },
+      "post" : {
+        "description" : "Its owner and moderators.",
+        "operationId" : "invite",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/NewInvite"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InviteView"
+                }
+              }
+            },
+            "description" : "Made"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not one of the times it can last"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InviteView"
+                }
+              }
+            },
+            "description" : "My role doesn't allow it"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Make an invite, for one person",
+        "tags" : [ "room-invites-controller" ]
+      }
+    },
+    "/api/rooms/{room}/invites/{invite}" : {
+      "delete" : {
+        "description" : "Its owner and moderators.",
+        "operationId" : "revoke",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "invite",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Nobody can use it"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "My role doesn't allow it"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine, or no such invite in it"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Someone already used it"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Revoke an invite nobody used",
+        "tags" : [ "room-invites-controller" ]
       }
     },
     "/api/rooms/{room}/leave" : {
@@ -3202,6 +4049,37 @@
           }
         }
       },
+      "Ask" : {
+        "type" : "object",
+        "properties" : {
+          "message" : {
+            "type" : "string",
+            "description" : "Optional",
+            "maxLength" : 500
+          }
+        }
+      },
+      "AskView" : {
+        "type" : "object",
+        "properties" : {
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "picture" : {
+            "type" : "string"
+          }
+        }
+      },
       "BannerColour" : {
         "type" : "object",
         "properties" : {
@@ -3333,6 +4211,27 @@
           }
         }
       },
+      "Door" : {
+        "type" : "object",
+        "properties" : {
+          "again" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "picture" : {
+            "type" : "string"
+          },
+          "room" : {
+            "type" : "string"
+          },
+          "waiting" : {
+            "type" : "boolean"
+          }
+        }
+      },
       "EnterRequest" : {
         "type" : "object",
         "properties" : {
@@ -3406,6 +4305,60 @@
           "y" : {
             "type" : "integer",
             "format" : "int32"
+          }
+        }
+      },
+      "InviteView" : {
+        "type" : "object",
+        "properties" : {
+          "by" : {
+            "$ref" : "#/components/schemas/Person"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "endsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "madeAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "usedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "usedBy" : {
+            "$ref" : "#/components/schemas/Person"
+          }
+        }
+      },
+      "InvitedTo" : {
+        "type" : "object",
+        "properties" : {
+          "by" : {
+            "type" : "string"
+          },
+          "endsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "picture" : {
+            "type" : "string"
+          },
+          "room" : {
+            "type" : "string"
           }
         }
       },
@@ -3534,6 +4487,10 @@
       "NewAccessRequest" : {
         "type" : "object",
         "properties" : {
+          "invite" : {
+            "type" : "string",
+            "description" : "Optional: a room invite. Let in, they're in that room too"
+          },
           "message" : {
             "type" : "string",
             "description" : "Optional, for the admins",
@@ -3552,10 +4509,33 @@
           }
         }
       },
+      "NewInvite" : {
+        "type" : "object",
+        "properties" : {
+          "lasts" : {
+            "type" : "string",
+            "enum" : [ "HOUR", "DAY", "WEEK" ]
+          }
+        }
+      },
       "NextOwner" : {
         "type" : "object",
         "properties" : {
           "code" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Person" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "picture" : {
             "type" : "string"
           }
         }
@@ -3744,6 +4724,10 @@
         "properties" : {
           "asking" : {
             "type" : "boolean"
+          },
+          "asks" : {
+            "type" : "integer",
+            "format" : "int32"
           },
           "code" : {
             "type" : "string"

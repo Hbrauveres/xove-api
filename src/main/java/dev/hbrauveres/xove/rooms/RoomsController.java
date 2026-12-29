@@ -101,7 +101,10 @@ public class RoomsController {
     @ApiResponse(responseCode = "404", description = "None, or not a room of mine")
     @GetMapping("/{room}/picture")
     public ResponseEntity<byte[]> picture(@AuthenticationPrincipal OidcUser google, @PathVariable String room) {
-        RoomPicture picture = rooms.pictureOf(currentUser.member(google), room);
+        return served(rooms.pictureOf(currentUser.member(google), room));
+    }
+
+    static ResponseEntity<byte[]> served(RoomPicture picture) {
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(picture.getContentType()))
                 .cacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePrivate().immutable())

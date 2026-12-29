@@ -37,6 +37,8 @@ public class RoomService {
     private final RoomRepository rooms;
     private final RoomMemberRepository members;
     private final RoomPictureRepository pictures;
+    private final RoomInviteRepository invites;
+    private final RoomAskRepository asks;
     private final UserRepository users;
     private final LiveRooms live;
     private final Codes codes;
@@ -44,10 +46,12 @@ public class RoomService {
     private final EventPublisher events;
 
     RoomService(RoomRepository rooms, RoomMemberRepository members, RoomPictureRepository pictures,
-                UserRepository users, LiveRooms live, Codes codes, Clock clock, EventPublisher events) {
+                RoomInviteRepository invites, RoomAskRepository asks, UserRepository users, LiveRooms live, Codes codes, Clock clock, EventPublisher events) {
         this.rooms = rooms;
         this.members = members;
         this.pictures = pictures;
+        this.invites = invites;
+        this.asks = asks;
         this.users = users;
         this.live = live;
         this.codes = codes;
@@ -84,10 +88,7 @@ public class RoomService {
 
     @Transactional
     RoomView create(User me, String name, boolean asking) {
-        // Read again, and held: they may be leaving Xovê right now.
-        if (users.hold(me.getId()).filter(u -> u.getStatus() == UserStatus.MEMBER).isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Members only");
-        }
+        heldMember(me);
         Room room = rooms.save(new Room(newCode(), NameRules.name(name), asking, clock.instant()));
         members.save(new RoomMember(room.getId(), me.getId(), Role.OWNER, clock.instant()));
         tell(room, List.of(me.getCode()), false);
@@ -131,8 +132,7 @@ public class RoomService {
 
     @Transactional(readOnly = true)
     RoomPicture pictureOf(User me, String code) {
-        return pictures.findById(inside(me, code, RoomAction.SEE).room.getId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No picture"));
+        return pictureOf(inside(me, code, RoomAction.SEE).room);
     }
 
     /** My own mark on the room: nobody else hears it. */
@@ -156,7 +156,9 @@ public class RoomService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A role is MODERATOR or MEMBER.");
         }
         Inside inside = holding(me, code, RoomAction.GIVE_ROLES);
-        other(inside, person).become(role);
+        RoomMember other = other(inside, person);
+        other.become(role);
+        noInvitesUnless(role, inside.room, other.getUserId());
         members.flush();
         tell(inside.room, peopleIn(inside.room), true);
         return membersOf(inside.room);
@@ -202,8 +204,14 @@ public class RoomService {
     @Transactional
     public void leaveAll(User gone) {
         // Always in the same order, so two people going at once never wait for each other.
-        members.codesOfRoomsOf(gone.getId())
-                .forEach(code -> rooms.hold(code).ifPresent(room -> goneFrom(room, gone)));
+        Stream.concat(members.codesOfRoomsOf(gone.getId()).stream(), asks.roomsAskedBy(gone.getId()).stream())
+                .distinct().sorted().forEach(code -> rooms.hold(code).ifPresent(room -> {
+                    if (asks.existsById(new RoomMember.Key(room.getId(), gone.getId()))) {
+                        forgetAsk(room, gone);
+                        tellLookingAfter(room);
+                    }
+                    goneFrom(room, gone);
+                }));
     }
 
     private void goneFrom(Room room, User gone) {
@@ -218,6 +226,7 @@ public class RoomService {
                     .min(Comparator.comparing(RoomMemberRepository.Row::role))
                     .flatMap(row -> members.findById(new RoomMember.Key(room.getId(), row.userId())))
                     .ifPresentOrElse(next -> {
+                        noInvitesUnless(null, room, gone.getId());
                         members.delete(member);
                         members.flush();
                         next.become(Role.OWNER);
@@ -228,7 +237,84 @@ public class RoomService {
         });
     }
 
+    /** Someone who no longer looks after a room could come back with an invite they kept: theirs are revoked. */
+    private void noInvitesUnless(Role role, Room room, UUID person) {
+        if (role == null || !RoomAction.INVITE.allowedTo(role)) {
+            invites.unusedOf(room.getId(), person).stream()
+                    .filter(invite -> invite.state(clock.instant()) != RoomInvite.State.ENDED)
+                    .forEach(invite -> invite.revoke(clock.instant()));
+        }
+    }
+
+    // For the invites and for who asks to join.
+
+    /** The room, held, for someone who may do this in it. */
+    Room held(User me, String code, RoomAction action) {
+        return holding(me, code, action).room;
+    }
+
+    /** The room as it is now, for someone who may do this in it. */
+    Room seen(User me, String code, RoomAction action) {
+        return inside(me, code, action).room;
+    }
+
+    Optional<Room> room(String code) {
+        return rooms.findByCode(code);
+    }
+
+    Optional<Room> hold(String code) {
+        return rooms.hold(code);
+    }
+
+    /** Read again, and held: they may be leaving Xovê right now. A room is held only after its person. */
+    User heldMember(User person) {
+        return users.hold(person.getId()).filter(u -> u.getStatus() == UserStatus.MEMBER)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Members only"));
+    }
+
+    Optional<User> person(String code) {
+        return users.findByCode(code);
+    }
+
+    String nameOf(UUID person) {
+        return person == null ? null : users.findById(person).map(User::getName).orElse(null);
+    }
+
+    boolean isIn(Room room, User person) {
+        return members.existsById(new RoomMember.Key(room.getId(), person.getId()));
+    }
+
+    RoomPicture pictureOf(Room room) {
+        return pictures.findById(room.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No picture"));
+    }
+
+    /** Someone new in a room that's held: a Member. What they asked is answered by that. */
+    RoomView comesIn(Room room, User person) {
+        forgetAsk(room, person);
+        members.saveAndFlush(new RoomMember(room.getId(), person.getId(), Role.MEMBER, clock.instant()));
+        tell(room, peopleIn(room), true);
+        return viewOf(room, Role.MEMBER, false);
+    }
+
+    private void forgetAsk(Room room, User person) {
+        asks.findById(new RoomMember.Key(room.getId(), person.getId())).ifPresent(asks::delete);
+        asks.flush();
+    }
+
+    /** The codes of who may invite and let in. */
+    List<String> lookingAfter(Room room) {
+        return members.of(room.getId()).stream().filter(row -> RoomAction.INVITE.allowedTo(row.role()))
+                .map(RoomMemberRepository.Row::code).toList();
+    }
+
+    /** How many ask changed: only they see it. */
+    void tellLookingAfter(Room room) {
+        tell(room, lookingAfter(room), false);
+    }
+
     private void takeOut(Room room, RoomMember member, String person) {
+        noInvitesUnless(null, room, member.getUserId());
         members.delete(member);
         members.flush();
         tell(room, and(peopleIn(room), person), true);
@@ -237,6 +323,9 @@ public class RoomService {
 
     private void delete(Room room) {
         tell(room, peopleIn(room), false);
+        // Whoever waits to be let in never will be.
+        asks.waiting(room.getId()).forEach(one ->
+                events.publish(new XoveEvent.RoomAnswered(one.code(), room.getCode(), room.getName(), false)));
         onceSaved(() -> live.close(room.getCode()));
         // Its members and its picture go with it, in the database.
         rooms.delete(room);
@@ -273,7 +362,8 @@ public class RoomService {
     }
 
     private RoomView viewOf(Room room, Role role, boolean favorite) {
-        return RoomView.of(room, role, favorite, live.outside(room.getCode()));
+        int waiting = RoomAction.INVITE.allowedTo(role) ? asks.howManyWait(room.getId()) : 0;
+        return RoomView.of(room, role, favorite, waiting, live.outside(room.getCode()));
     }
 
     /** What goes on inside a room is in memory, which no transaction takes back: only once it's saved. */

@@ -23,6 +23,17 @@ class MinuteLimitTest {
     }
 
     @Test
+    void oneGivenBackDoesntCount() {
+        limit.take("a");
+        limit.take("a");
+        limit.giveBack("a");
+        limit.giveBack("b");
+
+        assertThat(limit.take("a")).isEmpty();
+        assertThat(limit.take("a")).isPresent();
+    }
+
+    @Test
     void whenFullItSaysWhenAndOpensAgain() {
         limit.take("a");
         clock.advance(Duration.ofSeconds(20));
