@@ -17,7 +17,7 @@ import org.springframework.web.context.WebApplicationContext;
 
 /** The rooms' addresses, called as someone. */
 @TestComponent
-class RoomCalls {
+public class RoomCalls {
 
     private final MockMvc mvc;
 
@@ -25,29 +25,29 @@ class RoomCalls {
         this.mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
     }
 
-    ResultActions get(User me, String path) throws Exception {
+    public ResultActions get(User me, String path) throws Exception {
         return send(me, "GET", path, null);
     }
 
-    ResultActions put(User me, String path, String body) throws Exception {
+    public ResultActions put(User me, String path, String body) throws Exception {
         return send(me, "PUT", path, body);
     }
 
-    ResultActions post(User me, String path, String body) throws Exception {
+    public ResultActions post(User me, String path, String body) throws Exception {
         return send(me, "POST", path, body);
     }
 
-    ResultActions delete(User me, String path) throws Exception {
+    public ResultActions delete(User me, String path) throws Exception {
         return send(me, "DELETE", path, null);
     }
 
-    ResultActions send(User me, String method, String path, String body) throws Exception {
+    public ResultActions send(User me, String method, String path, String body) throws Exception {
         var call = MockMvcRequestBuilders.request(org.springframework.http.HttpMethod.valueOf(method), "/api/rooms" + path)
                 .with(as(me)).with(csrf());
         return mvc.perform(body == null ? call : call.contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
-    ResultActions picture(User me, String room, byte[] photo, int x, int y, int w, int h) throws Exception {
+    public ResultActions picture(User me, String room, byte[] photo, int x, int y, int w, int h) throws Exception {
         MockMultipartHttpServletRequestBuilder call = MockMvcRequestBuilders.multipart("/api/rooms/" + room + "/picture");
         call.file("file", photo).with(request -> {
             request.setMethod("PUT");
@@ -58,7 +58,7 @@ class RoomCalls {
     }
 
     /** A room of {@code owner}'s; its code. */
-    String room(User owner, String name) throws Exception {
+    public String room(User owner, String name) throws Exception {
         String answer = post(owner, "", "{\"name\":\"" + name + "\"}").andReturn().getResponse().getContentAsString();
         return JsonPath.read(answer, "$.code");
     }

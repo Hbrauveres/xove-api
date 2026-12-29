@@ -1,0 +1,137 @@
+package dev.hbrauveres.xove.livekit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import com.nimbusds.jwt.SignedJWT;
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+
+/** What the API asks of LiveKit, against a small server that answers as told (workspace spec 0448). */
+class VideoRoomsTest {
+
+    static final String ROOM = "S0FA0001";
+    static final String ANA = "ANA00001";
+
+    record Call(String path, String body, String authorization) {
+    }
+
+    final List<Call> calls = new CopyOnWriteArrayList<>();
+    volatile int answer = 200;
+    HttpServer server;
+    VideoRooms video;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/", exchange -> {
+            String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            int now = answer;
+            answer = 200;
+            calls.add(new Call(exchange.getRequestURI().getPath(), body, exchange.getRequestHeaders().getFirst("Authorization")));
+            exchange.sendResponseHeaders(now, -1);
+            exchange.close();
+        });
+        server.start();
+        // The web's address, never called here: the API has its own way.
+        LiveKitProperties properties = new LiveKitProperties("wss://rtc.example.com", "APItest",
+                "0123456789abcdef".repeat(3), "test", null, "http://localhost:" + server.getAddress().getPort()); // gitleaks:allow (fake test value)
+        video = new VideoRooms(properties, new LiveKitTokens(properties, Clock.systemUTC()), JsonMapper.shared(),
+                Duration.ofMillis(100), List.of(Duration.ofMillis(10), Duration.ofMillis(10)));
+    }
+
+    @AfterEach
+    void tearDown() {
+        video.stop();
+        server.stop(0);
+    }
+
+    @Test
+    void takesSomeoneOutOfTheRoomsOwnVideoSignedForItOnly() throws Exception {
+        video.takeOut(ROOM, ANA, () -> false);
+
+        await().until(() -> calls.size() == 1);
+        Call call = calls.getFirst();
+        assertThat(call.path()).isEqualTo("/twirp/livekit.RoomService/RemoveParticipant");
+        assertThat(JsonMapper.shared().readTree(call.body()))
+                .isEqualTo(JsonMapper.shared().readTree("{\"room\":\"test-S0FA0001\",\"identity\":\"ANA00001\"}"));
+        var claims = SignedJWT.parse(call.authorization().substring("Bearer ".length())).getJWTClaimsSet();
+        assertThat(claims.getJSONObjectClaim("video")).containsEntry("room", "test-S0FA0001").containsEntry("roomAdmin", true);
+        assertThat(Duration.between(claims.getNotBeforeTime().toInstant(), claims.getExpirationTime().toInstant()))
+                .isEqualTo(Duration.ofMinutes(1));
+    }
+
+    @Test
+    void whoIsBackByThenStays() {
+        video.takeOut(ROOM, ANA, () -> true);
+        video.close(ROOM);
+
+        await().until(() -> !calls.isEmpty());
+        assertThat(calls).extracting(Call::path).containsExactly("/twirp/livekit.RoomService/DeleteRoom");
+    }
+
+    @Test
+    void whoComesInAMomentBeforeTheirSeatStays() {
+        AtomicBoolean seated = new AtomicBoolean();
+        AtomicBoolean asked = new AtomicBoolean();
+        video.takeOutSoon(ROOM, ANA, () -> {
+            asked.set(true);
+            return seated.get();
+        });
+        seated.set(true);
+
+        await().untilTrue(asked);
+        assertThat(calls).isEmpty();
+    }
+
+    @Test
+    void aFailureIsTriedAgainAndSomeoneWhoWasntThereIsnt() {
+        answer = 500;
+        video.takeOut(ROOM, ANA, () -> false);
+        await().until(() -> calls.size() == 2);
+
+        answer = 404;
+        video.takeOut(ROOM, ANA, () -> false);
+        video.close(ROOM);
+        await().until(() -> calls.size() == 4);
+        assertThat(calls.getLast().path()).endsWith("DeleteRoom");
+    }
+
+    @Test
+    void withNoVideoSetUpNothingIsAsked() {
+        AtomicBoolean asked = new AtomicBoolean();
+        LiveKitProperties none = new LiveKitProperties(null, null, null, null, null, null);
+        VideoRooms off = new VideoRooms(none, new LiveKitTokens(none, Clock.systemUTC()), JsonMapper.shared());
+
+        off.takeOut(ROOM, ANA, () -> asked.getAndSet(true));
+        off.stop();
+
+        assertThat(asked).isFalse();
+    }
+
+    @Test
+    void aRoomsNameHoldsItsCodeAndTodaysRoomIsNoneOfThem() {
+        assertThat(video.codeOf(video.nameOf(ROOM))).contains(ROOM);
+        assertThat(video.codeOf("test")).isEmpty();
+        assertThat(video.codeOf("other-S0FA0001")).isEmpty();
+        assertThat(video.codeOf("test-stage")).isEmpty();
+        assertThat(video.codeOf(null)).isEmpty();
+    }
+
+    @Test
+    void withoutItsOwnAddressTheApiUsesTheWebsOne() {
+        assertThat(new LiveKitProperties("wss://rtc.example.com", null, null, null, null, "").apiUrl()).isEqualTo("https://rtc.example.com");
+        assertThat(new LiveKitProperties("ws://localhost:7880", null, null, null, null, null).apiUrl()).isEqualTo("http://localhost:7880");
+    }
+}

@@ -1,6 +1,7 @@
 package dev.hbrauveres.xove.events;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import dev.hbrauveres.xove.access.AccessRequestView;
 import dev.hbrauveres.xove.access.MemberView;
@@ -55,19 +56,19 @@ public sealed interface XoveEvent {
     @Name("stream.updated")
     record StreamUpdated(String kind, String code, String name, String picture, Instant since,
                          StreamSettings settings) implements XoveEvent {
-        public Audience audience() { return Audience.members(); }
+        public Audience audience() { return Audience.members().on(Program.WEB); }
     }
 
     /** That person's stream of that kind ended. */
     @Name("stream.ended")
     record StreamEnded(String code, String kind) implements XoveEvent {
-        public Audience audience() { return Audience.members(); }
+        public Audience audience() { return Audience.members().on(Program.WEB); }
     }
 
     /** How full the room is: its seats, those taken (kept ones too), and how many people wait. */
     @Name("seats.updated")
     record SeatsUpdated(int total, int taken, int waiting) implements XoveEvent {
-        public Audience audience() { return Audience.members(); }
+        public Audience audience() { return Audience.members().on(Program.WEB); }
     }
 
     /** {@code code} has {@code sharerCode}'s {@code kind} on their stage. */
@@ -134,7 +135,7 @@ public sealed interface XoveEvent {
                     ? new SeatUpdated(code, "out", null, null, null)
                     : new SeatUpdated(code, seat.status(), seat.place(), seat.until(), seat.seconds());
         }
-        public Audience audience() { return Audience.person(code); }
+        public Audience audience() { return Audience.person(code).on(Program.WEB); }
     }
 
     /** This person's access now: a request sent, let in, declined, or taken away. */
@@ -162,6 +163,27 @@ public sealed interface XoveEvent {
     }
 
     /**
+     * Something that happened inside a room people created: the same event as in today's room, and which
+     * room it was. Only those with a seat in it hear it; where someone stands, only that person.
+     */
+    @Internal
+    @Name("room.inside")
+    record InRoom(String room, @JsonUnwrapped XoveEvent event) implements XoveEvent {
+        @Override
+        public String type() { return event.type(); }
+        public Audience audience() {
+            Audience today = event.audience();
+            return today.kind() == Audience.Kind.PERSON ? today.on(Program.APP) : Audience.inside(room);
+        }
+    }
+
+    /** What a room's members hear of it from outside: how many people are in it, and whether someone is live. */
+    @Name("room.now")
+    record RoomNow(String code, int people, boolean live) implements XoveEvent {
+        public Audience audience() { return Audience.room(code); }
+    }
+
+    /**
      * This room changed for these people. One event however many they are, and it doesn't say how the
      * room is: the hub reads that when it hears it, so a tab is never told something older than what it
      * was told before. Each of their tabs then gets {@link RoomUpdated} or {@link RoomGone}, and
@@ -176,19 +198,19 @@ public sealed interface XoveEvent {
     /** A room I'm in, as I see it now: I made it, came into it, or something of it changed. */
     @Name("room.updated")
     record RoomUpdated(@JsonIgnore String person, RoomView room) implements XoveEvent {
-        public Audience audience() { return Audience.person(person); }
+        public Audience audience() { return Audience.person(person).on(Program.APP); }
     }
 
     /** I'm no longer in this room: I left, was taken out, or it was deleted. */
     @Name("room.gone")
     record RoomGone(@JsonIgnore String person, String code) implements XoveEvent {
-        public Audience audience() { return Audience.person(person); }
+        public Audience audience() { return Audience.person(person).on(Program.APP); }
     }
 
     /** Who is in this room of mine, or someone's role, changed: read its members again. */
     @Name("members.changed")
     record MembersChanged(@JsonIgnore String person, String code) implements XoveEvent {
-        public Audience audience() { return Audience.person(person); }
+        public Audience audience() { return Audience.person(person).on(Program.APP); }
     }
 
     /** {@code code} is no longer a member. */

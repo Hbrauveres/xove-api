@@ -25,7 +25,7 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `POST /api/auth/logout` | Signed in | Ends the session; 204 |
 | `GET /api/me` | Signed in | Who I am (with my banner, as a profile sends it), and the CSRF cookie; `confirm`: "Is this you?" comes before going in (right after a Google sign-in of an account that already existed, or after 3 days or more away); `setUp`: a member still has "Set up your profile" to do. Each call counts as a visit |
 | `POST /api/me/confirm` | Signed in | "Continue as …": go in without "Is this you?", until the next sign-in or long absence. 204 |
-| `GET /api/events` | Signed in | My tab's event stream (`text/event-stream`): a snapshot, then every change I may see ([events](events.md)); 429 past 5 open tabs |
+| `GET /api/events` | Signed in | My tab's event stream (`text/event-stream`): a snapshot, then every change I may see ([events](events.md)); 429 past 5 open tabs. `?for=app` is the desktop app's, with the rooms people create |
 | `POST /api/access-requests` | Signed in, not a member | Asks for access, with an optional message |
 | `GET /api/admin/access-requests` | Admins | The requests waiting |
 | `POST /api/admin/access-requests/{code}/approve` | Admins | Makes the person (by their code) a member |
@@ -59,7 +59,7 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `POST /api/streams/{kind}/settings` | Its person | Changes my stream's quality and mode |
 | `POST /api/streams/{kind}/stop` | Members | Ends my stream of that kind |
 | `PUT /api/streams/watching` | Members | What's on my stage |
-| `GET /api/rooms` | Members | The rooms I'm in, with my role in each, whether it's a favorite of mine, and whether people can ask to join |
+| `GET /api/rooms` | Members | The rooms I'm in, with my role in each, whether it's a favorite of mine, whether people can ask to join, how many people are in it now and whether someone is live |
 | `POST /api/rooms` | Members | Creates a room (201): `name`, by a person's name's rules, and `asking`. I'm its owner |
 | `PUT /api/rooms/{room}` | Its owner | Changes the name, or whether people can ask to join; what's left out stays |
 | `DELETE /api/rooms/{room}` | Its owner | Deletes it, for everyone in it (204) |
@@ -72,6 +72,14 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `DELETE /api/rooms/{room}/members/{person}` | Its owner | Takes them out |
 | `POST /api/rooms/{room}/owner` | Its owner | Hands the room over to someone in it (`code`); I become a moderator |
 | `POST /api/rooms/{room}/leave` | In the room, but its owner | Leaves for good (204); 409 for the owner, who hands it over or deletes it first |
+| `POST /api/rooms/{room}/enter` | In the room | Goes into it: a seat, or a place in its queue; then they come as events. Leaves any other room, streams included |
+| `POST /api/rooms/{room}/accept` | In the room | Takes the seat offered |
+| `POST /api/rooms/{room}/exit` | In the room | Goes out of it: my seat, place or offer, and my streams there (204). I'm still a member |
+| `POST /api/rooms/{room}/video` | With a seat in it | A pass to its video, to connect within 2 minutes |
+| `POST /api/rooms/{room}/streams` | With a seat in it | Starts my screen or camera there |
+| `POST /api/rooms/{room}/streams/{kind}/settings` | Its person | Changes my stream's quality and mode |
+| `POST /api/rooms/{room}/streams/{kind}/stop` | With a seat in it | Ends my stream of that kind |
+| `PUT /api/rooms/{room}/watching` | In the room | What's on my stage |
 | `POST /api/livekit/token` | Members with a seat | A token to join the video room |
 | `POST /api/livekit/webhook` | LiveKit | The video room's events |
 

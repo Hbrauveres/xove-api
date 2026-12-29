@@ -361,6 +361,15 @@
       "get" : {
         "description" : "Signed in. The contract: docs/events.md.",
         "operationId" : "events",
+        "parameters" : [ {
+          "description" : "app: the desktop app's stream, with the rooms people create",
+          "in" : "query",
+          "name" : "for",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
         "responses" : {
           "200" : {
             "content" : {
@@ -1532,7 +1541,7 @@
     "/api/room/accept" : {
       "post" : {
         "description" : "Members.",
-        "operationId" : "accept",
+        "operationId" : "accept_1",
         "responses" : {
           "200" : {
             "content" : {
@@ -1593,7 +1602,7 @@
     "/api/room/enter" : {
       "post" : {
         "description" : "Members. Once; then the place and the offer come as events (GET /api/events).",
-        "operationId" : "enter",
+        "operationId" : "enter_1",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -1810,6 +1819,159 @@
         } ],
         "summary" : "Change a room's name, or whether people can ask to join",
         "tags" : [ "rooms-controller" ]
+      }
+    },
+    "/api/rooms/{room}/accept" : {
+      "post" : {
+        "description" : "Its members.",
+        "operationId" : "accept",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SeatStatus"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "No offer: it ran out"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Take the seat offered in a room",
+        "tags" : [ "inside-controller" ]
+      }
+    },
+    "/api/rooms/{room}/enter" : {
+      "post" : {
+        "description" : "Its members. Once; then the place and the offer come as events (GET /api/events?for=app). Leaves any other room, streams included.",
+        "operationId" : "enter",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EnterRoom"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SeatStatus"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Go into a room: a seat, or a place in its queue",
+        "tags" : [ "inside-controller" ]
+      }
+    },
+    "/api/rooms/{room}/exit" : {
+      "post" : {
+        "description" : "Its members. They're still members of it. Not being in it is fine.",
+        "operationId" : "exit",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Out"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Go out of a room: my seat or place in it, and my streams there",
+        "tags" : [ "inside-controller" ]
       }
     },
     "/api/rooms/{room}/favorite" : {
@@ -2404,6 +2566,376 @@
         "tags" : [ "rooms-controller" ]
       }
     },
+    "/api/rooms/{room}/streams" : {
+      "post" : {
+        "description" : "With a seat in it.",
+        "operationId" : "start_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StartRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StreamsView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "An unknown kind, a missing connection or track, or settings that don't fit the kind"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Every stream place is taken (reason: full), or no seat"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Start my screen or camera in a room",
+        "tags" : [ "inside-controller" ]
+      }
+    },
+    "/api/rooms/{room}/streams/{kind}/settings" : {
+      "post" : {
+        "description" : "Its person.",
+        "operationId" : "settings_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StreamSettings"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StreamsView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "An unknown kind, quality or mode"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "You don't have that stream"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Change how my stream in a room is sent",
+        "tags" : [ "inside-controller" ]
+      }
+    },
+    "/api/rooms/{room}/streams/{kind}/stop" : {
+      "post" : {
+        "description" : "With a seat in it.",
+        "operationId" : "stop_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StreamsView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "An unknown kind"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "No seat in it"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "End my stream of that kind in a room; nothing to stop is fine",
+        "tags" : [ "inside-controller" ]
+      }
+    },
+    "/api/rooms/{room}/video" : {
+      "post" : {
+        "description" : "With a seat in it.",
+        "operationId" : "video",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LiveKitAccess"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "No seat in it"
+          },
+          "503" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Video isn't set up on this server"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "A pass to a room's video, to connect within 2 minutes",
+        "tags" : [ "inside-controller" ]
+      }
+    },
+    "/api/rooms/{room}/watching" : {
+      "put" : {
+        "description" : "Its members.",
+        "operationId" : "watching_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "A wrong kind, or no sharer"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "No seat in it"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "What's on my stage in a room, or {} for an empty stage",
+        "tags" : [ "inside-controller" ]
+      }
+    },
     "/api/streams" : {
       "post" : {
         "description" : "Members with a seat.",
@@ -2810,6 +3342,15 @@
           }
         }
       },
+      "EnterRoom" : {
+        "type" : "object",
+        "properties" : {
+          "participantSid" : {
+            "type" : "string",
+            "description" : "From an app already in the room's video: confirms its seat after an API restart"
+          }
+        }
+      },
       "Favorite" : {
         "type" : "object",
         "properties" : {
@@ -3210,8 +3751,15 @@
           "favorite" : {
             "type" : "boolean"
           },
+          "live" : {
+            "type" : "boolean"
+          },
           "name" : {
             "type" : "string"
+          },
+          "people" : {
+            "type" : "integer",
+            "format" : "int32"
           },
           "picture" : {
             "type" : "string"

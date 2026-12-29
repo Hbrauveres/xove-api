@@ -52,7 +52,7 @@ class EventFlowTest {
 
         await().atMost(KAFKA).until(() -> !captured.ofType("stream.ended").isEmpty());
         Delivered event = captured.ofType("stream.ended").getFirst();
-        assertThat(event.audience()).isEqualTo(Audience.members());
+        assertThat(event.audience()).isEqualTo(Audience.members().on(Program.WEB));
         assertThat(event.data()).contains("\"code\":\"K7Q4M2XP\"").contains("\"kind\":\"screen\"");
     }
 

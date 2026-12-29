@@ -2,8 +2,10 @@ package dev.hbrauveres.xove.events;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ScheduledFuture;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -52,11 +54,16 @@ public class EventHub implements EventSink, SmartLifecycle {
     }
 
     /**
-     * Opens a tab for this person and sends its snapshot.
+     * Opens a web page's tab for this person and sends its snapshot.
      *
      * @throws TooManyTabsException with {@link #MAX_TABS} already open
      */
     public Tab open(String code, TabOutput out) {
+        return open(code, Program.WEB, out);
+    }
+
+    /** The same, for a page or for the desktop app: together, at most {@link #MAX_TABS} per person. */
+    public Tab open(String code, Program program, TabOutput out) {
         Tab tab;
         boolean first;
         synchronized (this) {
@@ -64,14 +71,14 @@ public class EventHub implements EventSink, SmartLifecycle {
             if (open >= MAX_TABS) {
                 throw new TooManyTabsException();
             }
-            first = open == 0;
+            first = tabs.stream().noneMatch(t -> t.code.equals(code) && t.program == program);
             Tab[] self = new Tab[1];
-            tab = new Tab(code, out, json, () -> closed(self[0]));
+            tab = new Tab(code, program, out, json, () -> closed(self[0]));
             self[0] = tab;
             tabs.add(tab);
         }
         if (first) {
-            presence.ifAvailable(p -> p.connected(code));
+            presenceOf(program).forEach(p -> p.connected(code));
         }
         snapshot(tab);
         return tab;
@@ -84,10 +91,10 @@ public class EventHub implements EventSink, SmartLifecycle {
             if (!tabs.remove(tab)) {
                 return;
             }
-            last = tabs.stream().noneMatch(t -> t.code.equals(tab.code));
+            last = tabs.stream().noneMatch(t -> t.code.equals(tab.code) && t.program == tab.program);
         }
         if (last && running) {
-            presence.ifAvailable(p -> p.disconnected(tab.code));
+            presenceOf(tab.program).forEach(p -> p.disconnected(tab.code));
         }
     }
 
@@ -113,7 +120,7 @@ public class EventHub implements EventSink, SmartLifecycle {
     /** Each of these people's tabs hears the room as it is now, to them; or that it's gone. */
     private void roomChanged(XoveEvent.RoomChanged change) {
         for (String person : change.people()) {
-            List<Tab> theirs = tabsOf(person);
+            List<Tab> theirs = tabsOf(person).stream().filter(t -> t.program == Program.APP).toList();
             if (theirs.isEmpty()) {
                 continue;
             }
@@ -130,6 +137,10 @@ public class EventHub implements EventSink, SmartLifecycle {
     private void tell(List<Tab> tabs, XoveEvent event) {
         Delivered delivered = new Delivered(event.type(), event.audience(), json.writeValueAsString(event));
         tabs.forEach(tab -> tab.offer(delivered));
+    }
+
+    private Stream<RoomPresence> presenceOf(Program program) {
+        return presence.stream().filter(p -> p.program() == program);
     }
 
     @Override
@@ -153,7 +164,8 @@ public class EventHub implements EventSink, SmartLifecycle {
 
     private void snapshot(Tab tab) {
         for (int i = 0; i < MAX_SNAPSHOTS_IN_A_ROW; i++) {
-            var snapshot = snapshots.of(tab.code);
+            Optional<? extends TabSnapshot> snapshot =
+                    tab.program == Program.APP ? snapshots.app(tab.code) : snapshots.of(tab.code);
             if (snapshot.isEmpty()) {
                 tab.close();
                 return;

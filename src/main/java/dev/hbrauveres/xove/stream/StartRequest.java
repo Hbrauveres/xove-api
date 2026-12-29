@@ -8,7 +8,7 @@ import java.util.Optional;
  * from (required), and what it's sent with (optional: a missing value takes the kind's
  * default, 1080p Smooth for a screen, 720p Smooth for a camera).
  */
-record StartRequest(
+public record StartRequest(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"screen", "camera"}) String kind,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED,
                 description = "The LiveKit connection it comes from") String participantSid,

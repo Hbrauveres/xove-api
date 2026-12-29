@@ -84,8 +84,8 @@ class RoomsFlowTest {
     void eachHearsTheRoomAsItIsWhenItReachesThemAndWhoIsOutHearsItsGone() {
         Heard anas = new Heard();
         Heard bias = new Heard();
-        hub.open(ana.getCode(), anas);
-        hub.open(bia.getCode(), bias);
+        hub.open(ana.getCode(), Program.APP, anas);
+        hub.open(bia.getCode(), Program.APP, bias);
         assertThat(anas.lines).first().asString().startsWith("snapshot").contains("Antes");
 
         // Two changes, and the older one told last, as two requests at once can.
@@ -97,7 +97,8 @@ class RoomsFlowTest {
 
         await().atMost(KAFKA).until(() -> anas.ofRooms().size() == 3 && bias.ofRooms().size() == 2);
         String now = "room.updated {\"room\":{\"code\":\"" + room + "\",\"name\":\"Depois\",\"picture\":null,"
-                + "\"role\":\"OWNER\",\"favorite\":false,\"asking\":false}}";
+                + "\"role\":\"OWNER\",\"favorite\":false,\"asking\":false,"
+                + "\"people\":0,\"live\":false}}";
         assertThat(anas.ofRooms()).containsExactly(now, "members.changed {\"code\":\"" + room + "\"}", now);
         assertThat(bias.ofRooms()).containsOnly("room.gone {\"code\":\"" + room + "\"}");
     }

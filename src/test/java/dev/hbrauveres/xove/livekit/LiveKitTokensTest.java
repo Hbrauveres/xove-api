@@ -21,7 +21,7 @@ class LiveKitTokensTest {
     private static final Instant NOW = Instant.parse("2026-09-26T20:00:00Z");
 
     private final LiveKitProperties properties = new LiveKitProperties(
-            "wss://rtc.example.com", "APItest", SECRET, "xove", Duration.ofHours(1));
+            "wss://rtc.example.com", "APItest", SECRET, "xove", Duration.ofHours(1), null);
     private final LiveKitTokens tokens = new LiveKitTokens(properties, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
@@ -76,8 +76,8 @@ class LiveKitTokensTest {
     @Test
     void aShortOrMissingSecretMeansNotConfigured() {
         var weak = new LiveKitTokens(
-                new LiveKitProperties("wss://rtc.example.com", "APItest", "too-short", null, null), Clock.systemUTC());
-        var missing = new LiveKitTokens(new LiveKitProperties(null, null, null, null, null), Clock.systemUTC());
+                new LiveKitProperties("wss://rtc.example.com", "APItest", "too-short", null, null, null), Clock.systemUTC());
+        var missing = new LiveKitTokens(new LiveKitProperties(null, null, null, null, null, null), Clock.systemUTC());
 
         assertThat(weak.isConfigured()).isFalse();
         assertThat(missing.isConfigured()).isFalse();
@@ -86,7 +86,7 @@ class LiveKitTokensTest {
 
     @Test
     void roomAndLifetimeHaveDefaults() {
-        var defaults = new LiveKitProperties("wss://rtc.example.com", "APItest", SECRET, null, null);
+        var defaults = new LiveKitProperties("wss://rtc.example.com", "APItest", SECRET, null, null, null);
 
         assertThat(defaults.room()).isEqualTo("xove");
         assertThat(defaults.tokenTtl()).isEqualTo(Duration.ofHours(1));

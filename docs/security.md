@@ -132,6 +132,13 @@ To join the video room, a browser needs a token the API signs (`LiveKitTokens`),
 
 **Only someone with a seat gets one** (409 otherwise), so the video room can't hold more people than the seats. `LiveKitControllerTest.withoutASeatThereIsNoToken`. The secret never leaves the server: the browser gets only the signed token and LiveKit's address. A secret shorter than 32 characters counts as not set, and video stays off. `LiveKitTokensTest.aShortOrMissingSecretMeansNotConfigured`.
 
+### The rooms people create
+
+- **A pass to a room's video lasts 2 minutes**, only to connect, and only for that room. It takes being a member and having a seat, both asked at that moment. `InsideControllerTest.thePassIsForThatRoomsVideoAndLastsTwoMinutes`.
+- **Without a seat, nobody stays in the video.** Whoever loses theirs, leaves for good, is taken out, or whose room is deleted, is taken out by the API; an old pass brings them in only until LiveKit says so, and they're out again seconds later. `LiveRoomsTest`, `LiveKitWebhookControllerTest.whoComesIntoARoomsVideoWithoutASeatIsTakenOut`.
+- **Someone being taken out of a room can't slip in**: going in holds the room, as every change to who is in it does.
+- **The API's own calls** are signed for one room and last a minute (`LiveKitTokens.forServer`); that grant is never in anyone's pass. `VideoRoomsTest`.
+
 ## LiveKit webhooks
 
 `POST /api/livekit/webhook` has no login: LiveKit isn't a user. Instead, each call carries LiveKit's signature, and `LiveKitWebhookVerifier` refuses it (401, nothing changes) unless all of this holds:
@@ -145,6 +152,7 @@ To join the video room, a browser needs a token the API signs (`LiveKitTokens`),
 ## The event stream
 
 - **Each page hears only what its person may see** ([Events](events.md)): every event has an audience (members, the seated, admins, one person), and the API checks it against the stream's person before writing. A waiting member gets no room; only admins hear the access requests; my seat and my access are mine alone. `EventHubTest.eventsGoToWhoMayHearThem`, `EventsControllerTest`.
+- **What goes on in a room people created reaches only the apps of those with a seat in it**; its other members hear how many people are in and whether someone is live, and nobody else hears anything. `TabTest`, `InsideFlowTest`.
 - **What someone may see changing** (let in, removed, a seat gained or lost) sends them a fresh snapshot; a removed member's streams are closed.
 - **Signed in only, 5 tabs at most** per person (429 past that), so one person can't hold the API's streams open by the hundred.
 - **Codes, never ids,** on the stream as everywhere: `NoIdsLeaveTheApiTest.theEventStreamUsesCodes`.
@@ -163,6 +171,7 @@ Accepted for a small group of friends, and written down so they're decisions, no
 
 - **The 6-stream limit isn't LiveKit's.** Any seated member's token may publish a screen and a camera; the limit is enforced by the API's list and the web app.
 - **A voice could be sent on its own.** Any seated member's token may publish a microphone; the web app sends it only with a screen or a camera, by the sharer's choice, but LiveKit can't tell the difference, so a modified client could send a voice alone.
-- **A token outlives a seat.** It stays valid for its hour, so someone whose seat ran out could rejoin LiveKit with an old one until it expires.
+- **In today's room, a token outlives a seat.** It stays valid for its hour, so someone whose seat ran out could rejoin LiveKit with an old one until it expires.
 - **A new Google account with a known email takes over that user.** Signing in with a Google account the API doesn't know yet matches an existing user by email and links the new account to it. Normally only one Google account holds a given email at a time, so this mostly matters for accounts created before Google's id was stored, or an email that moved to a new Google account.
+- **If LiveKit can't be reached**, someone taken out of a room may go on seeing its video until they close it: the API gives up after three tries. They hear nothing more of it and get no new pass. The same goes for someone taken out as the API restarts, and for a program that never asks for its seat again after a restart: LiveKit doesn't say again who is in.
 - **After an API restart, the API takes a page's word** for its LiveKit connection when it asks for its seat again, so a member could keep a seat they don't use.

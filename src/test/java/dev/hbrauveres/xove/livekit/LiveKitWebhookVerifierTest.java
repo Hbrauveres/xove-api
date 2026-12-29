@@ -18,7 +18,7 @@ class LiveKitWebhookVerifierTest {
     private static final String BODY = "{\"event\":\"participant_left\"}";
 
     private final LiveKitWebhookVerifier verifier = new LiveKitWebhookVerifier(
-            new LiveKitProperties("wss://rtc.example.com", ISSUER, SECRET, "xove", Duration.ofHours(1)),
+            new LiveKitProperties("wss://rtc.example.com", ISSUER, SECRET, "xove", Duration.ofHours(1), null),
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
@@ -63,7 +63,7 @@ class LiveKitWebhookVerifierTest {
     @Test
     void refusesEverythingWhenLiveKitIsNotConfigured() {
         LiveKitWebhookVerifier unconfigured = new LiveKitWebhookVerifier(
-                new LiveKitProperties("", "", "", "xove", Duration.ofHours(1)), Clock.fixed(NOW, ZoneOffset.UTC));
+                new LiveKitProperties("", "", "", "xove", Duration.ofHours(1), null), Clock.fixed(NOW, ZoneOffset.UTC));
 
         assertThat(unconfigured.verify(WebhookSigner.sign(BODY, ISSUER, SECRET, NOW),
                 BODY.getBytes(StandardCharsets.UTF_8))).isFalse();

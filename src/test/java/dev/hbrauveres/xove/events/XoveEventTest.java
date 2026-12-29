@@ -35,10 +35,24 @@ class XoveEventTest {
     }
 
     @Test
+    void insideOneRoomAnEventIsTheSameAndSaysWhichRoom() {
+        var ended = new XoveEvent.InRoom("ROOM0001", new XoveEvent.StreamEnded("K7Q4M2XP", "screen"));
+        assertThat(ended.type()).isEqualTo("stream.ended");
+        assertThat(ended.audience()).isEqualTo(Audience.inside("ROOM0001"));
+        assertThat(json.readTree(json.writeValueAsString(ended)))
+                .isEqualTo(json.readTree("{\"room\":\"ROOM0001\",\"code\":\"K7Q4M2XP\",\"kind\":\"screen\"}"));
+
+        var seat = new XoveEvent.InRoom("ROOM0001", XoveEvent.SeatUpdated.of("K7Q4M2XP", SeatStatus.waiting(2)));
+        assertThat(seat.audience()).as("where I stand is only mine").isEqualTo(Audience.person("K7Q4M2XP").on(Program.APP));
+        assertThat(json.readTree(json.writeValueAsString(seat)))
+                .isEqualTo(json.readTree("{\"room\":\"ROOM0001\",\"status\":\"waiting\",\"place\":2}"));
+    }
+
+    @Test
     void noSeatIsOut() {
         XoveEvent.SeatUpdated out = XoveEvent.SeatUpdated.of("K7Q4M2XP", null);
         assertThat(out.status()).isEqualTo("out");
-        assertThat(out.audience()).isEqualTo(Audience.person("K7Q4M2XP"));
+        assertThat(out.audience()).isEqualTo(Audience.person("K7Q4M2XP").on(Program.WEB));
     }
 
     @Test

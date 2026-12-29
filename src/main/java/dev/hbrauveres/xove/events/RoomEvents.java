@@ -43,10 +43,20 @@ public class RoomEvents implements RoomPresence {
 
     /** Something in the room may have changed: publish what did, and schedule the next deadline. */
     public synchronized void changed() {
+        beforeReading();
         RoomState now = RoomState.read(seats, streams, watching, people);
-        published.changesTo(now).forEach(publisher::publishNow);
+        RoomState before = published;
         published = now;
+        tell(before, now);
         schedule(seats.nextDeadline());
+    }
+
+    /** Something to settle before the room is read. */
+    void beforeReading() {
+    }
+
+    void tell(RoomState before, RoomState now) {
+        before.changesTo(now).forEach(publisher::publishNow);
     }
 
     @Override

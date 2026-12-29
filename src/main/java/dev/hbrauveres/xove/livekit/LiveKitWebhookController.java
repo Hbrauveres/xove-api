@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import java.util.Optional;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.json.JsonMapper;
 import dev.hbrauveres.xove.events.RoomEvents;
+import dev.hbrauveres.xove.inside.LiveRooms;
 
 /**
  * LiveKit calls this when something happens in the room. When a person's
@@ -47,10 +49,14 @@ public class LiveKitWebhookController {
     private final JsonMapper json;
     private final LiveKitProperties properties;
     private final RoomEvents events;
+    private final VideoRooms video;
+    private final LiveRooms rooms;
 
     public LiveKitWebhookController(LiveKitWebhookVerifier verifier, Streams streams, RoomSeats seats,
                                     Watching watching, JsonMapper json, LiveKitProperties properties,
-                                    RoomEvents events) {
+                                    RoomEvents events, VideoRooms video, LiveRooms rooms) {
+        this.video = video;
+        this.rooms = rooms;
         this.events = events;
         this.verifier = verifier;
         this.streams = streams;
@@ -77,20 +83,40 @@ public class LiveKitWebhookController {
         }
         WebhookEvent event = json.readValue(body, WebhookEvent.class);
         log.debug("webhook accepted: {}", event.event());
+        String code = event.participant() == null ? null : codeOf(event.participant().identity());
+        // One of the rooms people create (workspace spec 0448).
+        Optional<String> room = event.room() == null ? Optional.empty() : video.codeOf(event.room().name());
+        if (room.isPresent()) {
+            if (event.event() != null && code != null) {
+                inOneRoom(event, room.get(), code);
+            }
+            return ResponseEntity.ok().build();
+        }
         // Each environment has its own room (spec 0044); anything else isn't ours.
         if (event.room() == null || !properties.room().equals(event.room().name())) {
             log.debug("webhook ignored: room {} isn't {}", event.room() == null ? null : event.room().name(), properties.room());
             return ResponseEntity.ok().build();
         }
-        String code = event.participant() == null ? null : codeOf(event.participant().identity());
         if (event.event() != null && code != null) {
-            handle(event, code);
+            handle(event, code, streams, seats, watching);
             events.changed();
         }
         return ResponseEntity.ok().build();
     }
 
-    private void handle(WebhookEvent event, String code) {
+    private void inOneRoom(WebhookEvent event, String room, String code) {
+        rooms.find(room).ifPresent(inside -> {
+            handle(event, code, inside.streams(), inside.seats(), inside.watching());
+            inside.changed().run();
+        });
+        // An old pass, or a program of someone's own: without a seat, nobody stays in the video.
+        if ("participant_joined".equals(event.event()) && !rooms.isInside(room, code)) {
+            log.info("{} came into {}'s video without a seat", code, room);
+            video.takeOutSoon(room, code, () -> rooms.isInside(room, code));
+        }
+    }
+
+    private void handle(WebhookEvent event, String code, Streams streams, RoomSeats seats, Watching watching) {
         String participantSid = event.participant().sid();
         switch (event.event()) {
             case "participant_joined" -> seats.joined(code, participantSid);

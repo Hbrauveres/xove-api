@@ -2,6 +2,7 @@ package dev.hbrauveres.xove.rooms;
 
 import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.events.XoveEvent;
+import dev.hbrauveres.xove.inside.LiveRooms;
 import dev.hbrauveres.xove.profile.PictureCut;
 import dev.hbrauveres.xove.user.Codes;
 import dev.hbrauveres.xove.user.NameRules;
@@ -13,10 +14,13 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Stream;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -34,16 +38,18 @@ public class RoomService {
     private final RoomMemberRepository members;
     private final RoomPictureRepository pictures;
     private final UserRepository users;
+    private final LiveRooms live;
     private final Codes codes;
     private final Clock clock;
     private final EventPublisher events;
 
     RoomService(RoomRepository rooms, RoomMemberRepository members, RoomPictureRepository pictures,
-                UserRepository users, Codes codes, Clock clock, EventPublisher events) {
+                UserRepository users, LiveRooms live, Codes codes, Clock clock, EventPublisher events) {
         this.rooms = rooms;
         this.members = members;
         this.pictures = pictures;
         this.users = users;
+        this.live = live;
         this.codes = codes;
         this.clock = clock;
         this.events = events;
@@ -52,13 +58,28 @@ public class RoomService {
     /** The rooms I'm in, the one I came into first first. */
     @Transactional(readOnly = true)
     public List<RoomView> mine(User me) {
-        return members.roomsOf(me.getId()).stream().map(m -> RoomView.of(m.room(), m.role(), m.favorite())).toList();
+        return members.roomsOf(me.getId()).stream().map(m -> viewOf(m.room(), m.role(), m.favorite())).toList();
     }
 
     /** One room, as this person sees it now; empty when they aren't in it. */
     @Transactional(readOnly = true)
     public Optional<RoomView> seenBy(String person, String room) {
-        return members.roomOf(person, room).map(m -> RoomView.of(m.room(), m.role(), m.favorite()));
+        return members.roomOf(person, room).map(m -> viewOf(m.room(), m.role(), m.favorite()));
+    }
+
+    /** The room's code, or 404 for someone who isn't a member of it. */
+    @Transactional(readOnly = true)
+    public String mustBeIn(User me, String code) {
+        return inside(me, code, RoomAction.SEE).room.getCode();
+    }
+
+    /**
+     * Does this while they're a member of the room for sure: anyone taking them out, or deleting it, waits.
+     * Its room is given by its code.
+     */
+    @Transactional
+    public <T> T whileIn(User me, String code, Function<String, T> work) {
+        return work.apply(holding(me, code, RoomAction.SEE).room.getCode());
     }
 
     @Transactional
@@ -70,7 +91,7 @@ public class RoomService {
         Room room = rooms.save(new Room(newCode(), NameRules.name(name), asking, clock.instant()));
         members.save(new RoomMember(room.getId(), me.getId(), Role.OWNER, clock.instant()));
         tell(room, List.of(me.getCode()), false);
-        return RoomView.of(room, Role.OWNER, false);
+        return viewOf(room, Role.OWNER, false);
     }
 
     /** What isn't given stays as it is. */
@@ -121,7 +142,7 @@ public class RoomService {
         Inside inside = holding(me, code, RoomAction.SEE);
         inside.me.favorite(on);
         tell(inside.room, List.of(me.getCode()), false);
-        return inside.view();
+        return viewOf(inside.room, inside.me.getRole(), inside.me.isFavorite());
     }
 
     @Transactional(readOnly = true)
@@ -159,7 +180,7 @@ public class RoomService {
         next.become(Role.OWNER);
         members.flush();
         tell(inside.room, peopleIn(inside.room), true);
-        return inside.view();
+        return viewOf(inside.room, inside.me.getRole(), inside.me.isFavorite());
     }
 
     /** For good. The owner can't: the room would have none. */
@@ -202,6 +223,7 @@ public class RoomService {
                         next.become(Role.OWNER);
                         members.flush();
                         tell(room, and(peopleIn(room), gone.getCode()), true);
+                        onceSaved(() -> live.noLongerMember(room.getCode(), gone.getCode()));
                     }, () -> delete(room));
         });
     }
@@ -210,10 +232,12 @@ public class RoomService {
         members.delete(member);
         members.flush();
         tell(room, and(peopleIn(room), person), true);
+        onceSaved(() -> live.noLongerMember(room.getCode(), person));
     }
 
     private void delete(Room room) {
         tell(room, peopleIn(room), false);
+        onceSaved(() -> live.close(room.getCode()));
         // Its members and its picture go with it, in the database.
         rooms.delete(room);
     }
@@ -221,7 +245,7 @@ public class RoomService {
     private RoomView changed(Inside inside) {
         members.flush();
         tell(inside.room, peopleIn(inside.room), false);
-        return inside.view();
+        return viewOf(inside.room, inside.me.getRole(), inside.me.isFavorite());
     }
 
     /**
@@ -246,10 +270,20 @@ public class RoomService {
 
     /** A room and what I am in it. */
     private record Inside(Room room, RoomMember me) {
+    }
 
-        RoomView view() {
-            return RoomView.of(room, me.getRole(), me.isFavorite());
-        }
+    private RoomView viewOf(Room room, Role role, boolean favorite) {
+        return RoomView.of(room, role, favorite, live.outside(room.getCode()));
+    }
+
+    /** What goes on inside a room is in memory, which no transaction takes back: only once it's saved. */
+    private static void onceSaved(Runnable then) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                then.run();
+            }
+        });
     }
 
     private Inside inside(User me, String code, RoomAction action) {

@@ -1,0 +1,158 @@
+package dev.hbrauveres.xove.inside;
+
+import dev.hbrauveres.xove.auth.CurrentUser;
+import dev.hbrauveres.xove.livekit.LiveKitAccess;
+import dev.hbrauveres.xove.livekit.VideoRooms;
+import dev.hbrauveres.xove.room.NoSeatOfferException;
+import dev.hbrauveres.xove.room.SeatStatus;
+import dev.hbrauveres.xove.stream.StartRequest;
+import dev.hbrauveres.xove.stream.StreamActions;
+import dev.hbrauveres.xove.stream.StreamSettings;
+import dev.hbrauveres.xove.stream.StreamsView;
+import dev.hbrauveres.xove.stream.WatchRequest;
+import dev.hbrauveres.xove.user.User;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * Being in one of the rooms people create (workspace spec 0448): a seat, its video, its streams. The same
+ * as today's room, in the room of the address. Its members only: to anyone else it doesn't exist (404).
+ */
+@RestController
+@RequestMapping("/api/rooms/{room}")
+public class InsideController {
+
+    private final InsideService inside;
+    private final StreamActions streams;
+    private final VideoRooms video;
+    private final CurrentUser currentUser;
+
+    InsideController(InsideService inside, StreamActions streams, VideoRooms video, CurrentUser currentUser) {
+        this.inside = inside;
+        this.streams = streams;
+        this.video = video;
+        this.currentUser = currentUser;
+    }
+
+    record EnterRoom(
+            @Schema(description = "From an app already in the room's video: confirms its seat after an API restart")
+            String participantSid) {
+    }
+
+    @Operation(summary = "Go into a room: a seat, or a place in its queue",
+            description = "Its members. Once; then the place and the offer come as events (GET /api/events?for=app). "
+                    + "Leaves any other room, streams included.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "404", description = "Not a room of mine")
+    @PostMapping("/enter")
+    public SeatStatus enter(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
+                            @RequestBody(required = false) EnterRoom request) {
+        return inside.enter(currentUser.member(google), room, request == null ? null : request.participantSid());
+    }
+
+    @Operation(summary = "Take the seat offered in a room", description = "Its members.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "404", description = "Not a room of mine")
+    @ApiResponse(responseCode = "409", description = "No offer: it ran out")
+    @PostMapping("/accept")
+    public SeatStatus accept(@AuthenticationPrincipal OidcUser google, @PathVariable String room) {
+        return inside.accept(currentUser.member(google), room);
+    }
+
+    @Operation(summary = "Go out of a room: my seat or place in it, and my streams there",
+            description = "Its members. They're still members of it. Not being in it is fine.")
+    @ApiResponse(responseCode = "204", description = "Out")
+    @ApiResponse(responseCode = "404", description = "Not a room of mine")
+    @PostMapping("/exit")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void exit(@AuthenticationPrincipal OidcUser google, @PathVariable String room) {
+        inside.exit(currentUser.member(google), room);
+    }
+
+    @Operation(summary = "A pass to a room's video, to connect within 2 minutes", description = "With a seat in it.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "404", description = "Not a room of mine")
+    @ApiResponse(responseCode = "409", description = "No seat in it")
+    @ApiResponse(responseCode = "503", description = "Video isn't set up on this server")
+    @PostMapping("/video")
+    public LiveKitAccess video(@AuthenticationPrincipal OidcUser google, @PathVariable String room) {
+        User me = currentUser.member(google);
+        String in = inside.seatedIn(me, room);
+        if (!video.isConfigured()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Video isn't set up on this server yet.");
+        }
+        return video.pass(in, me.getCode(), me.getName());
+    }
+
+    @Operation(summary = "Start my screen or camera in a room", description = "With a seat in it.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "400", description = "An unknown kind, a missing connection or track, or settings that don't fit the kind")
+    @ApiResponse(responseCode = "404", description = "Not a room of mine")
+    @ApiResponse(responseCode = "409", description = "Every stream place is taken (reason: full), or no seat")
+    @PostMapping("/streams")
+    public StreamsView start(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
+                             @RequestBody(required = false) StartRequest request) {
+        User me = currentUser.member(google);
+        return streams.start(inside.insideOf(me, room), me.getCode(), request);
+    }
+
+    @Operation(summary = "Change how my stream in a room is sent", description = "Its person.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "400", description = "An unknown kind, quality or mode")
+    @ApiResponse(responseCode = "404", description = "Not a room of mine")
+    @ApiResponse(responseCode = "409", description = "You don't have that stream")
+    @PostMapping("/streams/{kind}/settings")
+    public StreamsView settings(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
+                                @PathVariable String kind, @RequestBody(required = false) StreamSettings settings) {
+        User me = currentUser.member(google);
+        return streams.settings(inside.insideOf(me, room), me.getCode(), kind, settings);
+    }
+
+    @Operation(summary = "End my stream of that kind in a room; nothing to stop is fine",
+            description = "With a seat in it.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "400", description = "An unknown kind")
+    @ApiResponse(responseCode = "404", description = "Not a room of mine")
+    @ApiResponse(responseCode = "409", description = "No seat in it")
+    @PostMapping("/streams/{kind}/stop")
+    public StreamsView stop(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
+                            @PathVariable String kind) {
+        User me = currentUser.member(google);
+        // What it answers is the room's inside.
+        inside.seatedIn(me, room);
+        return streams.stop(inside.insideOf(me, room), me.getCode(), kind);
+    }
+
+    @Operation(summary = "What's on my stage in a room, or {} for an empty stage", description = "Its members.")
+    @ApiResponse(responseCode = "204", description = "OK")
+    @ApiResponse(responseCode = "400", description = "A wrong kind, or no sharer")
+    @ApiResponse(responseCode = "404", description = "Not a room of mine")
+    @ApiResponse(responseCode = "409", description = "No seat in it")
+    @PutMapping("/watching")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void watching(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
+                         @RequestBody WatchRequest request) {
+        User me = currentUser.member(google);
+        inside.seatedIn(me, room);
+        streams.watching(inside.insideOf(me, room), me.getCode(), request);
+    }
+
+    @ExceptionHandler(NoSeatOfferException.class)
+    ProblemDetail noOffer(NoSeatOfferException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+    }
+}

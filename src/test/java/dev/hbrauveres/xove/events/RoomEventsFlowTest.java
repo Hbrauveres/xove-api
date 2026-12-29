@@ -73,7 +73,7 @@ class RoomEventsFlowTest {
 
         assertThat(room.scheduledFor()).isPresent();
         await().atMost(KAFKA).until(() -> !captured.ofType("seat.updated").isEmpty());
-        assertThat(captured.ofType("seat.updated").getFirst().audience()).isEqualTo(Audience.person(ana));
+        assertThat(captured.ofType("seat.updated").getFirst().audience()).isEqualTo(Audience.person(ana).on(Program.WEB));
     }
 
     @Test
@@ -90,8 +90,8 @@ class RoomEventsFlowTest {
         room.changed();
 
         await().atMost(KAFKA).until(() -> captured.ofType("seat.updated").stream()
-                .anyMatch(e -> e.audience().equals(Audience.person(bia)) && e.data().contains("\"place\":1")));
-        assertThat(captured.ofType("seat.updated")).anyMatch(e -> e.audience().equals(Audience.person(ana))
+                .anyMatch(e -> e.audience().equals(Audience.person(bia).on(Program.WEB)) && e.data().contains("\"place\":1")));
+        assertThat(captured.ofType("seat.updated")).anyMatch(e -> e.audience().equals(Audience.person(ana).on(Program.WEB))
                 && e.data().contains("\"out\""));
     }
 

@@ -126,6 +126,14 @@ public class RoomSeats {
         }
     }
 
+    /** Out of the room: gives up a seat, a place in the queue or an offer. Having none is fine. */
+    public synchronized void leave(String code) {
+        Instant now = tidy();
+        seats.remove(code);
+        queue.removeIf(w -> w.code.equals(code));
+        makeOffers(now);
+    }
+
     /** This person's first tab opened its event stream: they're here, and nothing of theirs runs out. */
     public synchronized void connected(String code) {
         tidy();
