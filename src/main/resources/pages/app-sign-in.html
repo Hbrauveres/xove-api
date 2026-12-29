@@ -19,7 +19,7 @@
         display: grid; place-items: center; min-height: 100vh; padding: 88px 24px;
         font: 400 calc(18 * var(--px)) / 1.4 Plex, system-ui, sans-serif; color: #b9b7be; background: #0b0b0d;
       }
-      #lines { position: fixed; inset: 0; width: 100%; height: 100%; }
+      #cloth { position: fixed; inset: 0; width: 100%; height: 100%; }
       .word {
         position: absolute; left: calc(48 * var(--px)); top: calc(48 * var(--px)); width: 74px;
         display: block; fill: none; stroke: #ebebec; stroke-width: 10;
@@ -48,7 +48,7 @@
     </style>
   </head>
   <body>
-    <canvas id="lines" data-look="{{look}}" aria-hidden="true"></canvas>
+    <canvas id="cloth" data-look="{{look}}" aria-hidden="true"></canvas>
     <svg class="word" viewBox="0 -33 472 166" role="img" aria-label="Xovê">
       <path d="M29 -28H5V-4M29 128H5V104M443 128H467V104M36.75 3.3L117.25 96.7M36.75 96.7L117.25 3.3M439 5H376V95H439M376 50H432M146 50a45 45 0 1 0 90 0a45 45 0 1 0 -90 0z" />
       <path class="solid" d="M263.7 0H274.2L306 96.1L337.8 0H348.3L315.2 100H296.8z" />
@@ -121,27 +121,34 @@
         mark.style.transform = `translate(${off[0]}px, ${off[1]}px)`;
       }
 
-      // The height lines behind the app's first screens: the same kind of ground, in squares of 8 (xove-app,
-      // design/src/scene/scene.wgsl). Without a graphics card there are none.
+      // The cloth behind the app's screens, in squares of 8 (xove-app, design/src/scene/cloth.wgsl). Without a graphics
+      // card there is none.
       const SQUARE = `#version 300 es
         precision highp float;
-        uniform vec2 size, quiet, mouse;
-        uniform float scale, time, lines, light, red, hole;
+        uniform vec2 size, quiet, mouse, part;
+        uniform float scale, time, light, hole;
         uniform vec4 presses[4];
-        uniform highp sampler2D numbers;
         flat out vec2 middle;
         flat out float reach;
         flat out vec4 colour;
 
-        float number(ivec2 at) { return texelFetch(numbers, at & 255, 0).r; }
-        float noise(vec2 at) {
-          ivec2 corner = ivec2(floor(at));
-          vec2 part = fract(at), s = part * part * (3.0 - 2.0 * part);
-          return mix(mix(number(corner), number(corner + ivec2(1, 0)), s.x),
-                     mix(number(corner + ivec2(0, 1)), number(corner + ivec2(1, 1)), s.x), s.y);
+        float number(vec2 at) {
+          vec2 p = fract(at * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
         }
-        float ground(vec2 at) {
-          return 0.6 * noise(at) + 0.28 * noise(at * 2.1 + 9.0) + 0.12 * noise(at * 4.2 + 5.0);
+        float noise(vec2 at) {
+          vec2 i = floor(at), f = fract(at), s = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+          return mix(mix(number(i), number(i + vec2(1, 0)), s.x),
+                     mix(number(i + vec2(0, 1)), number(i + vec2(1, 1)), s.x), s.y);
+        }
+        // Folds of light, slowly on their way.
+        float cloth(vec2 at, float t) {
+          vec2 p = at / 300.0;
+          vec2 q = p + 0.75 * vec2(noise(p * 0.8 + vec2(t * 0.05, 3.0)), noise(p * 0.8 + vec2(9.0, -t * 0.045)));
+          float a = q.x * 1.3 - q.y * 2.7 + 2.6 * noise(q * 0.75 + t * 0.035);
+          float fold = smoothstep(0.12, 1.0, 0.5 + 0.5 * sin(a * 1.9));
+          return fold * (0.25 + 0.9 * noise(q * 0.9 + vec2(-t * 0.03, 20.0)));
         }
         void main() {
           gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
@@ -157,24 +164,19 @@
           float shown = (0.88 * smoothstep(0.75, 1.35, away) + 0.12 * smoothstep(0.55, 1.0, away)) * light * name;
           if (shown < 0.035) return;
 
-          vec2 drift = vec2(0.03, 0.02) / 6.0 * (time - 8.0);
-          float height = ground((from_middle + vec2(960.0, 540.0)) / vec2(540.0, 514.0) + 20.0 + drift) * lines;
-          float to_mouse = exp(-dot(at - mouse, at - mouse) / 62000.0);
-          height += 1.35 * hole * to_mouse;
-          float deep = 1.0 + 0.5 * hole * to_mouse * to_mouse;
+          float lit = cloth(at + part, time);
+          lit *= 1.0 + 0.6 * hole * exp(-dot(at - mouse, at - mouse) / 62000.0);
           for (int one = 0; one < 4; one++) {
             float far = distance(at, presses[one].xy) - presses[one].z;
-            height += presses[one].w * exp(-far * far / 9000.0);
+            lit += presses[one].w * exp(-far * far / 9000.0);
           }
-          float line = floor(height + 0.5);
-          float near = max(0.0, 1.0 - abs(height - line) * 5.2);
-          float lit = min(1.0, near * (near * 0.35 + 0.65) * shown * deep);
-          if (lit < 0.035) return;
+          lit = min(lit, 1.0) * shown;
+          if (lit < 0.05) return;
 
-          bool is_red = (int(line) + 2) % 4 == 0;
-          colour = vec4(mix(vec3(153, 150, 161), vec3(230, 79, 79), is_red ? red : 0.0) / 255.0, lit * 0.68);
+          float grey = smoothstep(0.2, 0.8, noise(at / 420.0 + time * 0.02));
+          colour = vec4(mix(vec3(150, 150, 160), vec3(205, 204, 210), grey) / 255.0, (0.1 + 0.9 * lit) * 0.26);
           middle = at * scale;
-          reach = (0.3 + 0.7 * lit) * 9.8 / 3.0 * scale;
+          reach = 4.0 * (0.14 + 0.66 * sqrt(lit)) * scale;
           vec2 sides = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
           gl_Position = vec4((middle + sides * (reach + 1.0)) / size * vec2(2, -2) + vec2(-1, 1), 0.0, 1.0);
         }`;
@@ -191,13 +193,13 @@
           float solid = colour.a * covered.x * covered.y;
           painted = vec4(colour.rgb * solid, solid);
         }`;
-      // As the app's: how wide and tall the quiet part is, how many lines, how bright, how red, how fast.
+      // As the app's: how wide and tall the quiet part is, how bright, how fast.
       const LOOKS = {
-        done: { quiet: [384, 367.2], lines: 7.5, light: 1, red: 1, speed: 1 },
-        failed: { quiet: [460.8, 432], lines: 4.5, light: 0.42, red: 0, speed: 0.35 },
+        done: { quiet: [384, 367.2], light: 1, speed: 1 },
+        failed: { quiet: [460.8, 432], light: 0.6, speed: 0.35 },
       };
 
-      function drawLines(canvas) {
+      function drawCloth(canvas) {
         const look = LOOKS[canvas.dataset.look];
         const gl = canvas.getContext("webgl2", { alpha: false, antialias: false });
         if (!gl) return () => {};
@@ -211,25 +213,21 @@
         gl.linkProgram(program);
         if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return () => {};
         gl.useProgram(program);
-        // Other lines each time.
-        const numbers = Float32Array.from({ length: 65536 }, Math.random);
-        gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, 256, 256, 0, gl.RED, gl.FLOAT, numbers);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         gl.clearColor(11 / 255, 11 / 255, 13 / 255, 1);
         const at = (name) => gl.getUniformLocation(program, name);
         gl.uniform2fv(at("quiet"), look.quiet);
-        for (const name of ["lines", "light", "red"]) gl.uniform1f(at(name), look[name]);
+        gl.uniform1f(at("light"), look.light);
+        // Another part of it each time.
+        gl.uniform2fv(at("part"), [97, 89].map((most) => 300 * Math.floor(Math.random() * most)));
         const [size, scale, time, mouse, hole, presses] = ["size", "scale", "time", "mouse", "hole", "presses"].map(at);
 
         const still = matchMedia("(prefers-reduced-motion: reduce)");
         const moves = { time: 8, mouse: [960, 540], pointed: null, hole: 0, presses: [], last: 0, asked: 0 };
         const place = (event) => [event.clientX / pixels(), event.clientY / pixels()];
         addEventListener("pointermove", (event) => {
-          // It sinks where the mouse comes in, and doesn't run there from where it last was.
+          // It dims where the mouse comes in, and doesn't run there from where it last was.
           if (!moves.pointed && moves.hole > -0.01) moves.mouse = place(event);
           moves.pointed = place(event);
         });
@@ -244,7 +242,7 @@
           const by = moving && moves.last ? Math.min((now - moves.last) / 1000, 0.1) : 0;
           moves.last = moving ? now : 0;
           const part = (speed) => 1 - Math.exp(-by * speed);
-          moves.time += by * look.speed * 1.8;
+          moves.time += by * look.speed;
           if (moves.pointed) moves.mouse = moves.mouse.map((from, side) => from + (moves.pointed[side] - from) * part(9));
           moves.hole += ((moves.pointed ? -1.33 : 0) - moves.hole) * part(3.5);
           moves.presses = moves.presses.map((press) => ({ ...press, age: press.age + by })).filter((press) => press.age < 4);
@@ -277,7 +275,7 @@
       drawMark(came);
       // After the app was asked to open: nothing here can hold that back.
       addEventListener("load", () => {
-        again = drawLines(document.getElementById("lines"));
+        again = drawCloth(document.getElementById("cloth"));
         again();
       });
       let from = 0;
