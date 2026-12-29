@@ -8,6 +8,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
+import org.springframework.web.util.HtmlUtils;
 
 /**
  * A page of ours that opens the desktop app by its link, with a button that opens it again (workspace specs 0398, 0445,
@@ -27,7 +28,7 @@ public class AppPage {
     }
 
     /**
-     * Fixed words and values that were checked: they go into the page as they are.
+     * What the page says, as plain text: {@link #write} escapes it, whoever it came from.
      *
      * @param calm the quieter look, for what didn't work
      * @param link what the app is told, after {@code xove://}
@@ -69,9 +70,14 @@ public class AppPage {
                 .replace("{{nonce}}", nonce)
                 .replace("{{look}}", says.calm() ? "failed" : "done")
                 .replace("{{does}}", says.does().name())
-                .replace("{{title}}", says.title())
-                .replace("{{line}}", says.line())
-                .replace("{{button}}", says.button())
-                .replace("{{link}}", scheme + says.link()));
+                .replace("{{title}}", escaped(says.title()))
+                .replace("{{line}}", escaped(says.line()))
+                .replace("{{button}}", escaped(says.button()))
+                .replace("{{link}}", escaped(scheme + says.link())));
+    }
+
+    /** As text inside the page, never as a piece of it. */
+    private static String escaped(String text) {
+        return HtmlUtils.htmlEscape(text, StandardCharsets.UTF_8.name());
     }
 }
