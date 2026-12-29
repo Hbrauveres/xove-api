@@ -24,7 +24,7 @@ flowchart LR
 | **Kafka** | Carries the API's events, from the part that changed something to the event streams of the open pages ([Events](events.md)) | [Apache Kafka](https://kafka.apache.org), one single-node broker per environment, no volume |
 | **PostgreSQL** | Users, their profiles and images, access requests, sessions | PostgreSQL 17; the schema is the API's ([Data model](data-model.md)), applied by Flyway when it starts |
 | **LiveKit** | Receives each screen and camera once and forwards it to every viewer | A self-hosted [LiveKit](https://livekit.io) server (a WebRTC SFU), one per environment |
-| **Reverse proxy** | HTTPS certificates; sends `/api/*` to the API and everything else to the web app | Caddy |
+| **Reverse proxy** | HTTPS certificates; sends `/api/*`, and the links to an invite (`/i/*`) and a room (`/r/*`), to the API and everything else to the web app | Caddy |
 
 The database and Kafka are reachable only by the API, each on its own private network; only the proxy and LiveKit's media ports face the internet.
 
@@ -48,11 +48,11 @@ One package per part of the domain, under `dev.hbrauveres.xove`. Each holds its 
 | `admin` | The admin endpoints, on top of `access` | `AdminController` |
 | `room` | The seats and the queue | `RoomSeats` (plain Java), `RoomController` |
 | `stream` | The live streams, their settings, and who watches what | `Streams`, `Watching` (plain Java), `StreamsController` |
-| `rooms` | The rooms people create: their name, picture, members and roles, invites and who asks to join, kept in the database. What goes on in one is `inside`; today's one room, the web's, is `room` | `RoomService`, `RoomsController`, `RoomAction` (who may do what), `RoomInvites`, `RoomAsks`, `CodeTries`, `Room`, `RoomMember` |
+| `rooms` | The rooms people create: their name, picture, members and roles, invites and who asks to join, kept in the database; and the pages of their links, which open the desktop app. What goes on in one is `inside`; today's one room, the web's, is `room` | `RoomService`, `RoomsController`, `RoomAction` (who may do what), `RoomInvites`, `RoomAsks`, `CodeTries`, `LinkController`, `Room`, `RoomMember` |
 | `inside` | Being in one of the rooms people create: each room's own seats, streams and events, one room at a time, and the pass to its video | `LiveRooms` (all of them, in memory), `InsideService` (who may), `InsideController` |
 | `livekit` | Tokens to join the video room, and LiveKit's webhooks | `LiveKitTokens`, `LiveKitController`, `VideoRooms` (each room's video: its pass, taking someone out), `LiveKitWebhookVerifier`, `LiveKitWebhookController` |
 | `events` | The events: each page's event stream, its snapshot, publishing to and reading from Kafka, the room's comparison and deadlines ([Events](events.md)) | `XoveEvent`, `EventPublisher`, `EventListener`, `EventHub`, `EventsController`, `RoomEvents` |
-| `config` | Security and the app's settings | `SecurityConfig`, `XoveProperties` |
+| `config` | Security, the app's settings, and the page that opens the desktop app | `SecurityConfig`, `XoveProperties`, `AppPage` |
 
 **The rules are plain Java.** `RoomSeats`, `Streams` and `Watching` know nothing about Spring, HTTP or the database: the controllers translate requests into calls on them, and their `*Config` class creates one of each, `RoomSeats` and `Streams` with the app's clock (`ClockConfig`, UTC). Tests create them with a clock of their own and move time instead of waiting ([Testing](testing.md)).
 

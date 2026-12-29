@@ -72,7 +72,7 @@ class AppSignInFlowTest {
         HttpResponse<String> answer = signIn(browser, ana);
 
         assertThat(answer.statusCode()).isEqualTo(200);
-        assertThat(answer.body()).contains("You're signed in to the app", ">Continue to Xovê<", "data-look=\"done\"");
+        assertThat(answer.body()).contains("You&#39;re signed in to the app", ">Continue to Xovê<", "data-look=\"done\"");
         assertThat(trade(app, codeOn(answer)).statusCode()).isEqualTo(204);
         assertThat(app.get("/api/me").body()).contains(ana.email());
         assertThat(browser.cookies()).isEmpty();
@@ -388,6 +388,8 @@ class AppSignInFlowTest {
         assertThat(page.headers().firstValue("Content-Security-Policy").orElseThrow())
                 .contains("default-src 'none'", "frame-ancestors 'none'", "script-src 'nonce-" + script.group(1) + "'");
         assertThat(page.body()).doesNotContain("{{");
+        // A reload never gives Google's answer again.
+        assertThat(page.body()).contains("data-does=\"OPENS_ONCE\"");
     }
 
     // The steps
