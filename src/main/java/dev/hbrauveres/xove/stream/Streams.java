@@ -80,7 +80,7 @@ public class Streams {
         if (streams.size() >= places) {
             throw new StreamsFullException(places);
         }
-        Stream stream = new Stream(code, kind, connection, settings, clock.instant());
+        Stream stream = new Stream(code, kind, connection, settings, clock.instant(), null);
         streams.add(stream);
         return stream;
     }
@@ -96,6 +96,15 @@ public class Streams {
         }
         Stream stream = streams.get(mine);
         streams.set(mine, stream.with(stream.connection(), qualities.fit(kind, settings)));
+    }
+
+    /** Its person's app gives it a new cover. */
+    public synchronized void cover(String code, StreamKind kind, Cover cover) {
+        int mine = indexOf(code, kind);
+        if (mine < 0) {
+            throw new NotYourStreamException();
+        }
+        streams.set(mine, streams.get(mine).with(cover));
     }
 
     public synchronized void stop(String code, StreamKind kind) {

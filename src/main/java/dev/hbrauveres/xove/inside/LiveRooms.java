@@ -10,6 +10,7 @@ import dev.hbrauveres.xove.room.NoSeatOfferException;
 import dev.hbrauveres.xove.room.RoomSeats;
 import dev.hbrauveres.xove.room.SeatStatus;
 import dev.hbrauveres.xove.stream.InsideRoom;
+import dev.hbrauveres.xove.stream.OutsideView;
 import dev.hbrauveres.xove.stream.RoomViews;
 import dev.hbrauveres.xove.stream.Streams;
 import dev.hbrauveres.xove.stream.Watching;
@@ -152,6 +153,11 @@ public class LiveRooms implements RoomPresence {
     /** Has a seat in this room. */
     public boolean isInside(String room, String person) {
         return find(room).filter(inside -> inside.seats().isSeated(person)).isPresent();
+    }
+
+    /** How this room looks to a member who isn't in it. Nobody went into it yet: it's empty. */
+    public OutsideView look(String room) {
+        return find(room).map(views::outside).orElseGet(() -> OutsideView.empty(settings.seats()));
     }
 
     public Outside outside(String room) {

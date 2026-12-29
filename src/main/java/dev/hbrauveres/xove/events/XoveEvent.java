@@ -177,9 +177,12 @@ public sealed interface XoveEvent {
         }
     }
 
-    /** What a room's members hear of it from outside: how many people are in it, and whether someone is live. */
+    /**
+     * What a room's members hear of it from outside: how many people are in it, and whether someone is live.
+     * {@code version} grows whenever how it looks from there ({@code GET /api/rooms/{room}/outside}) is another.
+     */
     @Name("room.now")
-    record RoomNow(String code, int people, boolean live) implements XoveEvent {
+    record RoomNow(String code, int people, boolean live, long version) implements XoveEvent {
         public Audience audience() { return Audience.room(code); }
     }
 

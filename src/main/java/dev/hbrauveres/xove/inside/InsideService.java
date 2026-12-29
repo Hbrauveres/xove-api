@@ -3,6 +3,7 @@ package dev.hbrauveres.xove.inside;
 import dev.hbrauveres.xove.room.SeatStatus;
 import dev.hbrauveres.xove.rooms.RoomService;
 import dev.hbrauveres.xove.stream.InsideRoom;
+import dev.hbrauveres.xove.stream.OutsideView;
 import dev.hbrauveres.xove.user.PeopleDirectory;
 import dev.hbrauveres.xove.user.User;
 import org.springframework.http.HttpStatus;
@@ -40,6 +41,11 @@ class InsideService {
 
     void exit(User me, String code) {
         live.exit(rooms.mustBeIn(me, code), me.getCode());
+    }
+
+    /** How a room I'm a member of looks without being in it. */
+    OutsideView outside(User me, String code) {
+        return live.look(rooms.mustBeIn(me, code));
     }
 
     /** The room's code, for someone with a seat in it. */

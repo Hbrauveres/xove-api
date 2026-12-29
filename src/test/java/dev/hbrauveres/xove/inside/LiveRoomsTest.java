@@ -15,6 +15,10 @@ import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.events.XoveEvent;
 import dev.hbrauveres.xove.livekit.VideoRooms;
 import dev.hbrauveres.xove.room.RoomSeats;
+import dev.hbrauveres.xove.stream.Cover;
+import dev.hbrauveres.xove.stream.CoverTest;
+import dev.hbrauveres.xove.stream.InsideRoom;
+import dev.hbrauveres.xove.stream.OutsideView;
 import dev.hbrauveres.xove.stream.RoomViews;
 import dev.hbrauveres.xove.stream.SharingConnection;
 import dev.hbrauveres.xove.stream.StreamKind;
@@ -90,7 +94,29 @@ class LiveRoomsTest {
 
         assertThat(told).extracting(XoveEvent::type).containsExactly("stream.updated", "room.now");
         assertThat(told).extracting(XoveEvent::audience).containsExactly(Audience.inside(SOFA), Audience.room(SOFA));
-        assertThat(told.getLast()).isEqualTo(new XoveEvent.RoomNow(SOFA, 1, true));
+        assertThat(told.getLast()).isEqualTo(new XoveEvent.RoomNow(SOFA, 1, true, 2));
+    }
+
+    @Test
+    void whateverIsSeenFromOutsideIsTold() {
+        go(ANA, SOFA);
+        share(ANA, SOFA);
+        InsideRoom sofa = rooms.find(SOFA).orElseThrow();
+        told.clear();
+
+        Cover cover = CoverTest.of(7);
+        sofa.streams().cover(ANA, StreamKind.SCREEN, cover);
+        sofa.changed().run();
+        sofa.streams().cover(ANA, StreamKind.SCREEN, cover);
+        sofa.changed().run();
+        sofa.watching().watch(ANA, ANA, StreamKind.SCREEN);
+        sofa.changed().run();
+
+        assertThat(told.stream().filter(XoveEvent.RoomNow.class::isInstance))
+                .as("once for the cover: the same one again, or who watches what, isn't seen from outside")
+                .containsExactly(new XoveEvent.RoomNow(SOFA, 1, true, 3));
+        assertThat(rooms.look(SOFA).streams()).extracting(OutsideView.Live::cover).containsExactly(cover);
+        assertThat(rooms.look(GAMES)).as("nobody went into it").isEqualTo(OutsideView.empty(rooms.look(SOFA).total()));
     }
 
     @Test

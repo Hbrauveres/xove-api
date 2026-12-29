@@ -61,6 +61,8 @@ class RoomsAccessTest {
                 new Address("POST /{room}/streams", "{\"kind\":\"screen\",\"participantSid\":\"PA\",\"trackSid\":\"TR\"}", 409, 409, 409),
                 new Address("POST /{room}/streams/{kind}/settings", "{\"quality\":\"720p\",\"mode\":\"smooth\"}", 409, 409, 409),
                 new Address("POST /{room}/streams/{kind}/stop", null, 409, 409, 409),
+                new Address("PUT /{room}/streams/{kind}/cover", "{\"cover\":\"" + "A".repeat(2304) + "\"}", 409, 409, 409),
+                new Address("GET /{room}/outside", null, 200, 200, 200),
                 new Address("PUT /{room}/watching", "{}", 409, 409, 409));
     }
 

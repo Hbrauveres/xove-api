@@ -34,6 +34,11 @@ public class RoomViews {
         return of(room.streams(), room.seats(), room.watching(), viewerCode);
     }
 
+    /** A room as its members see it without being in it (workspace spec 0457). */
+    public OutsideView outside(InsideRoom room) {
+        return OutsideView.of(room, people);
+    }
+
     private StreamsView of(Streams streams, RoomSeats seats, Watching watching, String viewerCode) {
         boolean seated = seats.isSeated(viewerCode);
         return StreamsView.of(streams, viewerCode, seated, seats.occupancy(),
