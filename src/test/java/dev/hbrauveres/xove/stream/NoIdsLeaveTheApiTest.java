@@ -147,6 +147,12 @@ class NoIdsLeaveTheApiTest {
         for (String subject : new String[] {"sub-bruno", "sub-admin"}) {
             assertNoIds(body("/api/people/" + ana.getCode() + "/comments", subject));
         }
+        // A room someone created (workspace spec 0169): itself and who is in it.
+        String room = send(post("/api/rooms").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Games\"}"), "sub-bruno");
+        assertNoIds(room);
+        assertNoIds(body("/api/rooms", "sub-bruno"));
+        assertNoIds(body("/api/rooms/" + com.jayway.jsonpath.JsonPath.read(room, "$.code") + "/members", "sub-bruno"));
         assertNoIds(send(post("/api/room/enter"), "sub-bruno"));
         assertNoIds(send(post("/api/livekit/token"), "sub-ana"));
     }

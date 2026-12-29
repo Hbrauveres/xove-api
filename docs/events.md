@@ -6,7 +6,7 @@ How the API tells the open pages what changed, the moment it changes, with no pa
 
 `GET /api/events`, signed in, answers `text/event-stream` and never ends:
 
-1. **`snapshot`** first: everything this person may see now, the same as the old reads (`me`, `seat`, `room`, `admin`). A page applies it whole.
+1. **`snapshot`** first: everything this person may see now, the same as the old reads (`me`, `seat`, `room`, `admin`), and the rooms they're in (`rooms`). A page applies it whole.
 2. Then **one event per change**, each named (`event: <type>`) with its JSON (`data: …`). An event describes a state, not a step ("this stream has these settings", "this person left"), so applying one twice does no harm.
 3. **A comment** (`:`) every 25 seconds while nothing happens, so no proxy takes a quiet stream for a dead one.
 
@@ -20,7 +20,7 @@ The audience says who hears it: **members**, **members not admins**, the **seate
 
 | Event | Audience | Data | Says |
 | --- | --- | --- | --- |
-| `snapshot` | the stream's person | `me`, `seat`, `room`, `admin` | Everything they may see now; first on every stream |
+| `snapshot` | the stream's person | `me`, `seat`, `room`, `admin`, `rooms` | Everything they may see now; first on every stream |
 | `stream.updated` | members | `kind`, `code`, `name`, `picture`, `since`, `settings` | This stream is live, with these settings |
 | `stream.ended` | members | `code`, `kind` | This stream ended |
 | `seats.updated` | members | `total`, `taken`, `waiting` | How full the room is |
@@ -37,6 +37,9 @@ The audience says who hears it: **members**, **members not admins**, the **seate
 | `access.requested` | admins | `request` | Someone asks for access |
 | `access.decided` | admins | `code` | Their request was approved or declined |
 | `member.added` | admins | `member` | Someone became a member |
+| `room.updated` | each person in the room | `room` | A room I'm in, as `GET /api/rooms` answers: I made it, came into it, or its name, picture, asking or my role changed. Also my own favorite, told only to me |
+| `room.gone` | the person | `code` | I'm no longer in this room: I left, was taken out, or it was deleted |
+| `members.changed` | each person in the room | `code` | Who is in it, or a role, changed: read its members again. Always after `room.updated` |
 | `member.removed` | admins | `code` | A member was removed |
 
 `EventsDocTest` checks this table names every event the code has, and only those.
@@ -53,6 +56,7 @@ a change (a request, LiveKit, a deadline, a stream closing)
 
 - **Events are classes.** Each is a record in `XoveEvent`, named with `@Name` and with its `audience()`.
 - **The room's events come from a comparison.** Whatever changes the room calls `RoomEvents.changed()`: it reads the room again, compares it with what it last published (`RoomState`), and publishes only the differences. A change nobody told it about still goes out at the next one.
+- **A room people created is told by its change, not its contents.** `RoomChanged` says which room and whom to tell, once per change however many people are in it. When it comes back from Kafka, `EventHub` reads the room for each of them (`Snapshots.room`) and sends `room.updated`, or `room.gone`. So two changes at the same moment can arrive in any order, and each app still ends with the room as it is. It never leaves the API itself (`@Internal`).
 - **Deadlines run out on time.** A kept seat, an offer or a seat never used ends at its time: `RoomEvents` schedules the next one and publishes what changed then. Nothing runs on an interval.
 - **Kafka**, one per environment, carries them: topic `xove.events`, 1 partition (one order), kept 1 hour, created by the API at start. Each running copy of the API reads it with a group of its own, from the newest event, and **forwards only its own copy's events**: the room lives in each copy's memory, and during a deploy two copies run for a moment.
 - **A lost event** (Kafka didn't take it) sends every open stream a fresh snapshot. With Kafka out of reach, a send gives up after 2 seconds (`max.block.ms`), so the action that made the change still answers.

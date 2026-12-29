@@ -48,6 +48,7 @@ One package per part of the domain, under `dev.hbrauveres.xove`. Each holds its 
 | `admin` | The admin endpoints, on top of `access` | `AdminController` |
 | `room` | The seats and the queue | `RoomSeats` (plain Java), `RoomController` |
 | `stream` | The live streams, their settings, and who watches what | `Streams`, `Watching` (plain Java), `StreamsController` |
+| `rooms` | The rooms people create: their name, picture, members and roles, kept in the database. Not yet the room people talk in, which is `room` | `RoomService`, `RoomsController`, `RoomAction` (who may do what), `Room`, `RoomMember` |
 | `livekit` | Tokens to join the video room, and LiveKit's webhooks | `LiveKitTokens`, `LiveKitController`, `LiveKitWebhookVerifier`, `LiveKitWebhookController` |
 | `events` | The events: each page's event stream, its snapshot, publishing to and reading from Kafka, the room's comparison and deadlines ([Events](events.md)) | `XoveEvent`, `EventPublisher`, `EventListener`, `EventHub`, `EventsController`, `RoomEvents` |
 | `config` | Security and the app's settings | `SecurityConfig`, `XoveProperties` |

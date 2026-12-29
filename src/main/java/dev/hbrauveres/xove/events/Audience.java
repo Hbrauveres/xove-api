@@ -20,7 +20,9 @@ public record Audience(Kind kind, String code) {
         /** The admins: the access requests and the members' list, and profiles as admins read them. */
         ADMINS,
         /** One person: their seat, their access. */
-        PERSON
+        PERSON,
+        /** No tab: the API itself, which then tells each tab its own version. */
+        NOBODY
     }
 
     public Audience {
@@ -44,6 +46,10 @@ public record Audience(Kind kind, String code) {
 
     public static Audience admins() {
         return new Audience(Kind.ADMINS, null);
+    }
+
+    public static Audience nobody() {
+        return new Audience(Kind.NOBODY, null);
     }
 
     public static Audience person(String code) {

@@ -79,6 +79,7 @@ class EventsControllerTest {
         assertThat(stream).contains("\"code\":\"" + ana.getCode() + "\"")
                 .contains("\"seat\":{\"status\":\"in\"}")
                 .contains("\"room\":{")
+                .contains("\"rooms\":[]")
                 .contains("\"admin\":null");
     }
 
@@ -98,6 +99,7 @@ class EventsControllerTest {
                 .contains("\"seat\":null")
                 .contains("\"room\":null")
                 .contains("\"admin\":null")
+                .contains("\"rooms\":null")
                 .doesNotContain("ana@example.com");
     }
 

@@ -1,10 +1,12 @@
 package dev.hbrauveres.xove.user;
 
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 public interface UserRepository extends JpaRepository<User, UUID> {
@@ -14,6 +16,14 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByGoogleSubject(String googleSubject);
 
     Optional<User> findByCode(String code);
+
+    /**
+     * The person, held until the transaction ends: someone being removed from Xovê and what they're
+     * doing at that moment take turns.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id = :id")
+    Optional<User> hold(UUID id);
 
     boolean existsByCode(String code);
 

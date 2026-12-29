@@ -251,21 +251,6 @@ public class ProfileController {
         return "banner".equals(kind) ? ImageKind.BANNER : ImageKind.PICTURE;
     }
 
-    @ExceptionHandler(ImageCheck.Refused.class)
-    ProblemDetail imageRefused(ImageCheck.Refused ex) {
-        HttpStatus status = switch (ex.reason) {
-            case "tooBig" -> HttpStatus.CONTENT_TOO_LARGE;
-            case "notAnImage" -> HttpStatus.UNSUPPORTED_MEDIA_TYPE;
-            default -> HttpStatus.UNPROCESSABLE_CONTENT;
-        };
-        return ProblemDetail.forStatusAndDetail(status, ex.getMessage());
-    }
-
-    @ExceptionHandler(ImageCrop.Refused.class)
-    ProblemDetail cropRefused(ImageCrop.Refused ex) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
-    }
-
     @ExceptionHandler(BannerCheck.Refused.class)
     ProblemDetail bannerRefused(BannerCheck.Refused ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());

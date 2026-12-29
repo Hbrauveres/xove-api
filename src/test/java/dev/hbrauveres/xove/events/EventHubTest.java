@@ -93,12 +93,12 @@ class EventHubTest {
         StreamsView room = new StreamsView(List.of(), 6, 6, seat != null && "in".equals(seat.status()),
                 new StreamsView.Seats(20, 1, 0), List.of(), List.of());
         return new Snapshot(new MeResponse(code + "@example.com", code, code, null, UserStatus.MEMBER, admin, null, null, null, false, false, false),
-                seat, room, admin ? new Snapshot.Admin(List.of(), List.of()) : null);
+                seat, room, admin ? new Snapshot.Admin(List.of(), List.of()) : null, List.of());
     }
 
     static Snapshot pending(String code) {
         return new Snapshot(new MeResponse(code + "@example.com", code, code, null, UserStatus.PENDING, false, null, null, null, false, false, false),
-                null, null, null);
+                null, null, null, null);
     }
 
     Written open(String code) {

@@ -110,6 +110,13 @@ Every member endpoint turns the signed-in account into the user on the server (`
 - **Comments** are members only, plain text under the same rules as an About (never markup or invisible characters), 1 to 500 characters. Only the author, the profile's owner or an admin deletes one (403 for anyone else); none is edited. Turned off, a profile's comments are hidden from everyone, its owner included, and none can be added (409). Each has its own random code, so no id leaves the API. `CommentControllerTest`, `NoIdsLeaveTheApiTest`.
 - **No one changes another's profile**: every write to a profile is under `/api/me`; the only write under someone's `/api/people/{code}` is a comment. `ProfileEditsOnlyMineTest`.
 
+## Rooms
+
+- **What each role may do is one table in the code**, `RoomAction`, and the API checks it on every request. Changing the room, giving roles, taking someone out, handing it over and deleting it are its owner's; everyone but the owner can leave. A role that isn't enough gets 403. `RoomActionTest`; `RoomsAccessTest` calls every address as every role, and fails when a new address isn't in it.
+- **A room doesn't exist to someone who isn't in it**: every address, its picture included, answers 404 with the same words as for a code no room has. `RoomsAccessTest.outsideARoomItIsAsIfItDidNotExist`.
+- **Always exactly one owner**, also with two requests at the same moment: each change locks the room and then reads who is in it. When an owner is removed from Xovê, the room goes to the moderator who has been in it the longest, or else the member; with nobody else in it, it's deleted. Making a room and being removed take turns too, so nobody removed keeps one. `RoomOwnerTest`, `RoomsEventsTest`.
+- **Names and pictures** follow a profile's own rules.
+
 ## LiveKit tokens
 
 To join the video room, a browser needs a token the API signs (`LiveKitTokens`), a JWT signed with the secret the API shares with LiveKit (`HS256`). LiveKit checks the signature and the grants, and refuses anything else.
