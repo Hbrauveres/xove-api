@@ -4689,7 +4689,7 @@
           "people" : {
             "type" : "array",
             "items" : {
-              "$ref" : "#/components/schemas/Person"
+              "$ref" : "#/components/schemas/Present"
             }
           },
           "streams" : {
@@ -4737,6 +4737,24 @@
           },
           "picture" : {
             "type" : "string"
+          }
+        }
+      },
+      "Present" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "picture" : {
+            "type" : "string"
+          },
+          "since" : {
+            "type" : "string",
+            "format" : "date-time"
           }
         }
       },

@@ -49,6 +49,7 @@ class LiveRoomsTest {
     final MutableClock clock = new MutableClock(Instant.parse("2026-12-28T20:00:00Z"));
     final List<XoveEvent> told = new CopyOnWriteArrayList<>();
     final VideoRooms video = mock(VideoRooms.class);
+    final PeopleDirectory people = new PeopleDirectory();
     LiveRooms rooms;
 
     @BeforeEach
@@ -56,7 +57,6 @@ class LiveRoomsTest {
         EventPublisher publisher = mock(EventPublisher.class);
         doAnswer(call -> told.add(call.getArgument(0))).when(publisher).publishNow(any());
         XoveProperties settings = new XoveProperties(null, new XoveProperties.Room(2, null, null, null), null);
-        PeopleDirectory people = new PeopleDirectory();
         rooms = new LiveRooms(settings, clock, people, publisher, mock(TaskScheduler.class), video,
                 new RoomViews(Streams.of(settings.room(), clock), new RoomSeats(2, clock), new Watching(), people));
         for (String person : List.of(ANA, BIA, CAU)) {
@@ -117,6 +117,41 @@ class LiveRoomsTest {
                 .containsExactly(new XoveEvent.RoomNow(SOFA, 1, true, 3));
         assertThat(rooms.look(SOFA).streams()).extracting(OutsideView.Live::cover).containsExactly(cover);
         assertThat(rooms.look(GAMES)).as("nobody went into it").isEqualTo(OutsideView.empty(rooms.look(SOFA).total()));
+    }
+
+    @Test
+    void whoWaitsAndASecondStreamAreToldOutsideThoughAsManyAreIn() {
+        go(ANA, SOFA);
+        go(BIA, SOFA);
+        share(ANA, SOFA);
+        InsideRoom sofa = rooms.find(SOFA).orElseThrow();
+        long version = lastVersion();
+
+        go(CAU, SOFA);
+        assertThat(rooms.look(SOFA).waiting()).isEqualTo(1);
+        assertThat(lastVersion()).as("someone waits").isEqualTo(version + 1);
+        rooms.exit(SOFA, CAU);
+        assertThat(lastVersion()).as("they left the queue").isEqualTo(version + 2);
+        share(BIA, SOFA);
+        assertThat(lastVersion()).as("a second stream").isEqualTo(version + 3);
+        sofa.streams().stop(BIA, StreamKind.SCREEN);
+        sofa.changed().run();
+        assertThat(lastVersion()).as("it ended").isEqualTo(version + 4);
+    }
+
+    @Test
+    void aNewNameIsToldByTheRoomItsPersonIsInAndByNoOther() {
+        people.remember(ANA, "Ana", 0);
+        go(ANA, SOFA);
+        go(BIA, GAMES);
+        told.clear();
+
+        people.renamed(ANA, "Ana Clara");
+        rooms.shownAnew(ANA);
+
+        assertThat(told.stream().filter(XoveEvent.RoomNow.class::isInstance))
+                .containsExactly(new XoveEvent.RoomNow(SOFA, 1, false, 2));
+        assertThat(rooms.look(SOFA).people()).extracting(OutsideView.Present::name).containsExactly("Ana Clara");
     }
 
     @Test
@@ -249,6 +284,12 @@ class LiveRoomsTest {
         assertThat(rooms.whereIs(ANA)).isEmpty();
         assertThat(rooms.whereIs(BIA)).isEmpty();
         verify(video).close(SOFA);
+    }
+
+    /** The last one its members were told of the sofa's look from outside. */
+    private long lastVersion() {
+        return told.stream().filter(XoveEvent.RoomNow.class::isInstance).map(XoveEvent.RoomNow.class::cast)
+                .filter(now -> now.code().equals(SOFA)).toList().getLast().version();
     }
 
     private void go(String person, String room) {

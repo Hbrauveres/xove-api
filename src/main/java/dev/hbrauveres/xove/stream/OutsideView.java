@@ -12,10 +12,10 @@ import java.util.Map;
  * A room as its members see it without being in it (workspace spec 0457, ADR-0166): how full it is, who is
  * there, the first to arrive first, and what each one shares, the oldest first. Of a stream, only its cover.
  */
-public record OutsideView(int total, int taken, int waiting, List<Person> people, List<Live> streams) {
+public record OutsideView(int total, int taken, int waiting, List<Present> people, List<Live> streams) {
 
     /** Someone who is in the room, since then. */
-    public record Person(String code, String name, String picture, Instant since) {
+    public record Present(String code, String name, String picture, Instant since) {
     }
 
     /** Someone's screen or camera; no {@code cover} until their app gives one. */
@@ -33,9 +33,9 @@ public record OutsideView(int total, int taken, int waiting, List<Person> people
 
     public static OutsideView of(RoomSeats seats, Streams streams, PeopleDirectory people) {
         Occupancy occupancy = seats.occupancy();
-        List<Person> here = seats.arrivals().entrySet().stream()
+        List<Present> here = seats.arrivals().entrySet().stream()
                 .sorted(Map.Entry.<String, Instant>comparingByValue().thenComparing(Map.Entry.comparingByKey()))
-                .map(e -> new Person(e.getKey(), people.nameOf(e.getKey()), people.pictureOf(e.getKey()), e.getValue()))
+                .map(e -> new Present(e.getKey(), people.nameOf(e.getKey()), people.pictureOf(e.getKey()), e.getValue()))
                 .toList();
         List<Live> live = streams.all().stream()
                 .sorted(Comparator.comparing(Stream::since).thenComparing(Stream::code).thenComparing(Stream::kind))

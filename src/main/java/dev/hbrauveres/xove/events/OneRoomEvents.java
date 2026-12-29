@@ -11,7 +11,8 @@ import org.springframework.scheduling.TaskScheduler;
 /**
  * {@link RoomEvents} for one of the rooms people create (workspace spec 0448). The same comparison, told
  * only to those inside; and to the room's other members, just how many people are in, whether someone is
- * live, and that how it looks from outside is another ({@link OutsideView}). Someone without a seat has no stream, and is said to {@code seatLost} to be taken out of the video.
+ * live, and that how it looks from outside is another ({@link OutsideView}). Someone without a seat has no
+ * stream, and is said to {@code seatLost} to be taken out of the video.
  */
 public class OneRoomEvents extends RoomEvents {
 

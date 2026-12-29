@@ -3,11 +3,15 @@ package dev.hbrauveres.xove.inside;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import dev.hbrauveres.xove.TestcontainersConfiguration;
 import dev.hbrauveres.xove.events.EventPublisher;
+import dev.hbrauveres.xove.events.XoveEvent;
 import dev.hbrauveres.xove.livekit.VideoRooms;
 import dev.hbrauveres.xove.rooms.Role;
 import dev.hbrauveres.xove.rooms.RoomCalls;
@@ -75,6 +79,18 @@ class OutsideTest {
 
         calls.get(stranger, "/" + sofa + "/outside").andExpect(status().isNotFound());
         calls.put(stranger, "/" + sofa + "/streams/screen/cover", cover(9)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aNewNameShowsAndItsMembersAreToldToAskAgain() throws Exception {
+        calls.post(bia, "/" + sofa + "/enter", null);
+        clearInvocations(events);
+
+        calls.api(bia, "PUT", "/api/me/profile", "{\"name\":\"Bia Lima\",\"about\":\"\",\"accounts\":[]}")
+                .andExpect(status().isOk());
+
+        verify(events).publishNow(argThat(told -> told instanceof XoveEvent.RoomNow now && now.code().equals(sofa)));
+        calls.get(ana, "/" + sofa + "/outside").andExpect(jsonPath("$.people[0].name").value("Bia Lima"));
     }
 
     @Test

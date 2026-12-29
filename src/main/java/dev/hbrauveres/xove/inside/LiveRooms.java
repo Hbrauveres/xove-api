@@ -193,6 +193,20 @@ public class LiveRooms implements RoomPresence {
         whenHere(person, false);
     }
 
+    /** Their name or picture is another: the room they're in tells it. */
+    public void shownAnew(String person) {
+        List<InsideRoom> theirs;
+        synchronized (this) {
+            theirs = roomsOf(person);
+        }
+        theirs.forEach(room -> room.changed().run());
+    }
+
+    /** Called with this object's lock held. */
+    private List<InsideRoom> roomsOf(String person) {
+        return rooms.values().stream().filter(room -> room.seats().standing(person) != null).toList();
+    }
+
     private void whenHere(String person, boolean open) {
         List<InsideRoom> theirs;
         synchronized (this) {
@@ -201,7 +215,7 @@ public class LiveRooms implements RoomPresence {
             } else {
                 here.remove(person);
             }
-            theirs = rooms.values().stream().filter(room -> room.seats().standing(person) != null).toList();
+            theirs = roomsOf(person);
             theirs.forEach(room -> {
                 if (open) {
                     room.seats().connected(person);
