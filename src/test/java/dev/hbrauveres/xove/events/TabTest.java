@@ -54,9 +54,9 @@ class TabTest {
     @Test
     void theAppHearsNothingOfTodaysRoomAndTheWebNothingOfTheRooms() {
         List<XoveEvent> today = List.of(new XoveEvent.StreamEnded(BIA, "screen"), new XoveEvent.SeatsUpdated(20, 1, 0),
-                new XoveEvent.PersonLeft(BIA), new XoveEvent.WatchCleared(BIA), XoveEvent.SeatUpdated.of(ANA, SeatStatus.waiting(2)));
+                new XoveEvent.PersonLeft(BIA), new XoveEvent.WatchCleared(BIA), XoveEvent.SeatUpdated.of(ANA, SeatStatus.waiting(2), null));
         List<XoveEvent> rooms = List.of(new XoveEvent.InRoom(SOFA, new XoveEvent.PersonLeft(BIA)),
-                new XoveEvent.InRoom(SOFA, XoveEvent.SeatUpdated.of(ANA, SeatStatus.in())), new XoveEvent.RoomNow(SOFA, 1, false, 1),
+                new XoveEvent.InRoom(SOFA, XoveEvent.SeatUpdated.of(ANA, SeatStatus.in(), null)), new XoveEvent.RoomNow(SOFA, 1, false, 1),
                 new XoveEvent.RoomGone(ANA, SOFA), new XoveEvent.MembersChanged(ANA, SOFA));
 
         Tab app = app(in(SOFA));
@@ -108,7 +108,7 @@ class TabTest {
     void theAppsSnapshotHoldsOnlyWhatItSays() {
         var fields = json.readTree(json.writeValueAsString(snapshot(in(SOFA))));
 
-        assertThat(fields.propertyNames()).containsExactlyInAnyOrder("me", "admin", "rooms", "inside");
+        assertThat(fields.propertyNames()).containsExactlyInAnyOrder("me", "admin", "rooms", "inside", "moved", "by", "started");
         assertThat(fields.get("inside").propertyNames()).containsExactlyInAnyOrder("room", "seat", "view");
     }
 
@@ -145,7 +145,7 @@ class TabTest {
     }
 
     private static XoveEvent seat(String room, SeatStatus status) {
-        return new XoveEvent.InRoom(room, XoveEvent.SeatUpdated.of(ANA, status));
+        return new XoveEvent.InRoom(room, XoveEvent.SeatUpdated.of(ANA, status, null));
     }
 
     private static InsideView in(String room) {
@@ -153,7 +153,7 @@ class TabTest {
     }
 
     private static AppSnapshot snapshot(InsideView inside) {
-        return new AppSnapshot(me(), null, Stream.of(SOFA, GAMES).map(TabTest::room).collect(Collectors.toList()), inside);
+        return new AppSnapshot(me(), null, Stream.of(SOFA, GAMES).map(TabTest::room).collect(Collectors.toList()), inside, 0, null, 0);
     }
 
     private static RoomView room(String code) {

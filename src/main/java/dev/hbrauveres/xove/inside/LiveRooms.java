@@ -2,6 +2,7 @@ package dev.hbrauveres.xove.inside;
 
 import dev.hbrauveres.xove.config.XoveProperties;
 import dev.hbrauveres.xove.events.EventPublisher;
+import dev.hbrauveres.xove.events.LastMove;
 import dev.hbrauveres.xove.events.OneRoomEvents;
 import dev.hbrauveres.xove.events.Program;
 import dev.hbrauveres.xove.events.RoomPresence;
@@ -43,8 +44,11 @@ public class LiveRooms implements RoomPresence {
         static final Outside EMPTY = new Outside(0, false);
     }
 
-    /** What going in gave, and the rooms it changed: {@link #tell} them once nothing is held. */
-    public record Entered(SeatStatus seat, List<InsideRoom> changed) {
+    /**
+     * What going in gave, when this person last moved, and the rooms it changed: {@link #tell} them once
+     * nothing is held.
+     */
+    public record Entered(SeatStatus seat, long moved, List<InsideRoom> changed) {
         public void tell() {
             changed.forEach(room -> room.changed().run());
         }
@@ -62,6 +66,8 @@ public class LiveRooms implements RoomPresence {
     private final Map<String, InsideRoom> rooms = new HashMap<>();
     /** Who has the desktop app's stream open. */
     private final Set<String> here = new HashSet<>();
+    /** Which requests are too old to be done. */
+    private final Moves moves;
 
     public LiveRooms(XoveProperties properties, Clock clock, PeopleDirectory people, EventPublisher publisher,
                      @Qualifier("eventsScheduler") TaskScheduler scheduler, VideoRooms video, RoomViews views) {
@@ -72,14 +78,22 @@ public class LiveRooms implements RoomPresence {
         this.scheduler = scheduler;
         this.video = video;
         this.views = views;
+        this.moves = new Moves(clock);
     }
 
     /**
      * A seat in this room, or a place in its queue; and out of any other.
      *
      * @param participantSid their connection to its video, if they already have one (after an API restart)
+     * @param move           what the app says of this request, or null
+     * @throws OutdatedMoveException when they chose something newer
      */
-    public synchronized Entered enter(String room, String person, String participantSid) {
+    public synchronized Entered enter(String room, String person, String participantSid, Move move) {
+        Optional<Entered> already = already(room, person, move);
+        if (already.isPresent()) {
+            return already.get();
+        }
+        moves.mayGoIn(person, move);
         List<InsideRoom> changed = new ArrayList<>();
         rooms.forEach((code, other) -> {
             if (!code.equals(room) && other.seats().standing(person) != null) {
@@ -95,15 +109,35 @@ public class LiveRooms implements RoomPresence {
             video.takeOut(room, person, () -> isInside(room, person));
         }
         changed.add(into);
-        return new Entered(seat, changed);
+        moves.wentIn(person, move);
+        return new Entered(seat, moves.of(person), changed);
     }
 
-    /** The seat offered to them in this room. */
-    public synchronized Entered accept(String room, String person) {
+    /** The seat offered to them in this room; {@code move} as going in. */
+    public synchronized Entered accept(String room, String person, Move move) {
+        Optional<Entered> already = already(room, person, move);
+        if (already.isPresent()) {
+            return already.get();
+        }
+        moves.mayGoIn(person, move);
+        moves.askedIn(person, move);
         InsideRoom into = find(room).orElseThrow(NoSeatOfferException::new);
         SeatStatus seat = into.seats().accept(person);
         keepOnlyWhileHere(into, person);
-        return new Entered(seat, List.of(into));
+        moves.wentIn(person, move);
+        return new Entered(seat, moves.of(person), List.of(into));
+    }
+
+    /** The same request twice is done once, and answered with where they stand. */
+    private Optional<Entered> already(String room, String person, Move move) {
+        return find(room).filter(inside -> moves.repeats(person, move))
+                .map(inside -> inside.seats().standing(person))
+                .map(seat -> new Entered(seat, moves.of(person), List.of()));
+    }
+
+    /** They may not go in where this asked. What their app asked before it is too old all the same. */
+    public synchronized void refused(String person, Move move) {
+        moves.askedIn(person, move);
     }
 
     /** With their app's stream closed it's as if it had just closed: nothing is kept for good. */
@@ -113,7 +147,35 @@ public class LiveRooms implements RoomPresence {
         }
     }
 
-    /** Out of this room: their seat or place, and their streams. Not being in it is fine. */
+    /**
+     * They go out of this room, as {@link #exit(String, String)}.
+     *
+     * @param move what the app says of this request, or null
+     * @return when they last moved
+     * @throws OutdatedMoveException when they went into a room since
+     */
+    public long exit(String room, String person, Move move) {
+        InsideRoom left;
+        long moved;
+        synchronized (this) {
+            moves.mayGoOut(person, move);
+            moves.askedOut(person, move);
+            left = rooms.get(room);
+            if (left != null) {
+                if (left.seats().standing(person) != null) {
+                    moves.wentOut(person, move);
+                }
+                putOut(left, person);
+            }
+            moved = moves.of(person);
+        }
+        if (left != null) {
+            left.changed().run();
+        }
+        return moved;
+    }
+
+    /** Out of this room, not by their choice: their seat or place, and their streams. Not being in it is fine. */
     public void exit(String room, String person) {
         find(room).ifPresent(inside -> {
             synchronized (this) {
@@ -163,6 +225,15 @@ public class LiveRooms implements RoomPresence {
     public Outside outside(String room) {
         return find(room).map(inside -> new Outside(inside.seats().occupancy().taken(), !inside.streams().all().isEmpty()))
                 .orElse(Outside.EMPTY);
+    }
+
+    /** Where someone is, or null for nowhere; their last move, or null for none; and when the API started. */
+    public record Whereabouts(InsideView inside, LastMove last, long started) {
+    }
+
+    /** Both read in one step: what an app compares its answers with. */
+    public synchronized Whereabouts whereabouts(String person) {
+        return new Whereabouts(whereIs(person).orElse(null), moves.last(person), moves.started());
     }
 
     /** The room this person is in, or waiting for; what goes on in it only with a seat. */
@@ -238,7 +309,7 @@ public class LiveRooms implements RoomPresence {
         Streams streams = Streams.of(settings, clock);
         Watching watching = new Watching();
         OneRoomEvents events = new OneRoomEvents(room, seats, streams, watching, people, publisher, scheduler,
-                person -> video.takeOut(room, person, () -> isInside(room, person)));
+                this, moves::all, person -> video.takeOut(room, person, () -> isInside(room, person)));
         return new InsideRoom(seats, streams, watching, events::changed);
     }
 }

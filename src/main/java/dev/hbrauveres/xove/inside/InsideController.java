@@ -13,10 +13,13 @@ import dev.hbrauveres.xove.stream.StreamsView;
 import dev.hbrauveres.xove.stream.WatchRequest;
 import dev.hbrauveres.xove.user.User;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -25,6 +28,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -50,6 +54,9 @@ public class InsideController {
         this.currentUser = currentUser;
     }
 
+    private static final String A_MOVE = "Optional: which app asks, the number of this request, and the newest moved it "
+            + "knew, as '<app> <number> <seen>'. A request older than the person's last choice is then refused.";
+
     record EnterRoom(
             @Schema(description = "From an app already in the room's video: confirms its seat after an API restart")
             String participantSid) {
@@ -59,11 +66,20 @@ public class InsideController {
             description = "Its members. Once; then the place and the offer come as events (GET /api/events?for=app). "
                     + "Leaves any other room, streams included.")
     @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "400", description = "X-Xove-Move isn\'t written as it should be")
     @ApiResponse(responseCode = "404", description = "Not a room of mine")
+    @ApiResponse(responseCode = "412", description = "With X-Xove-Move: I chose something newer. Nothing was done")
     @PostMapping("/enter")
     public SeatStatus enter(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
-                            @RequestBody(required = false) EnterRoom request) {
-        return inside.enter(currentUser.member(google), room, request == null ? null : request.participantSid());
+                            @RequestBody(required = false) EnterRoom request,
+                            @Parameter(description = A_MOVE)
+                            @RequestHeader(name = Move.HEADER, required = false) String move,
+                            HttpServletResponse response) {
+        Move said = Move.read(move);
+        LiveRooms.Entered entered = inside.enter(currentUser.member(google), room,
+                request == null ? null : request.participantSid(), said);
+        answerTo(said, entered.moved(), response);
+        return entered.seat();
     }
 
     @Operation(summary = "How a room looks without being in it",
@@ -78,21 +94,42 @@ public class InsideController {
 
     @Operation(summary = "Take the seat offered in a room", description = "Its members.")
     @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "400", description = "X-Xove-Move isn\'t written as it should be")
     @ApiResponse(responseCode = "404", description = "Not a room of mine")
     @ApiResponse(responseCode = "409", description = "No offer: it ran out")
+    @ApiResponse(responseCode = "412", description = "With X-Xove-Move: I chose something newer. Nothing was done")
     @PostMapping("/accept")
-    public SeatStatus accept(@AuthenticationPrincipal OidcUser google, @PathVariable String room) {
-        return inside.accept(currentUser.member(google), room);
+    public SeatStatus accept(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
+                             @Parameter(description = A_MOVE)
+                             @RequestHeader(name = Move.HEADER, required = false) String move,
+                             HttpServletResponse response) {
+        Move said = Move.read(move);
+        LiveRooms.Entered entered = inside.accept(currentUser.member(google), room, said);
+        answerTo(said, entered.moved(), response);
+        return entered.seat();
     }
 
     @Operation(summary = "Go out of a room: my seat or place in it, and my streams there",
             description = "Its members. They're still members of it. Not being in it is fine.")
     @ApiResponse(responseCode = "204", description = "Out")
+    @ApiResponse(responseCode = "400", description = "X-Xove-Move isn\'t written as it should be")
     @ApiResponse(responseCode = "404", description = "Not a room of mine")
+    @ApiResponse(responseCode = "412", description = "With X-Xove-Move: I went into a room since. Nothing was done")
     @PostMapping("/exit")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void exit(@AuthenticationPrincipal OidcUser google, @PathVariable String room) {
-        inside.exit(currentUser.member(google), room);
+    public void exit(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
+                     @Parameter(description = A_MOVE)
+                     @RequestHeader(name = Move.HEADER, required = false) String move,
+                     HttpServletResponse response) {
+        Move said = Move.read(move);
+        answerTo(said, inside.exit(currentUser.member(google), room, said), response);
+    }
+
+    /** Only to who says what it knew: any other gets the answer it always got. */
+    private static void answerTo(Move said, long moved, HttpServletResponse response) {
+        if (said != null) {
+            response.setHeader(Move.MOVED, Long.toString(moved));
+        }
     }
 
     @Operation(summary = "A pass to a room's video, to connect within 2 minutes", description = "With a seat in it.")
@@ -180,6 +217,13 @@ public class InsideController {
         User me = currentUser.member(google);
         inside.seatedIn(me, room);
         streams.watching(inside.insideOf(me, room), me.getCode(), request);
+    }
+
+    @ExceptionHandler(OutdatedMoveException.class)
+    ResponseEntity<ProblemDetail> outdated(OutdatedMoveException ex) {
+        return ResponseEntity.status(HttpStatus.PRECONDITION_FAILED)
+                .header(Move.MOVED, Long.toString(ex.moved()))
+                .body(ProblemDetail.forStatusAndDetail(HttpStatus.PRECONDITION_FAILED, ex.getMessage()));
     }
 
     @ExceptionHandler(NoSeatOfferException.class)

@@ -167,12 +167,14 @@ After each one, the room's changes go out as events. Each environment has its ow
 | --- | --- | --- |
 | **PostgreSQL** | Users, their status, codes and profiles, images, access requests, sessions | It must survive restarts and deploys: who's a member, who's signed in, who they say they are |
 | **Kafka** | The events of the last hour | They only carry changes between the API's parts; nothing reads them later, so the broker keeps no volume |
-| **The API's memory** | Seats and the queue (`RoomSeats`), live streams (`Streams`), who watches what (`Watching`), for today's room and for each room people went into (`LiveRooms`), all by code; the names and pictures of who came in (`PeopleDirectory`); the searches of the last minute (`SearchLimit`); the open event streams (`EventHub`) | It changes every second, means something only while people are connected, and there is one API instance for a handful of people: nothing worth writing down |
+| **The API's memory** | Seats and the queue (`RoomSeats`), when each person last chose where to be (`Moves`), live streams (`Streams`), who watches what (`Watching`), for today's room and for each room people went into (`LiveRooms`), all by code; the names and pictures of who came in (`PeopleDirectory`); the searches of the last minute (`SearchLimit`); the open event streams (`EventHub`) | It changes every second, means something only while people are connected, and there is one API instance for a handful of people: nothing worth writing down |
 
 **What a restart loses.** A new version of the API (every API deploy, never a web deploy) starts with an empty room. The old one closes every event stream as it stops; the pages open theirs again on the new one and bring the room back on their own:
 - each room page whose snapshot shows no seat asks for it again, sending its LiveKit connection: LiveKit doesn't report that connection joining again, so this confirms the seat;
 - each page still sending a screen or camera registers it again; re-registered streams count as started then, so "longest sharing" restarts from that order. If the stream places filled up meanwhile, the page stops sending; any other failure is tried again at its next snapshot;
 - what people watch is reported again within a second.
+
+It also forgets who moved when, so a request to go into a room that says it was made before the restart is refused ([API](api.md#requests-that-arrive-late)); the app asks again if it's still wanted.
 
 Sessions are in the database, so nobody is signed out.
 

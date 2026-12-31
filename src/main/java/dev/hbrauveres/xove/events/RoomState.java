@@ -16,17 +16,23 @@ import java.util.Objects;
  * The room as its events last described it: every stream, how full it is, who watches whom, who's
  * here, and where each person stands. {@link #changesTo} lists the events that turn one into the next,
  * so whatever changed the room (a request, LiveKit, a deadline, a tab closing) is told, and only once.
+ * {@code moves}: when each person last went into or out of a room; empty in today's room, which doesn't say it.
  */
 record RoomState(Map<String, XoveEvent.StreamUpdated> streams, XoveEvent.SeatsUpdated seats,
                  Map<String, XoveEvent.WatchUpdated> watching, Map<String, XoveEvent.PersonArrived> here,
-                 Map<String, XoveEvent.SeatUpdated> standings) {
+                 Map<String, XoveEvent.SeatUpdated> standings, Map<String, LastMove> moves) {
 
-    static final RoomState EMPTY = new RoomState(Map.of(), null, Map.of(), Map.of(), Map.of());
+    static final RoomState EMPTY = new RoomState(Map.of(), null, Map.of(), Map.of(), Map.of(), Map.of());
 
     static RoomState read(RoomSeats seats, Streams streams, Watching watching, PeopleDirectory people) {
+        return read(seats, streams, watching, people, Map.of());
+    }
+
+    static RoomState read(RoomSeats seats, Streams streams, Watching watching, PeopleDirectory people,
+                          Map<String, LastMove> moves) {
         Map<String, XoveEvent.SeatUpdated> standings = new LinkedHashMap<>();
         for (Map.Entry<String, SeatStatus> s : seats.standings().entrySet()) {
-            standings.put(s.getKey(), XoveEvent.SeatUpdated.of(s.getKey(), s.getValue()));
+            standings.put(s.getKey(), XoveEvent.SeatUpdated.of(s.getKey(), s.getValue(), moves.get(s.getKey())));
         }
         Map<String, XoveEvent.StreamUpdated> live = new LinkedHashMap<>();
         streams.all().forEach(s -> live.put(s.code() + ":" + s.kind().id(), new XoveEvent.StreamUpdated(
@@ -40,7 +46,7 @@ record RoomState(Map<String, XoveEvent.StreamUpdated> streams, XoveEvent.SeatsUp
                         people.pictureOf(a.getKey()), a.getValue())));
         Occupancy occupancy = seats.occupancy();
         return new RoomState(live, new XoveEvent.SeatsUpdated(occupancy.total(), occupancy.taken(), occupancy.waiting()),
-                watches, arrived, standings);
+                watches, arrived, standings, moves);
     }
 
     /** The events that turn this room into {@code next}, ends before starts, and each person's seat last. */
@@ -74,7 +80,7 @@ record RoomState(Map<String, XoveEvent.StreamUpdated> streams, XoveEvent.SeatsUp
             }
         });
         standings.keySet().stream().filter(code -> !next.standings.containsKey(code))
-                .forEach(code -> events.add(XoveEvent.SeatUpdated.of(code, null)));
+                .forEach(code -> events.add(XoveEvent.SeatUpdated.of(code, null, next.moves.get(code))));
         next.standings.forEach((code, s) -> {
             if (!same(s, standings.get(code))) {
                 events.add(s);
@@ -83,9 +89,9 @@ record RoomState(Map<String, XoveEvent.StreamUpdated> streams, XoveEvent.SeatsUp
         return events;
     }
 
-    /** An offer's seconds go down by themselves: the same offer, place or seat is no change. */
+    /** An offer's seconds go down by themselves: the same offer, place or seat, chosen once, is no change. */
     private static boolean same(XoveEvent.SeatUpdated a, XoveEvent.SeatUpdated b) {
         return b != null && a.status().equals(b.status()) && Objects.equals(a.place(), b.place())
-                && Objects.equals(a.until(), b.until());
+                && Objects.equals(a.until(), b.until()) && Objects.equals(a.moved(), b.moved());
     }
 }

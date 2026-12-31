@@ -1,6 +1,5 @@
 package dev.hbrauveres.xove.inside;
 
-import dev.hbrauveres.xove.room.SeatStatus;
 import dev.hbrauveres.xove.rooms.RoomService;
 import dev.hbrauveres.xove.stream.InsideRoom;
 import dev.hbrauveres.xove.stream.OutsideView;
@@ -24,23 +23,30 @@ class InsideService {
         this.people = people;
     }
 
-    SeatStatus enter(User me, String code, String participantSid) {
+    LiveRooms.Entered enter(User me, String code, String participantSid, Move move) {
         // How the others learn this person's name and picture.
         people.remember(me.getCode(), me.getName(), me.getPictureVersion());
         // With the room held: someone being taken out of it right now is refused, or put out after this.
-        LiveRooms.Entered entered = rooms.whileIn(me, code, room -> live.enter(room, me.getCode(), participantSid));
+        LiveRooms.Entered entered;
+        try {
+            entered = rooms.whileIn(me, code, room -> live.enter(room, me.getCode(), participantSid, move));
+        } catch (ResponseStatusException notTheirs) {
+            live.refused(me.getCode(), move);
+            throw notTheirs;
+        }
         entered.tell();
-        return entered.seat();
+        return entered;
     }
 
-    SeatStatus accept(User me, String code) {
-        LiveRooms.Entered entered = live.accept(rooms.mustBeIn(me, code), me.getCode());
+    LiveRooms.Entered accept(User me, String code, Move move) {
+        LiveRooms.Entered entered = live.accept(rooms.mustBeIn(me, code), me.getCode(), move);
         entered.tell();
-        return entered.seat();
+        return entered;
     }
 
-    void exit(User me, String code) {
-        live.exit(rooms.mustBeIn(me, code), me.getCode());
+    /** When they last moved. */
+    long exit(User me, String code, Move move) {
+        return live.exit(rooms.mustBeIn(me, code), me.getCode(), move);
     }
 
     /** How a room I'm a member of looks without being in it. */

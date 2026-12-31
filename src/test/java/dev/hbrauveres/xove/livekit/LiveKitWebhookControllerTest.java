@@ -283,7 +283,7 @@ class LiveKitWebhookControllerTest {
         send(inRoom(joined(ana, "PA_ana"))).andExpect(status().isOk());
         verify(video).takeOutSoon(eq(ROOM), eq(ana.getCode()), any());
 
-        rooms.enter(ROOM, bruno.getCode(), null);
+        rooms.enter(ROOM, bruno.getCode(), null, null);
         send(inRoom(joined(bruno, "PA_bruno"))).andExpect(status().isOk());
         verify(video, never()).takeOutSoon(eq(ROOM), eq(bruno.getCode()), any());
     }
@@ -292,7 +292,7 @@ class LiveKitWebhookControllerTest {
     @Test
     void leavingARoomsVideoEndsTheStreamsThereAndNotTodays() throws Exception {
         anaShares();
-        rooms.enter(ROOM, ana.getCode(), null);
+        rooms.enter(ROOM, ana.getCode(), null, null);
         Streams inTheRoom = rooms.find(ROOM).orElseThrow().streams();
         inTheRoom.start(ana.getCode(), StreamKind.SCREEN, new SharingConnection("PA_ana", "TR_ana_screen"),
                 StreamSettings.defaultFor(StreamKind.SCREEN));

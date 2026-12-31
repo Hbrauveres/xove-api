@@ -44,7 +44,7 @@ public class RoomEvents implements RoomPresence {
     /** Something in the room may have changed: publish what did, and schedule the next deadline. */
     public synchronized void changed() {
         beforeReading();
-        RoomState now = RoomState.read(seats, streams, watching, people);
+        RoomState now = read();
         RoomState before = published;
         published = now;
         tell(before, now);
@@ -53,6 +53,10 @@ public class RoomEvents implements RoomPresence {
 
     /** Something to settle before the room is read. */
     void beforeReading() {
+    }
+
+    RoomState read() {
+        return RoomState.read(seats, streams, watching, people);
     }
 
     void tell(RoomState before, RoomState now) {

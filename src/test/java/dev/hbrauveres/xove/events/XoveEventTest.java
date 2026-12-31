@@ -28,7 +28,7 @@ class XoveEventTest {
 
     @Test
     void aPersonsEventDoesNotRepeatWhoItsFor() {
-        String seat = json.writeValueAsString(XoveEvent.SeatUpdated.of("K7Q4M2XP", SeatStatus.waiting(2)));
+        String seat = json.writeValueAsString(XoveEvent.SeatUpdated.of("K7Q4M2XP", SeatStatus.waiting(2), null));
         assertThat(json.readTree(seat)).isEqualTo(json.readTree("{\"status\":\"waiting\",\"place\":2}"));
         String access = json.writeValueAsString(new XoveEvent.AccessUpdated("K7Q4M2XP", UserStatus.MEMBER));
         assertThat(access).isEqualTo("{\"status\":\"MEMBER\"}");
@@ -42,7 +42,7 @@ class XoveEventTest {
         assertThat(json.readTree(json.writeValueAsString(ended)))
                 .isEqualTo(json.readTree("{\"room\":\"ROOM0001\",\"code\":\"K7Q4M2XP\",\"kind\":\"screen\"}"));
 
-        var seat = new XoveEvent.InRoom("ROOM0001", XoveEvent.SeatUpdated.of("K7Q4M2XP", SeatStatus.waiting(2)));
+        var seat = new XoveEvent.InRoom("ROOM0001", XoveEvent.SeatUpdated.of("K7Q4M2XP", SeatStatus.waiting(2), null));
         assertThat(seat.audience()).as("where I stand is only mine").isEqualTo(Audience.person("K7Q4M2XP").on(Program.APP));
         assertThat(json.readTree(json.writeValueAsString(seat)))
                 .isEqualTo(json.readTree("{\"room\":\"ROOM0001\",\"status\":\"waiting\",\"place\":2}"));
@@ -50,7 +50,7 @@ class XoveEventTest {
 
     @Test
     void noSeatIsOut() {
-        XoveEvent.SeatUpdated out = XoveEvent.SeatUpdated.of("K7Q4M2XP", null);
+        XoveEvent.SeatUpdated out = XoveEvent.SeatUpdated.of("K7Q4M2XP", null, null);
         assertThat(out.status()).isEqualTo("out");
         assertThat(out.audience()).isEqualTo(Audience.person("K7Q4M2XP").on(Program.WEB));
     }

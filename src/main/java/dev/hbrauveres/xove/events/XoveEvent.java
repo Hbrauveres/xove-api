@@ -124,16 +124,20 @@ public sealed interface XoveEvent {
 
     /**
      * Where this person stands with the room: {@code in}, {@code waiting} at a place, {@code offered}
-     * until a time, or {@code out} (no seat and no place: their page asks again).
+     * until a time, or {@code out} (no seat and no place: their page asks again). In the rooms people
+     * create, {@code moved} says when they last went into or out of one, and {@code by} which of their apps
+     * asked for it: with less than an app already knows, it's old news.
      */
     @Name("seat.updated")
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record SeatUpdated(@JsonIgnore String code, String status, Integer place, Instant until, Long seconds)
-            implements XoveEvent {
-        public static SeatUpdated of(String code, SeatStatus seat) {
+    record SeatUpdated(@JsonIgnore String code, String status, Integer place, Instant until, Long seconds,
+                       Long moved, String by) implements XoveEvent {
+        public static SeatUpdated of(String code, SeatStatus seat, LastMove last) {
+            Long moved = last == null ? null : last.at();
+            String by = last == null ? null : last.by();
             return seat == null
-                    ? new SeatUpdated(code, "out", null, null, null)
-                    : new SeatUpdated(code, seat.status(), seat.place(), seat.until(), seat.seconds());
+                    ? new SeatUpdated(code, "out", null, null, null, moved, by)
+                    : new SeatUpdated(code, seat.status(), seat.place(), seat.until(), seat.seconds(), moved, by);
         }
         public Audience audience() { return Audience.person(code).on(Program.WEB); }
     }

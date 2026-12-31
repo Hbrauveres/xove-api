@@ -18,8 +18,8 @@ A page opens it once and keeps it; when it drops, the browser opens it again and
 
 `GET /api/events?for=app`. The web's stream knows today's one room and nothing of the rooms people create; the app's is the other way round. Names, profiles, comments and access are the same on both.
 
-- **Its snapshot** has `rooms` (as `GET /api/rooms` answers) and `inside`: the room I went into, as `{ room, seat, view }`, or null. `seat` is what `seat.updated` says; `view` is what goes on in it, as a stream action answers, and null until I have a seat.
-- **Inside a room, the events are today's room's**, with one more field, `room`: `stream.updated`, `stream.ended`, `seats.updated`, `watch.updated`, `watch.cleared`, `person.arrived` and `person.left`, only to those with a seat in it; `seat.updated`, only to its person. A seat given or lost comes as a fresh snapshot.
+- **Its snapshot** has `rooms` (as `GET /api/rooms` answers) and `inside`: the room I went into, as `{ room, seat, view }`, or null. `seat` is what `seat.updated` says; `view` is what goes on in it, as a stream action answers, and null until I have a seat. Three more fields say how new it is ([why](api.md#requests-that-arrive-late)): `moved`, when I last went into or out of a room by my choice (0: not since the API started); `by`, the app that asked for it, null when it didn't say; `started`, when the API started.
+- **Inside a room, the events are today's room's**, with one more field, `room`: `stream.updated`, `stream.ended`, `seats.updated`, `watch.updated`, `watch.cleared`, `person.arrived` and `person.left`, only to those with a seat in it; `seat.updated`, only to its person, with `moved` and `by` as in the snapshot once I moved: with a smaller `moved` than the app already knows, it's old news. Going into the room I'm already in says it again, with the new `moved`. A seat given or lost comes as a fresh snapshot.
 - **From outside, a member hears `room.now`**: how many people are in, and whether someone is live. Its `version` grows whenever `GET /api/rooms/{room}/outside` would answer something else (who is in it, a stream, its cover, the queue): an app that shows the room from outside asks again then. After a new snapshot it asks again too, as the versions start over with the API. Nobody else hears anything of the room.
 - **`room.gone` is also being out of it**, whatever I had there.
 - **Being here counts apart:** an open app keeps a seat in the rooms, an open page one in today's room. Together they're the 5 a person may have.
@@ -30,7 +30,7 @@ The audience says who hears it: **members**, **members not admins**, the **seate
 
 | Event | Audience | Data | Says |
 | --- | --- | --- | --- |
-| `snapshot` | the stream's person | the web's: `me`, `seat`, `room`, `admin`; the app's: `me`, `admin`, `rooms`, `inside` | Everything they may see now; first on every stream |
+| `snapshot` | the stream's person | the web's: `me`, `seat`, `room`, `admin`; the app's: `me`, `admin`, `rooms`, `inside`, `moved`, `by`, `started` | Everything they may see now; first on every stream |
 | `stream.updated` | members (web) | `kind`, `code`, `name`, `picture`, `since`, `settings` | This stream is live, with these settings |
 | `stream.ended` | members (web) | `code`, `kind` | This stream ended |
 | `seats.updated` | members (web) | `total`, `taken`, `waiting` | How full the room is |

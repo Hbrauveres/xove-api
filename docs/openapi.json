@@ -2275,6 +2275,14 @@
           "schema" : {
             "type" : "string"
           }
+        }, {
+          "description" : "Optional: which app asks, the number of this request, and the newest moved it knew, as '<app> <number> <seen>'. A request older than the person's last choice is then refused.",
+          "in" : "header",
+          "name" : "X-Xove-Move",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -2286,6 +2294,16 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "X-Xove-Move isn't written as it should be"
           },
           "401" : {
             "description" : "Not signed in (no body)"
@@ -2312,6 +2330,16 @@
               }
             },
             "description" : "No offer: it ran out"
+          },
+          "412" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "With X-Xove-Move: I chose something newer. Nothing was done"
           }
         },
         "security" : [ {
@@ -2546,6 +2574,14 @@
           "schema" : {
             "type" : "string"
           }
+        }, {
+          "description" : "Optional: which app asks, the number of this request, and the newest moved it knew, as '<app> <number> <seen>'. A request older than the person's last choice is then refused.",
+          "in" : "header",
+          "name" : "X-Xove-Move",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
         } ],
         "requestBody" : {
           "content" : {
@@ -2567,6 +2603,16 @@
             },
             "description" : "OK"
           },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "X-Xove-Move isn't written as it should be"
+          },
           "401" : {
             "description" : "Not signed in (no body)"
           },
@@ -2582,6 +2628,16 @@
               }
             },
             "description" : "Not a room of mine"
+          },
+          "412" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "With X-Xove-Move: I chose something newer. Nothing was done"
           }
         },
         "security" : [ {
@@ -2602,10 +2658,28 @@
           "schema" : {
             "type" : "string"
           }
+        }, {
+          "description" : "Optional: which app asks, the number of this request, and the newest moved it knew, as '<app> <number> <seen>'. A request older than the person's last choice is then refused.",
+          "in" : "header",
+          "name" : "X-Xove-Move",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
         } ],
         "responses" : {
           "204" : {
             "description" : "Out"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "X-Xove-Move isn't written as it should be"
           },
           "401" : {
             "description" : "Not signed in (no body)"
@@ -2622,6 +2696,16 @@
               }
             },
             "description" : "Not a room of mine"
+          },
+          "412" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "With X-Xove-Move: I went into a room since. Nothing was done"
           }
         },
         "security" : [ {

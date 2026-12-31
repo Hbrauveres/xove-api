@@ -12,6 +12,24 @@ How to call the API, and where its exact description is. Every endpoint, its par
 - **Changes come as events, not polls.** Each open page holds one event stream (`GET /api/events`): a snapshot, then every change it may see, the moment it happens. The events, their audiences and their data are in [Events](events.md).
 - **Changes are additive:** new fields and endpoints are fine; renaming or removing one takes a release where both exist, since the web app and the API are released separately. The web app ignores fields it doesn't know.
 
+## Requests that arrive late
+
+A request can be done long after an app gave up on it, and undo what the person chose since. So `enter`, `accept` and `exit` of a room people create take an optional header:
+
+`X-Xove-Move: <app> <number> <seen>`
+
+- `app`: a random word this run of the app made when it opened, 8 to 43 letters, digits, `-` or `_`;
+- `number`: grows with each of these requests;
+- `seen`: the newest moment the app had been told when the person chose this, from `moved` or `started` in [its events](events.md#the-desktop-apps-stream) or `X-Xove-Moved` in an answer.
+
+The answer then has `X-Xove-Moved`: when this person last went into or out of a room, by the API's own count, which never goes back.
+
+- **A request older than the person's last choice gets 412** and nothing is done. Of one app, the lower number is older. Between two apps, the older one is the one that didn't know of the other's move. Going out undoes only going in, so it's too old only when the person went in after it.
+- **The same request twice is done once**, and the second gets the current answer.
+- **Asked before the API restarted**, going in is too old. Its 412 has when the API started, so an app that still wants it asks again with that.
+- **Without the header nothing changes:** the request is done as it comes, never gets 412, and its answer has no new header. It still counts as a move, by an app with no name.
+- **Written any other way:** 400.
+
 ## The endpoints
 
 A map of the description; the shapes and errors are in [`openapi.json`](openapi.json). The test also checks this table lists the same endpoints.
@@ -86,9 +104,9 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `GET /api/doors/{room}/picture` | Members | The room's picture, the same way |
 | `POST /api/doors/{room}/ask` | Members | Asks to join, with an optional `message` |
 | `GET /api/rooms/{room}/outside` | In the room | How it looks without going into it: `total`, `taken`, `waiting`, its `people` and its `streams`, each stream with its `cover` only. Takes no seat, and nobody is told |
-| `POST /api/rooms/{room}/enter` | In the room | Goes into it: a seat, or a place in its queue; then they come as events. Leaves any other room, streams included |
-| `POST /api/rooms/{room}/accept` | In the room | Takes the seat offered |
-| `POST /api/rooms/{room}/exit` | In the room | Goes out of it: my seat, place or offer, and my streams there (204). I'm still a member |
+| `POST /api/rooms/{room}/enter` | In the room | Goes into it: a seat, or a place in its queue; then they come as events. Leaves any other room, streams included. 412 when it's [older than my last choice](#requests-that-arrive-late) |
+| `POST /api/rooms/{room}/accept` | In the room | Takes the seat offered. 412 as above |
+| `POST /api/rooms/{room}/exit` | In the room | Goes out of it: my seat, place or offer, and my streams there (204). I'm still a member. 412 when I went in after it |
 | `POST /api/rooms/{room}/video` | With a seat in it | A pass to its video, to connect within 2 minutes |
 | `POST /api/rooms/{room}/streams` | With a seat in it | Starts my screen or camera there |
 | `POST /api/rooms/{room}/streams/{kind}/settings` | Its person | Changes my stream's quality and mode |

@@ -2,6 +2,8 @@ package dev.hbrauveres.xove.inside;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -25,6 +27,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.json.JsonCompareMode;
 
 /** Going into rooms through HTTP, with their streams and the pass to their video (workspace spec 0448). */
 @SpringBootTest
@@ -109,6 +112,43 @@ class InsideControllerTest {
                 .isBetween(Duration.ofSeconds(100), Duration.ofSeconds(120));
         assertThat((Map<String, Object>) pass.getJSONObjectClaim("video")).containsEntry("room", "test-" + sofa)
                 .doesNotContainKeys("roomAdmin", "roomCreate");
+    }
+
+    @Test
+    void aRequestOlderThanMyLastChoiceIsRefusedAndSaysWhenThatWas() throws Exception {
+        long told = live.whereabouts(ana.getCode()).started();
+        String moved = calls.post(ana, "/" + sofa + "/enter", null, "test-app 2 " + told).andExpect(status().isOk())
+                .andExpect(header().exists("X-Xove-Moved")).andReturn().getResponse().getHeader("X-Xove-Moved");
+
+        calls.post(ana, "/" + games + "/enter", null, "test-app 1 " + told).andExpect(status().isPreconditionFailed())
+                .andExpect(header().string("X-Xove-Moved", moved))
+                .andExpect(jsonPath("$.detail").value("You chose something else since."));
+        calls.post(ana, "/" + sofa + "/exit", null, "other-app 1 " + told).andExpect(status().isPreconditionFailed());
+        assertThat(live.whereIs(ana.getCode()).orElseThrow().room()).isEqualTo(sofa);
+
+        calls.post(ana, "/" + sofa + "/exit", null, "other-app 2 " + moved).andExpect(status().isNoContent())
+                .andExpect(header().exists("X-Xove-Moved"));
+        assertThat(live.whereIs(ana.getCode())).isEmpty();
+        calls.post(ana, "/" + sofa + "/enter", null, "nonsense").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aRoomThatSaysNoMakesWhatWasAskedBeforeOld() throws Exception {
+        long told = live.whereabouts(bia.getCode()).started();
+        calls.post(bia, "/" + games + "/enter", null, "test-app 2 " + told).andExpect(status().isNotFound());
+
+        calls.post(bia, "/" + sofa + "/enter", null, "test-app 1 " + told).andExpect(status().isPreconditionFailed());
+
+        assertThat(live.whereIs(bia.getCode())).isEmpty();
+    }
+
+    @Test
+    void whoSaysNothingOfTheirRequestIsAnsweredAsAlways() throws Exception {
+        calls.post(ana, "/" + sofa + "/enter", null).andExpect(status().isOk())
+                .andExpect(header().doesNotExist("X-Xove-Moved"))
+                .andExpect(content().json("{\"status\":\"in\"}", JsonCompareMode.STRICT));
+        calls.post(ana, "/" + sofa + "/exit", null).andExpect(status().isNoContent())
+                .andExpect(header().doesNotExist("X-Xove-Moved"));
     }
 
     @Test
