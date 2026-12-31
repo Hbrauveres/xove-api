@@ -13,6 +13,7 @@ import dev.hbrauveres.xove.events.XoveEvent;
 import dev.hbrauveres.xove.livekit.VideoRooms;
 import dev.hbrauveres.xove.room.NoSeatOfferException;
 import dev.hbrauveres.xove.room.RoomSeats;
+import dev.hbrauveres.xove.rooms.RoomVoices;
 import dev.hbrauveres.xove.stream.RoomViews;
 import dev.hbrauveres.xove.stream.Streams;
 import dev.hbrauveres.xove.stream.Watching;
@@ -98,7 +99,8 @@ class LateRequestsTest {
         XoveProperties settings = new XoveProperties(null, new XoveProperties.Room(2, null, null, null), null);
         PeopleDirectory people = new PeopleDirectory();
         LiveRooms started = new LiveRooms(settings, clock, people, publisher, mock(TaskScheduler.class), mock(VideoRooms.class),
-                new RoomViews(Streams.of(settings.room(), clock), new RoomSeats(2, clock), new Watching(), people));
+                new RoomViews(Streams.of(settings.room(), clock), new RoomSeats(2, clock), new Watching(), people),
+                mock(RoomVoices.class));
         List.of(ANA, BIA, CAU).forEach(started::connected);
         return started;
     }

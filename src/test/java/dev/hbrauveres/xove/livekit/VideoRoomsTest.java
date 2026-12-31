@@ -12,6 +12,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +31,8 @@ class VideoRoomsTest {
 
     final List<Call> calls = new CopyOnWriteArrayList<>();
     volatile int answer = 200;
+    /** Closed, the server doesn't answer. */
+    volatile CountDownLatch hold = new CountDownLatch(0);
     HttpServer server;
     VideoRooms video;
 
@@ -39,6 +43,7 @@ class VideoRoomsTest {
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             int now = answer;
             answer = 200;
+            waitFor(hold);
             calls.add(new Call(exchange.getRequestURI().getPath(), body, exchange.getRequestHeaders().getFirst("Authorization")));
             exchange.sendResponseHeaders(now, -1);
             exchange.close();
@@ -48,11 +53,12 @@ class VideoRoomsTest {
         LiveKitProperties properties = new LiveKitProperties("wss://rtc.example.com", "APItest",
                 "0123456789abcdef".repeat(3), "test", null, "http://localhost:" + server.getAddress().getPort()); // gitleaks:allow (fake test value)
         video = new VideoRooms(properties, new LiveKitTokens(properties, Clock.systemUTC()), JsonMapper.shared(),
-                Duration.ofMillis(100), List.of(Duration.ofMillis(10), Duration.ofMillis(10)));
+                Duration.ofMillis(100), List.of(Duration.ofMillis(10), Duration.ofMillis(10)), Duration.ofMillis(50));
     }
 
     @AfterEach
     void tearDown() {
+        hold.countDown();
         video.stop();
         server.stop(0);
     }
@@ -109,12 +115,84 @@ class VideoRoomsTest {
     }
 
     @Test
+    void saysWhatSomeoneMaySend() {
+        video.permitNow(ROOM, ANA, () -> true);
+        video.permitNow(ROOM, ANA, () -> false);
+
+        assertThat(calls).extracting(Call::path).containsOnly("/twirp/livekit.RoomService/UpdateParticipant");
+        assertThat(calls).extracting(call -> JsonMapper.shared().readTree(call.body())).containsExactly(
+                JsonMapper.shared().readTree("""
+                        {"room":"test-S0FA0001","identity":"ANA00001","permission":{"canSubscribe":true,
+                         "canPublish":true,"canPublishData":false,"canUpdateMetadata":false,
+                         "canPublishSources":["SCREEN_SHARE","SCREEN_SHARE_AUDIO","CAMERA","MICROPHONE"]}}"""),
+                JsonMapper.shared().readTree("""
+                        {"room":"test-S0FA0001","identity":"ANA00001","permission":{"canSubscribe":true,
+                         "canPublish":true,"canPublishData":false,"canUpdateMetadata":false,
+                         "canPublishSources":["SCREEN_SHARE","SCREEN_SHARE_AUDIO","CAMERA"]}}"""));
+    }
+
+    /** Whatever the order of the changes, what LiveKit hears last is how things are; and not once for each. */
+    @Test
+    void manyChangesWhileLiveKitIsBusyAreToldOnceAsTheyAreInTheEnd() {
+        AtomicBoolean maySpeak = new AtomicBoolean(true);
+        hold = new CountDownLatch(1);
+        video.close(ROOM);
+        for (int i = 0; i < 20; i++) {
+            maySpeak.set(i % 2 == 0);
+            video.permit(ROOM, ANA, maySpeak::get);
+        }
+        hold.countDown();
+        video.close(ROOM);
+
+        await().until(() -> calls.size() == 3);
+        assertThat(calls.get(1).path()).endsWith("UpdateParticipant");
+        assertThat(calls.get(1).body()).doesNotContain("MICROPHONE");
+    }
+
+    @Test
+    void aFailureSaysAgainHowThingsAreByThen() {
+        AtomicBoolean maySpeak = new AtomicBoolean(true);
+        answer = 500;
+        video.permit(ROOM, ANA, () -> maySpeak.getAndSet(false));
+
+        await().until(() -> calls.size() == 2);
+        assertThat(calls.getFirst().body()).contains("MICROPHONE");
+        assertThat(calls.getLast().body()).doesNotContain("MICROPHONE");
+    }
+
+    @Test
+    void whenItCantBeKnownWhoMaySpeakItIsAskedAgain() {
+        AtomicBoolean asked = new AtomicBoolean();
+        video.permit(ROOM, ANA, () -> {
+            if (!asked.getAndSet(true)) {
+                throw new IllegalStateException("the database is away");
+            }
+            return false;
+        });
+
+        await().until(() -> calls.size() == 1);
+        assertThat(calls.getFirst().body()).doesNotContain("MICROPHONE");
+    }
+
+    @Test
+    void aLiveKitThatDoesntAnswerIsWaitedForOnlySoLong() {
+        hold = new CountDownLatch(1);
+
+        video.permitNow(ROOM, ANA, () -> true);
+
+        assertThat(calls).as("came back before LiveKit answered").isEmpty();
+        hold.countDown();
+        await().until(() -> !calls.isEmpty());
+    }
+
+    @Test
     void withNoVideoSetUpNothingIsAsked() {
         AtomicBoolean asked = new AtomicBoolean();
         LiveKitProperties none = new LiveKitProperties(null, null, null, null, null, null);
         VideoRooms off = new VideoRooms(none, new LiveKitTokens(none, Clock.systemUTC()), JsonMapper.shared());
 
         off.takeOut(ROOM, ANA, () -> asked.getAndSet(true));
+        off.permitNow(ROOM, ANA, () -> asked.getAndSet(true));
         off.stop();
 
         assertThat(asked).isFalse();
@@ -133,5 +211,13 @@ class VideoRoomsTest {
     void withoutItsOwnAddressTheApiUsesTheWebsOne() {
         assertThat(new LiveKitProperties("wss://rtc.example.com", null, null, null, null, "").apiUrl()).isEqualTo("https://rtc.example.com");
         assertThat(new LiveKitProperties("ws://localhost:7880", null, null, null, null, null).apiUrl()).isEqualTo("http://localhost:7880");
+    }
+
+    private static void waitFor(CountDownLatch latch) {
+        try {
+            latch.await(20, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 }

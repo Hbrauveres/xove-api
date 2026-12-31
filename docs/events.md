@@ -47,7 +47,7 @@ The audience says who hears it: **members**, **members not admins**, the **seate
 | `access.requested` | admins | `request` | Someone asks for access |
 | `access.decided` | admins | `code` | Their request was approved or declined |
 | `member.added` | admins | `member` | Someone became a member |
-| `room.updated` | each person in the room (app) | `room` | A room I'm in, as `GET /api/rooms` answers: I made it, came into it, or its name, picture, asking, my role or how many wait to be let in changed. Also my own favorite, told only to me |
+| `room.updated` | each person in the room (app) | `room` | A room I'm in, as `GET /api/rooms` answers: I made it, came into it, or its name, picture, asking, voice, my role or how many wait to be let in changed. Also my own favorite, told only to me |
 | `room.gone` | the person (app) | `code` | I'm no longer in this room: I left, was taken out, or it was deleted |
 | `room.asked` | the room's owner and each moderator (app) | `code`, `name`, `asker` (`code`, `name`, `picture`) | Someone asks to join a room I look after |
 | `room.answered` | who asked (app) | `code`, `name`, `in` | The answer: whether I'm in that room now. Also a no when the room is deleted |

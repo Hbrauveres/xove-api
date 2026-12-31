@@ -103,6 +103,7 @@ erDiagram
     varchar code UK "8 characters, the room outside the API"
     varchar name "2 to 32 characters"
     boolean asking "whether people can ask to join"
+    varchar voice "EVERYONE, STREAMS or NOBODY may speak"
     int picture_version "in the picture's address; negative once removed"
     timestamptz created_at
   }
@@ -169,7 +170,7 @@ erDiagram
 | `profile_comments` | Comments on profiles, and replies one level deep (a reply always points at a comment that answers nothing). The owner's switch is `users.comments_on`: off hides them, without deleting | `V4` |
 | `profile_images` | The picture and the banner, as the API re-encoded them; their versions are on `users`, so the room and `/api/me` read them without another query. Each points at the original it was cut from, with the version it was cut at: a link from another version (an older API saved an image after a rollback) is ignored | `V3`; the link in `V6` |
 | `profile_originals` | The photos the pictures and banners were cut from, each with its last crop and last cut, at most six of each kind per person, newest first by `used_at`; only their owner gets them. The images saved before `V6` became their own originals, cropped whole | `V6` |
-| `rooms` | The rooms people create. What goes on inside one isn't here | `V10` |
+| `rooms` | The rooms people create. What goes on inside one isn't here | `V10`, `V12` (`voice`) |
 | `room_members` | Who is in each room, with their role, since when, and whether it's a favorite of theirs. The owner is a row like any other | `V10` |
 | `room_pictures` | Each room's picture, as the API re-encoded it; the photo it was cut from isn't kept | `V10` |
 | `room_invites` | Ways into a room, each for one person. What became of one is read from its dates and people, never kept apart | `V11` |

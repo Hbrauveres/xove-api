@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -30,6 +31,8 @@ public class LiveKitTokens {
      */
     static final List<String> PUBLISH_SOURCES = List.of("screen_share", "screen_share_audio", "camera", "microphone");
 
+    private static final String MICROPHONE = "microphone";
+
     private final LiveKitProperties properties;
     private final Clock clock;
 
@@ -47,25 +50,42 @@ public class LiveKitTokens {
      * @param name     what other people see
      */
     public String create(String identity, String name) {
-        return create(identity, name, properties.room(), properties.tokenTtl());
+        return create(identity, name, properties.room(), properties.tokenTtl(), true);
     }
 
-    /** The same, for another room, and to connect within {@code ttl}. */
-    public String create(String identity, String name, String room, Duration ttl) {
+    /** The same, for another room, and to connect within {@code ttl}; a microphone only if they {@code maySpeak}. */
+    public String create(String identity, String name, String room, Duration ttl, boolean maySpeak) {
 
         Map<String, Object> video = Map.of(
                 "room", room,
                 "roomJoin", true,
                 "canSubscribe", true,
                 "canPublish", true,
-                "canPublishSources", PUBLISH_SOURCES,
+                "canPublishSources", sources(maySpeak),
                 "canPublishData", false,
                 "canUpdateOwnMetadata", false);
 
         return signed(identity, ttl, video, name);
     }
 
-    /** For the API's own calls about one room: taking someone out of it, or closing it. */
+    /**
+     * What {@link #create} lets someone do, as LiveKit's API takes it for someone already connected. It
+     * replaces everything they had, so it says all of it.
+     */
+    static Map<String, Object> permission(boolean maySpeak) {
+        return Map.of(
+                "canSubscribe", true,
+                "canPublish", true,
+                "canPublishSources", sources(maySpeak).stream().map(source -> source.toUpperCase(Locale.ROOT)).toList(),
+                "canPublishData", false,
+                "canUpdateMetadata", false);
+    }
+
+    private static List<String> sources(boolean maySpeak) {
+        return PUBLISH_SOURCES.stream().filter(source -> maySpeak || !source.equals(MICROPHONE)).toList();
+    }
+
+    /** For the API's own calls about one room: who is in it and what they may send, or closing it. */
     String forServer(String room) {
         return signed("xove-api", Duration.ofMinutes(1),
                 Map.of("room", room, "roomAdmin", true, "roomCreate", true), null);

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import dev.hbrauveres.xove.MutableClock;
 import dev.hbrauveres.xove.config.XoveProperties;
@@ -15,6 +16,8 @@ import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.events.XoveEvent;
 import dev.hbrauveres.xove.livekit.VideoRooms;
 import dev.hbrauveres.xove.room.RoomSeats;
+import dev.hbrauveres.xove.rooms.RoomVoices;
+import dev.hbrauveres.xove.rooms.Voice;
 import dev.hbrauveres.xove.stream.Cover;
 import dev.hbrauveres.xove.stream.CoverTest;
 import dev.hbrauveres.xove.stream.InsideRoom;
@@ -49,6 +52,7 @@ class LiveRoomsTest {
     final MutableClock clock = new MutableClock(Instant.parse("2026-12-28T20:00:00Z"));
     final List<XoveEvent> told = new CopyOnWriteArrayList<>();
     final VideoRooms video = mock(VideoRooms.class);
+    final RoomVoices voices = mock(RoomVoices.class);
     final PeopleDirectory people = new PeopleDirectory();
     LiveRooms rooms;
 
@@ -58,7 +62,7 @@ class LiveRoomsTest {
         doAnswer(call -> told.add(call.getArgument(0))).when(publisher).publishNow(any());
         XoveProperties settings = new XoveProperties(null, new XoveProperties.Room(2, null, null, null), null);
         rooms = new LiveRooms(settings, clock, people, publisher, mock(TaskScheduler.class), video,
-                new RoomViews(Streams.of(settings.room(), clock), new RoomSeats(2, clock), new Watching(), people));
+                new RoomViews(Streams.of(settings.room(), clock), new RoomSeats(2, clock), new Watching(), people), voices);
         for (String person : List.of(ANA, BIA, CAU)) {
             rooms.connected(person);
         }
@@ -284,6 +288,81 @@ class LiveRoomsTest {
         assertThat(rooms.whereIs(ANA)).isEmpty();
         assertThat(rooms.whereIs(BIA)).isEmpty();
         verify(video).close(SOFA);
+    }
+
+    @Test
+    void whoMaySpeakFollowsTheRoomsVoiceAndWhatTheyShareInThatRoom() {
+        go(ANA, SOFA);
+        go(BIA, SOFA);
+        go(CAU, GAMES);
+        share(ANA, SOFA);
+        share(CAU, GAMES);
+
+        when(voices.of(SOFA)).thenReturn(Voice.EVERYONE);
+        assertThat(speakers(SOFA)).containsExactly(ANA, BIA, CAU);
+        when(voices.of(SOFA)).thenReturn(Voice.STREAMS);
+        assertThat(speakers(SOFA)).as("what Cau shares is in another room").containsExactly(ANA);
+        when(voices.of(SOFA)).thenReturn(Voice.NOBODY);
+        assertThat(speakers(SOFA)).isEmpty();
+    }
+
+    @Test
+    void anotherVoiceIsToldForEveryoneWithASeatInThatRoomOnly() {
+        go(ANA, SOFA);
+        go(BIA, SOFA);
+        go(CAU, GAMES);
+
+        rooms.voiceChanged(SOFA);
+
+        verify(video).permit(eq(SOFA), eq(ANA), any());
+        verify(video).permit(eq(SOFA), eq(BIA), any());
+        verify(video, never()).permit(any(), eq(CAU), any());
+    }
+
+    @Test
+    void onlyTheLastStreamEndingTakesTheVoiceAway() {
+        go(ANA, SOFA);
+        share(ANA, SOFA);
+        InsideRoom sofa = rooms.find(SOFA).orElseThrow();
+        sofa.streams().start(ANA, StreamKind.CAMERA, new SharingConnection("PA_1", "TR_2"),
+                StreamSettings.defaultFor(StreamKind.CAMERA));
+        sofa.changed().run();
+
+        sofa.streams().stop(ANA, StreamKind.SCREEN);
+        sofa.changed().run();
+        verify(video, never()).permit(any(), any(), any());
+
+        sofa.streams().trackUnpublished(ANA, "TR_2");
+        sofa.changed().run();
+        verify(video).permit(eq(SOFA), eq(ANA), any());
+    }
+
+    @Test
+    void aStreamThatStartsIsWaitedForOnlyWhereTheVoiceDependsOnIt() {
+        go(ANA, SOFA);
+        share(ANA, SOFA);
+
+        when(voices.of(SOFA)).thenReturn(Voice.EVERYONE);
+        rooms.startedSharing(SOFA, ANA);
+        verify(video, never()).permitNow(any(), any(), any());
+
+        when(voices.of(SOFA)).thenReturn(Voice.STREAMS);
+        rooms.startedSharing(SOFA, ANA);
+        verify(video).permitNow(eq(SOFA), eq(ANA), any());
+    }
+
+    @Test
+    void whoWasInTheVideoBeforeARestartIsToldAgainOnceTheirStreamsAreBack() {
+        rooms.enter(SOFA, ANA, "PA_ana", null);
+        go(BIA, SOFA);
+
+        verify(video).permitSoon(eq(SOFA), eq(ANA), any());
+        verify(video, never()).permitSoon(any(), eq(BIA), any());
+        verify(video, never()).permit(any(), any(), any());
+    }
+
+    private List<String> speakers(String room) {
+        return List.of(ANA, BIA, CAU).stream().filter(person -> rooms.maySpeak(room, person)).toList();
     }
 
     /** The last one its members were told of the sofa's look from outside. */

@@ -2,7 +2,6 @@ package dev.hbrauveres.xove.inside;
 
 import dev.hbrauveres.xove.auth.CurrentUser;
 import dev.hbrauveres.xove.livekit.LiveKitAccess;
-import dev.hbrauveres.xove.livekit.VideoRooms;
 import dev.hbrauveres.xove.room.NoSeatOfferException;
 import dev.hbrauveres.xove.room.SeatStatus;
 import dev.hbrauveres.xove.stream.StartRequest;
@@ -32,7 +31,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Being in one of the rooms people create (workspace spec 0448): a seat, its video, its streams. The same
@@ -44,13 +42,11 @@ public class InsideController {
 
     private final InsideService inside;
     private final StreamActions streams;
-    private final VideoRooms video;
     private final CurrentUser currentUser;
 
-    InsideController(InsideService inside, StreamActions streams, VideoRooms video, CurrentUser currentUser) {
+    InsideController(InsideService inside, StreamActions streams, CurrentUser currentUser) {
         this.inside = inside;
         this.streams = streams;
-        this.video = video;
         this.currentUser = currentUser;
     }
 
@@ -132,22 +128,19 @@ public class InsideController {
         }
     }
 
-    @Operation(summary = "A pass to a room's video, to connect within 2 minutes", description = "With a seat in it.")
+    @Operation(summary = "A pass to a room's video, to connect within 2 minutes",
+            description = "With a seat in it. It allows a microphone only if I may speak now.")
     @ApiResponse(responseCode = "200", description = "OK")
     @ApiResponse(responseCode = "404", description = "Not a room of mine")
     @ApiResponse(responseCode = "409", description = "No seat in it")
     @ApiResponse(responseCode = "503", description = "Video isn't set up on this server")
     @PostMapping("/video")
     public LiveKitAccess video(@AuthenticationPrincipal OidcUser google, @PathVariable String room) {
-        User me = currentUser.member(google);
-        String in = inside.seatedIn(me, room);
-        if (!video.isConfigured()) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Video isn't set up on this server yet.");
-        }
-        return video.pass(in, me.getCode(), me.getName());
+        return inside.videoOf(currentUser.member(google), room);
     }
 
-    @Operation(summary = "Start my screen or camera in a room", description = "With a seat in it.")
+    @Operation(summary = "Start my screen or camera in a room",
+            description = "With a seat in it. Where only who shares may speak, I may once this answers.")
     @ApiResponse(responseCode = "200", description = "OK")
     @ApiResponse(responseCode = "400", description = "An unknown kind, a missing connection or track, or settings that don't fit the kind")
     @ApiResponse(responseCode = "404", description = "Not a room of mine")
@@ -156,7 +149,9 @@ public class InsideController {
     public StreamsView start(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
                              @RequestBody(required = false) StartRequest request) {
         User me = currentUser.member(google);
-        return streams.start(inside.insideOf(me, room), me.getCode(), request);
+        StreamsView now = streams.start(inside.insideOf(me, room), me.getCode(), request);
+        inside.startedSharing(me, room);
+        return now;
     }
 
     @Operation(summary = "Change how my stream in a room is sent", description = "Its person.")

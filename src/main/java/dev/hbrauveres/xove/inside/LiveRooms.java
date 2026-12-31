@@ -10,6 +10,8 @@ import dev.hbrauveres.xove.livekit.VideoRooms;
 import dev.hbrauveres.xove.room.NoSeatOfferException;
 import dev.hbrauveres.xove.room.RoomSeats;
 import dev.hbrauveres.xove.room.SeatStatus;
+import dev.hbrauveres.xove.rooms.RoomVoices;
+import dev.hbrauveres.xove.rooms.Voice;
 import dev.hbrauveres.xove.stream.InsideRoom;
 import dev.hbrauveres.xove.stream.OutsideView;
 import dev.hbrauveres.xove.stream.RoomViews;
@@ -61,6 +63,7 @@ public class LiveRooms implements RoomPresence {
     private final TaskScheduler scheduler;
     private final VideoRooms video;
     private final RoomViews views;
+    private final RoomVoices voices;
 
     /** By code: the rooms someone went into since the API started. */
     private final Map<String, InsideRoom> rooms = new HashMap<>();
@@ -70,7 +73,8 @@ public class LiveRooms implements RoomPresence {
     private final Moves moves;
 
     public LiveRooms(XoveProperties properties, Clock clock, PeopleDirectory people, EventPublisher publisher,
-                     @Qualifier("eventsScheduler") TaskScheduler scheduler, VideoRooms video, RoomViews views) {
+                     @Qualifier("eventsScheduler") TaskScheduler scheduler, VideoRooms video, RoomViews views,
+                     RoomVoices voices) {
         this.settings = properties.room();
         this.clock = clock;
         this.people = people;
@@ -78,6 +82,7 @@ public class LiveRooms implements RoomPresence {
         this.scheduler = scheduler;
         this.video = video;
         this.views = views;
+        this.voices = voices;
         this.moves = new Moves(clock);
     }
 
@@ -107,6 +112,10 @@ public class LiveRooms implements RoomPresence {
         if (!into.seats().isSeated(person)) {
             // After an API restart someone can still be in the video, and find the room full.
             video.takeOut(room, person, () -> isInside(room, person));
+        } else if (participantSid != null) {
+            // Still in the video from before an API restart, which may have lost what LiveKit was to be told.
+            // Not at once: their app is about to say again what it shares.
+            permitSoon(room, person);
         }
         changed.add(into);
         moves.wentIn(person, move);
@@ -217,6 +226,40 @@ public class LiveRooms implements RoomPresence {
         return find(room).filter(inside -> inside.seats().isSeated(person)).isPresent();
     }
 
+    /** By its owner's choice, and what they share now. Reads the database: never with a lock held. */
+    public boolean maySpeak(String room, String person) {
+        return switch (voices.of(room)) {
+            case EVERYONE -> true;
+            case STREAMS -> find(room).stream().flatMap(inside -> inside.streams().all().stream())
+                    .anyMatch(stream -> stream.code().equals(person));
+            case NOBODY -> false;
+        };
+    }
+
+    /** What they may send now is told to LiveKit, which cuts a microphone that's no longer allowed. */
+    public void permit(String room, String person) {
+        video.permit(room, person, () -> maySpeak(room, person));
+    }
+
+    public void permitSoon(String room, String person) {
+        video.permitSoon(room, person, () -> maySpeak(room, person));
+    }
+
+    /** The owner chose who speaks, and it's saved: it counts for everyone in the room. */
+    public void voiceChanged(String room) {
+        find(room).ifPresent(inside -> inside.seats().arrivals().keySet().forEach(person -> permit(room, person)));
+    }
+
+    /**
+     * Their screen or camera is live, and the room was told. Where only who shares speaks, LiveKit lets them
+     * before this returns: their app may open the microphone as soon as it's answered.
+     */
+    public void startedSharing(String room, String person) {
+        if (voices.of(room) == Voice.STREAMS) {
+            video.permitNow(room, person, () -> maySpeak(room, person));
+        }
+    }
+
     /** How this room looks to a member who isn't in it. Nobody went into it yet: it's empty. */
     public OutsideView look(String room) {
         return find(room).map(views::outside).orElseGet(() -> OutsideView.empty(settings.seats()));
@@ -309,7 +352,8 @@ public class LiveRooms implements RoomPresence {
         Streams streams = Streams.of(settings, clock);
         Watching watching = new Watching();
         OneRoomEvents events = new OneRoomEvents(room, seats, streams, watching, people, publisher, scheduler,
-                this, moves::all, person -> video.takeOut(room, person, () -> isInside(room, person)));
+                this, moves::all, person -> video.takeOut(room, person, () -> isInside(room, person)),
+                person -> permit(room, person));
         return new InsideRoom(seats, streams, watching, events::changed);
     }
 }

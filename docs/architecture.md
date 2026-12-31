@@ -48,9 +48,9 @@ One package per part of the domain, under `dev.hbrauveres.xove`. Each holds its 
 | `admin` | The admin endpoints, on top of `access` | `AdminController` |
 | `room` | The seats and the queue | `RoomSeats` (plain Java), `RoomController` |
 | `stream` | The live streams, their settings, and who watches what | `Streams`, `Watching` (plain Java), `StreamsController` |
-| `rooms` | The rooms people create: their name, picture, members and roles, invites and who asks to join, kept in the database; and the pages of their links, which open the desktop app. What goes on in one is `inside`; today's one room, the web's, is `room` | `RoomService`, `RoomsController`, `RoomAction` (who may do what), `RoomInvites`, `RoomAsks`, `CodeTries`, `LinkController`, `Room`, `RoomMember` |
-| `inside` | Being in one of the rooms people create: each room's own seats, streams and events, one room at a time, and the pass to its video | `LiveRooms` (all of them, in memory), `InsideService` (who may), `InsideController` |
-| `livekit` | Tokens to join the video room, and LiveKit's webhooks | `LiveKitTokens`, `LiveKitController`, `VideoRooms` (each room's video: its pass, taking someone out), `LiveKitWebhookVerifier`, `LiveKitWebhookController` |
+| `rooms` | The rooms people create: their name, picture, members and roles, invites and who asks to join, kept in the database; and the pages of their links, which open the desktop app. What goes on in one is `inside`; today's one room, the web's, is `room` | `RoomService`, `RoomsController`, `RoomAction` (who may do what), `Voice` (who may speak), `RoomInvites`, `RoomAsks`, `CodeTries`, `LinkController`, `Room`, `RoomMember` |
+| `inside` | Being in one of the rooms people create: each room's own seats, streams and events, one room at a time, and the pass to its video | `LiveRooms` (all of them, in memory; who may speak), `InsideService` (who may), `InsideController` |
+| `livekit` | Tokens to join the video room, and LiveKit's webhooks | `LiveKitTokens`, `LiveKitController`, `VideoRooms` (each room's video: its pass, what someone may send, taking someone out), `LiveKitWebhookVerifier`, `LiveKitWebhookController` |
 | `events` | The events: each page's event stream, its snapshot, publishing to and reading from Kafka, the room's comparison and deadlines ([Events](events.md)) | `XoveEvent`, `EventPublisher`, `EventListener`, `EventHub`, `EventsController`, `RoomEvents` |
 | `config` | Security, the app's settings, and the page that opens the desktop app | `SecurityConfig`, `XoveProperties`, `AppPage` |
 
@@ -159,7 +159,21 @@ Where this state lives, and what a restart does to it: [Memory and the database]
 
 After each one, the room's changes go out as events. Each environment has its own LiveKit server, key pair and room, so nothing signed for one is accepted by another. The API only needs `LIVEKIT_URL`, the key pair and `LIVEKIT_ROOM` ([Getting started](getting-started.md#environment-variables)).
 
-**The rooms people create** each have a LiveKit room of their own, named after the environment's and the room's code (`VideoRooms`). The same events of theirs change only that room. The API also calls LiveKit, at `LIVEKIT_API_URL`: someone who loses their seat, leaves or is taken out of the room is taken out of its video, and so is anyone who comes in without a seat; a deleted room's video is closed. The calls run on their own thread, three tries each, so nothing waits for LiveKit.
+**The rooms people create** each have a LiveKit room of their own, named after the environment's and the room's code (`VideoRooms`). The same events of theirs change only that room. The API also calls LiveKit, at `LIVEKIT_API_URL`: someone who loses their seat, leaves or is taken out of the room is taken out of its video, and so is anyone who comes in without a seat; a deleted room's video is closed. The calls run on their own thread, three tries each, so nothing waits for LiveKit, but the start of a stream in one case (below).
+
+### Who may speak
+
+A room's owner chooses its `voice`: `everyone` with a seat, `streams` (only someone whose screen or camera is live) or `nobody`. LiveKit enforces it: a pass allows a microphone only to someone who may speak then, and LiveKit's `UpdateParticipant` changes that for someone connected. It refuses a microphone that isn't allowed, and cuts one that no longer is. Screens, their sound and cameras are always allowed. The web app's one room has no such choice, and its token always allows a microphone.
+
+| When | LiveKit is told about |
+| --- | --- |
+| The owner's choice is saved | Everyone with a seat |
+| Someone joins the video (`participant_joined`) | Them. LiveKit starts from the pass they came in with, and an older one can say more than they may do now |
+| Someone's last stream ends, however it ended | Them |
+| Someone starts a stream, with `streams` | Them, before the request is answered: their app may open the microphone right after. A slow LiveKit is waited for 2 seconds at most |
+| Someone enters saying they're already in the video (after an API restart) | Them, 5 seconds later, once their app has said again what it shares |
+
+**No order to get wrong.** The message says nothing of what changed: `LiveRooms.maySpeak` reads the choice from the database and the live streams from memory right before each call, and the calls go one at a time. Each change asks for a call after it's made, so the last call always says how things are. Changes that come while one waits share it. No transaction or lock is held meanwhile. After three failed tries the API logs it, and the next join or change makes it right.
 
 ## Memory and the database
 

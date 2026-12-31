@@ -12,6 +12,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -71,6 +72,24 @@ class LiveKitTokensTest {
         // Spec 0060: a camera too; spec 0122: and a microphone, sent only with a screen or a camera (ADR-0069).
         assertThat(video.get("canPublishSources")).asList()
                 .containsExactly("screen_share", "screen_share_audio", "camera", "microphone");
+    }
+
+    @Test
+    void whoMayNotSpeakIsLetSendAllButAMicrophone() throws Exception {
+        String pass = tokens.create("K7Q4M2XP", "Ana", "xove-S0FA0001", Duration.ofMinutes(2), false);
+
+        assertThat(SignedJWT.parse(pass).getJWTClaimsSet().getJSONObjectClaim("video").get("canPublishSources")).asList()
+                .containsExactly("screen_share", "screen_share_audio", "camera");
+    }
+
+    /** LiveKit replaces all of someone's rights with these: what they leave out would be lost, or gained. */
+    @Test
+    void theRightsOfSomeoneConnectedAreThoseOfTheirPass() {
+        assertThat(LiveKitTokens.permission(true)).isEqualTo(Map.of("canSubscribe", true, "canPublish", true,
+                "canPublishSources", List.of("SCREEN_SHARE", "SCREEN_SHARE_AUDIO", "CAMERA", "MICROPHONE"),
+                "canPublishData", false, "canUpdateMetadata", false));
+        assertThat(LiveKitTokens.permission(false)).containsEntry("canPublishSources",
+                List.of("SCREEN_SHARE", "SCREEN_SHARE_AUDIO", "CAMERA"));
     }
 
     @Test

@@ -7,6 +7,7 @@ import dev.hbrauveres.xove.inside.InsideView;
 import dev.hbrauveres.xove.room.SeatStatus;
 import dev.hbrauveres.xove.rooms.Role;
 import dev.hbrauveres.xove.rooms.RoomView;
+import dev.hbrauveres.xove.rooms.Voice;
 import dev.hbrauveres.xove.stream.StreamsView;
 import dev.hbrauveres.xove.user.UserStatus;
 import java.util.ArrayList;
@@ -157,7 +158,7 @@ class TabTest {
     }
 
     private static RoomView room(String code) {
-        return new RoomView(code, "Sala", null, Role.MEMBER, false, false, 0, 0, false);
+        return new RoomView(code, "Sala", null, Role.MEMBER, false, false, Voice.EVERYONE, 0, 0, false);
     }
 
     private static StreamsView view() {

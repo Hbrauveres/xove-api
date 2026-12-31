@@ -2118,7 +2118,7 @@
           "content" : {
             "application/json" : {
               "schema" : {
-                "$ref" : "#/components/schemas/RoomChange"
+                "$ref" : "#/components/schemas/NewRoom"
               }
             }
           },
@@ -2199,7 +2199,7 @@
         "tags" : [ "rooms-controller" ]
       },
       "put" : {
-        "description" : "Its owner.",
+        "description" : "Its owner. voice counts at once: a microphone that's no longer allowed is cut.",
         "operationId" : "change",
         "parameters" : [ {
           "in" : "path",
@@ -2229,6 +2229,16 @@
               }
             },
             "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "An unknown voice"
           },
           "401" : {
             "description" : "Not signed in (no body)"
@@ -2260,7 +2270,7 @@
         "security" : [ {
           "session" : [ ]
         } ],
-        "summary" : "Change a room's name, or whether people can ask to join",
+        "summary" : "Change a room's name, whether people can ask to join, or who may speak in it",
         "tags" : [ "rooms-controller" ]
       }
     },
@@ -3546,7 +3556,7 @@
     },
     "/api/rooms/{room}/streams" : {
       "post" : {
-        "description" : "With a seat in it.",
+        "description" : "With a seat in it. Where only who shares may speak, I may once this answers.",
         "operationId" : "start_1",
         "parameters" : [ {
           "in" : "path",
@@ -3856,7 +3866,7 @@
     },
     "/api/rooms/{room}/video" : {
       "post" : {
-        "description" : "With a seat in it.",
+        "description" : "With a seat in it. It allows a microphone only if I may speak now.",
         "operationId" : "video",
         "parameters" : [ {
           "in" : "path",
@@ -4759,6 +4769,17 @@
           }
         }
       },
+      "NewRoom" : {
+        "type" : "object",
+        "properties" : {
+          "asking" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        }
+      },
       "NextOwner" : {
         "type" : "object",
         "properties" : {
@@ -4982,6 +5003,10 @@
           },
           "name" : {
             "type" : "string"
+          },
+          "voice" : {
+            "type" : "string",
+            "enum" : [ "everyone", "streams", "nobody" ]
           }
         }
       },
@@ -5039,6 +5064,10 @@
           "role" : {
             "type" : "string",
             "enum" : [ "OWNER", "MODERATOR", "MEMBER" ]
+          },
+          "voice" : {
+            "type" : "string",
+            "enum" : [ "everyone", "streams", "nobody" ]
           }
         }
       },

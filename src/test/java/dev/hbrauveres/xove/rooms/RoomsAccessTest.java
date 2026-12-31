@@ -1,6 +1,7 @@
 package dev.hbrauveres.xove.rooms;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import dev.hbrauveres.xove.TestcontainersConfiguration;
 import dev.hbrauveres.xove.events.EventPublisher;
@@ -96,6 +97,18 @@ class RoomsAccessTest {
         assertThat(outside.getContentAsString().replace(s.room, "")).as("the same words")
                 .isEqualTo(none.getContentAsString().replace("ZZZZZZZZ", ""));
         assertThat(call(address, s, people.stranger("Stranger"))).as("someone who isn't on Xovê").isEqualTo(403);
+    }
+
+    @Test
+    void onlyTheOwnerDecidesWhoSpeaks() throws Exception {
+        Setting s = setting();
+
+        for (Role role : List.of(Role.MODERATOR, Role.MEMBER)) {
+            calls.put(s.as.get(role), "/" + s.room, "{\"voice\":\"nobody\"}").andExpect(status().isForbidden());
+        }
+        calls.put(people.member("Outside"), "/" + s.room, "{\"voice\":\"nobody\"}").andExpect(status().isNotFound());
+
+        calls.get(s.as.get(Role.OWNER), "").andExpect(jsonPath("$[0].voice").value("everyone"));
     }
 
     @Test
