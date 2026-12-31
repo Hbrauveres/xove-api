@@ -134,6 +134,24 @@ class MigrationTest {
         }
     }
 
+    /** Also what the previous code, which knows no voice, goes on doing after it. */
+    @Test
+    void v12LetsEveryoneSpeakInTheRoomsThereAreAndInThoseMadeWithoutSaying() throws SQLException {
+        flyway("11").migrate();
+        String room = "insert into rooms (id, code, name, asking, created_at) values (gen_random_uuid(), '%s', 'Sala', false, now())";
+        try (Connection db = connect(url)) {
+            db.createStatement().execute(room.formatted("S0FA0001"));
+        }
+
+        flyway("12").migrate();
+
+        try (Connection db = connect(url)) {
+            db.createStatement().execute(room.formatted("S0FA0002"));
+            assertThat(rows(db, "select code || ' ' || voice from rooms order by code"))
+                    .containsExactly("S0FA0001 EVERYONE", "S0FA0002 EVERYONE");
+        }
+    }
+
     private Flyway flyway(String target) {
         return Flyway.configure().dataSource(url, postgres.getUsername(), postgres.getPassword())
                 .target(target).load();

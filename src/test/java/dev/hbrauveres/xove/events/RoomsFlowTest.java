@@ -89,7 +89,7 @@ class RoomsFlowTest {
         assertThat(anas.lines).first().asString().startsWith("snapshot").contains("Antes");
 
         // Two changes, and the older one told last, as two requests at once can.
-        db.update("update rooms set name = 'Depois' where code = ?", room);
+        db.update("update rooms set name = 'Depois', voice = 'NOBODY' where code = ?", room);
         db.update("delete from room_members where user_id = ?", bia.getId());
         List<String> both = List.of(ana.getCode(), bia.getCode());
         publisher.publish(new XoveEvent.RoomChanged(room, both, true));
@@ -97,7 +97,7 @@ class RoomsFlowTest {
 
         await().atMost(KAFKA).until(() -> anas.ofRooms().size() == 3 && bias.ofRooms().size() == 2);
         String now = "room.updated {\"room\":{\"code\":\"" + room + "\",\"name\":\"Depois\",\"picture\":null,"
-                + "\"role\":\"OWNER\",\"favorite\":false,\"asking\":false,"
+                + "\"role\":\"OWNER\",\"favorite\":false,\"asking\":false,\"voice\":\"nobody\","
                 + "\"asks\":0,\"people\":0,\"live\":false}}";
         assertThat(anas.ofRooms()).containsExactly(now, "members.changed {\"code\":\"" + room + "\"}", now);
         assertThat(bias.ofRooms()).containsOnly("room.gone {\"code\":\"" + room + "\"}");

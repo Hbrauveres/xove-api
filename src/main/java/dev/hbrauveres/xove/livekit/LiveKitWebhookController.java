@@ -109,10 +109,17 @@ public class LiveKitWebhookController {
             handle(event, code, inside.streams(), inside.seats(), inside.watching());
             inside.changed().run();
         });
+        if (!"participant_joined".equals(event.event())) {
+            return;
+        }
+        // LiveKit goes by the pass they came in with, and an older one can say more than they may do now.
+        rooms.permit(room, code);
         // An old pass, or a program of someone's own: without a seat, nobody stays in the video.
-        if ("participant_joined".equals(event.event()) && !rooms.isInside(room, code)) {
+        if (!rooms.isInside(room, code)) {
             log.info("{} came into {}'s video without a seat", code, room);
             video.takeOutSoon(room, code, () -> rooms.isInside(room, code));
+            // If they stay: a change of who speaks meanwhile was told only to those with a seat.
+            rooms.permitSoon(room, code);
         }
     }
 

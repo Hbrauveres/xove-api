@@ -1,5 +1,7 @@
 package dev.hbrauveres.xove.inside;
 
+import dev.hbrauveres.xove.livekit.LiveKitAccess;
+import dev.hbrauveres.xove.livekit.VideoRooms;
 import dev.hbrauveres.xove.rooms.RoomService;
 import dev.hbrauveres.xove.stream.InsideRoom;
 import dev.hbrauveres.xove.stream.OutsideView;
@@ -16,11 +18,13 @@ class InsideService {
     private final RoomService rooms;
     private final LiveRooms live;
     private final PeopleDirectory people;
+    private final VideoRooms video;
 
-    InsideService(RoomService rooms, LiveRooms live, PeopleDirectory people) {
+    InsideService(RoomService rooms, LiveRooms live, PeopleDirectory people, VideoRooms video) {
         this.rooms = rooms;
         this.live = live;
         this.people = people;
+        this.video = video;
     }
 
     LiveRooms.Entered enter(User me, String code, String participantSid, Move move) {
@@ -66,6 +70,19 @@ class InsideService {
     /** What goes on in a room I'm a member of and that I went into. */
     InsideRoom insideOf(User me, String code) {
         return live.find(rooms.mustBeIn(me, code)).orElseThrow(InsideService::noSeat);
+    }
+
+    LiveKitAccess videoOf(User me, String code) {
+        String room = seatedIn(me, code);
+        if (!video.isConfigured()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Video isn't set up on this server yet.");
+        }
+        return video.pass(room, me.getCode(), me.getName(), live.maySpeak(room, me.getCode()));
+    }
+
+    /** After my screen or camera started there. */
+    void startedSharing(User me, String code) {
+        live.startedSharing(rooms.mustBeIn(me, code), me.getCode());
     }
 
     private static ResponseStatusException noSeat() {

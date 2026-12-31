@@ -70,6 +70,31 @@ class RoomsControllerTest {
     }
 
     @Test
+    void whoSpeaksStartsWithEveryoneAndStaysUntilTheOwnerChangesIt() throws Exception {
+        String room = calls.room(ana, "Sofá");
+        User bia = people.in(room, "Bia", Role.MEMBER, 0);
+        calls.get(ana, "").andExpect(jsonPath("$[0].voice").value("everyone"));
+
+        for (String voice : new String[] {"streams", "nobody", "everyone", "streams"}) {
+            calls.put(ana, "/" + room, "{\"voice\":\"" + voice + "\"}").andExpect(status().isOk())
+                    .andExpect(jsonPath("$.voice").value(voice)).andExpect(jsonPath("$.name").value("Sofá"));
+        }
+        calls.put(ana, "/" + room, "{\"name\":\"Sala\",\"asking\":true}").andExpect(jsonPath("$.voice").value("streams"));
+        calls.get(bia, "").andExpect(jsonPath("$[0].voice").value("streams"));
+    }
+
+    @Test
+    void anUnknownVoiceIsRefusedAndNothingChanges() throws Exception {
+        String room = calls.room(ana, "Sofá");
+
+        for (String voice : new String[] {"\"loud\"", "\"EVERYONE\"", "\"\"", "2", "true", "[]"}) {
+            calls.put(ana, "/" + room, "{\"name\":\"Sala\",\"voice\":" + voice + "}").andExpect(status().isBadRequest());
+        }
+
+        calls.get(ana, "").andExpect(jsonPath("$[0].voice").value("everyone")).andExpect(jsonPath("$[0].name").value("Sofá"));
+    }
+
+    @Test
     void aFavoriteIsMineOnly() throws Exception {
         String room = calls.room(ana, "Sofá");
         User bia = people.in(room, "Bia", Role.MEMBER, 0);

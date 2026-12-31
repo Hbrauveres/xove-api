@@ -2,6 +2,8 @@ package dev.hbrauveres.xove.rooms;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -26,6 +28,10 @@ class Room {
     @Column(nullable = false)
     private boolean asking;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Voice voice;
+
     /** The last picture's version; negative once it's removed. */
     @Column(name = "picture_version", nullable = false)
     private int pictureVersion;
@@ -42,6 +48,7 @@ class Room {
         this.code = code;
         this.name = name;
         this.asking = asking;
+        this.voice = Voice.EVERYONE;
         this.createdAt = createdAt;
     }
 
@@ -49,6 +56,7 @@ class Room {
     String getCode() { return code; }
     String getName() { return name; }
     boolean isAsking() { return asking; }
+    Voice getVoice() { return voice; }
 
     void rename(String name) {
         this.name = name;
@@ -56,6 +64,10 @@ class Room {
 
     void ask(boolean on) {
         this.asking = on;
+    }
+
+    void speaks(Voice who) {
+        this.voice = who;
     }
 
     /** Browsers and the app keep a picture by its address for good, so no version comes back. */

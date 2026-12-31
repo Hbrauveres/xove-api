@@ -46,8 +46,12 @@ public class RoomsController {
         this.currentUser = currentUser;
     }
 
-    /** What isn't given isn't changed; a new room needs a name. */
-    public record RoomChange(String name, Boolean asking) {
+    /** Everyone may speak in a new room. */
+    public record NewRoom(String name, Boolean asking) {
+    }
+
+    /** What isn't given isn't changed. */
+    public record RoomChange(String name, Boolean asking, Voice voice) {
     }
 
     public record Favorite(boolean on) {
@@ -72,18 +76,20 @@ public class RoomsController {
     @ApiResponse(responseCode = "422", description = "A rule broken; the detail says which")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public RoomView create(@AuthenticationPrincipal OidcUser google, @RequestBody RoomChange room) {
+    public RoomView create(@AuthenticationPrincipal OidcUser google, @RequestBody NewRoom room) {
         return rooms.create(currentUser.member(google), room.name(), Boolean.TRUE.equals(room.asking()));
     }
 
-    @Operation(summary = "Change a room's name, or whether people can ask to join", description = "Its owner.")
+    @Operation(summary = "Change a room's name, whether people can ask to join, or who may speak in it",
+            description = "Its owner. voice counts at once: a microphone that's no longer allowed is cut.")
     @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "400", description = "An unknown voice")
     @ApiResponse(responseCode = "422", description = "A rule broken; the detail says which")
     @ApiResponse(responseCode = "404", description = "Not a room of mine")
     @PutMapping("/{room}")
     public RoomView change(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
                            @RequestBody RoomChange change) {
-        return rooms.change(currentUser.member(google), room, change.name(), change.asking());
+        return rooms.change(currentUser.member(google), room, change.name(), change.asking(), change.voice());
     }
 
     @Operation(summary = "Delete a room, with everything in it", description = "Its owner.")

@@ -97,13 +97,17 @@ public class RoomService {
 
     /** What isn't given stays as it is. */
     @Transactional
-    RoomView change(User me, String code, String name, Boolean asking) {
+    RoomView change(User me, String code, String name, Boolean asking, Voice voice) {
         Inside inside = holding(me, code, RoomAction.CHANGE);
         if (name != null) {
             inside.room.rename(NameRules.name(name));
         }
         if (asking != null) {
             inside.room.ask(asking);
+        }
+        if (voice != null && voice != inside.room.getVoice()) {
+            inside.room.speaks(voice);
+            onceSaved(() -> live.voiceChanged(inside.room.getCode()));
         }
         return changed(inside);
     }
