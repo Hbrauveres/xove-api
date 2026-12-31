@@ -140,7 +140,7 @@ public class InsideController {
     }
 
     @Operation(summary = "Start my screen or camera in a room",
-            description = "With a seat in it. Where only who shares may speak, the video lets me once this answers.")
+            description = "With a seat in it. Where only who shares may speak, I may once this answers.")
     @ApiResponse(responseCode = "200", description = "OK")
     @ApiResponse(responseCode = "400", description = "An unknown kind, a missing connection or track, or settings that don't fit the kind")
     @ApiResponse(responseCode = "404", description = "Not a room of mine")

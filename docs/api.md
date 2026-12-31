@@ -78,9 +78,9 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `POST /api/streams/{kind}/settings` | Its person | Changes my stream's quality and mode |
 | `POST /api/streams/{kind}/stop` | Members | Ends my stream of that kind |
 | `PUT /api/streams/watching` | Members | What's on my stage |
-| `GET /api/rooms` | Members | The rooms I'm in, with my role in each, whether it's a favorite of mine, whether people can ask to join, how many people are in it now, whether someone is live and, for its owner and moderators, how many wait to be let in (`asks`) |
-| `POST /api/rooms` | Members | Creates a room (201): `name`, by a person's name's rules, and `asking`. I'm its owner |
-| `PUT /api/rooms/{room}` | Its owner | Changes the name, or whether people can ask to join; what's left out stays |
+| `GET /api/rooms` | Members | The rooms I'm in, with my role in each, whether it's a favorite of mine, whether people can ask to join, who may speak in it (`voice`: `everyone`, `streams` or `nobody`), how many people are in it now, whether someone is live and, for its owner and moderators, how many wait to be let in (`asks`) |
+| `POST /api/rooms` | Members | Creates a room (201): `name`, by a person's name's rules, and `asking`. I'm its owner, and everyone may speak in it |
+| `PUT /api/rooms/{room}` | Its owner | Changes the `name`, whether people can ask to join (`asking`), or who may speak (`voice`); what's left out stays. Another `voice` counts at once for everyone inside ([who may speak](architecture.md#who-may-speak)). 400 for a `voice` that isn't one of the three |
 | `DELETE /api/rooms/{room}` | Its owner | Deletes it, for everyone in it (204) |
 | `GET /api/rooms/{room}/picture` | In the room | Its picture |
 | `PUT /api/rooms/{room}/picture` | Its owner | A new picture, cut from the photo at the crop (`x`, `y`, `w`, `h`); the photo isn't kept |
@@ -107,8 +107,8 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `POST /api/rooms/{room}/enter` | In the room | Goes into it: a seat, or a place in its queue; then they come as events. Leaves any other room, streams included. 412 when it's [older than my last choice](#requests-that-arrive-late) |
 | `POST /api/rooms/{room}/accept` | In the room | Takes the seat offered. 412 as above |
 | `POST /api/rooms/{room}/exit` | In the room | Goes out of it: my seat, place or offer, and my streams there (204). I'm still a member. 412 when I went in after it |
-| `POST /api/rooms/{room}/video` | With a seat in it | A pass to its video, to connect within 2 minutes |
-| `POST /api/rooms/{room}/streams` | With a seat in it | Starts my screen or camera there |
+| `POST /api/rooms/{room}/video` | With a seat in it | A pass to its video, to connect within 2 minutes; with a microphone only if I may speak now |
+| `POST /api/rooms/{room}/streams` | With a seat in it | Starts my screen or camera there. Where only who shares may speak, LiveKit lets me by the time this answers, or shortly after when LiveKit is slow |
 | `POST /api/rooms/{room}/streams/{kind}/settings` | Its person | Changes my stream's quality and mode |
 | `PUT /api/rooms/{room}/streams/{kind}/cover` | Its person | Gives my stream its cover: 32 × 18 colours in base64 (204). It's all that members outside the room get of the stream |
 | `POST /api/rooms/{room}/streams/{kind}/stop` | With a seat in it | Ends my stream of that kind |

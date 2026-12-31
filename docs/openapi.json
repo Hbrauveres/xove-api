@@ -3556,7 +3556,7 @@
     },
     "/api/rooms/{room}/streams" : {
       "post" : {
-        "description" : "With a seat in it. Where only who shares may speak, the video lets me once this answers.",
+        "description" : "With a seat in it. Where only who shares may speak, I may once this answers.",
         "operationId" : "start_1",
         "parameters" : [ {
           "in" : "path",
