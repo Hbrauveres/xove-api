@@ -1,0 +1,10 @@
+package dev.hbrauveres.xove.events;
+
+/**
+ * The last time someone chose to go into or out of a room people create.
+ *
+ * @param at the moment, by this API: every move is later than the one before it
+ * @param by which of their apps asked for it, as it calls itself; null for one that doesn't say
+ */
+public record LastMove(long at, String by) {
+}

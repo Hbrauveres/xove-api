@@ -40,6 +40,12 @@ public class RoomCalls {
         return send(me, "POST", path, body);
     }
 
+    /** With what the app says of it ({@code Move}). */
+    public ResultActions post(User me, String path, String body, String move) throws Exception {
+        var call = MockMvcRequestBuilders.post("/api/rooms" + path).with(as(me)).with(csrf()).header("X-Xove-Move", move);
+        return mvc.perform(body == null ? call : call.contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
     public ResultActions delete(User me, String path) throws Exception {
         return send(me, "DELETE", path, null);
     }

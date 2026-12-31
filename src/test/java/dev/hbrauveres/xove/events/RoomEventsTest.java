@@ -91,7 +91,7 @@ class RoomEventsTest {
         clock.advance(Duration.ofSeconds(30));
         due.run();
 
-        assertThat(published).contains(new XoveEvent.SeatUpdated(ANA, "out", null, null, null));
+        assertThat(published).contains(new XoveEvent.SeatUpdated(ANA, "out", null, null, null, null, null));
         assertThat(published).filteredOn(e -> e instanceof XoveEvent.SeatUpdated s && s.code().equals(BIA))
                 .singleElement().extracting(e -> ((XoveEvent.SeatUpdated) e).status()).isEqualTo("offered");
         assertThat(room.scheduledFor()).contains(clock.instant().plusSeconds(60));

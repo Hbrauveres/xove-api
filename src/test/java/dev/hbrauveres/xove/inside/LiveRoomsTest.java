@@ -244,7 +244,7 @@ class LiveRoomsTest {
         rooms.exit(SOFA, ANA);
         rooms.disconnected(CAU);
 
-        rooms.accept(SOFA, CAU).tell();
+        rooms.accept(SOFA, CAU, null).tell();
         rooms.find(SOFA).orElseThrow().seats().joined(CAU, "PA_cau");
         assertThat(rooms.isInside(SOFA, CAU)).isTrue();
         clock.advance(Duration.ofSeconds(30));
@@ -257,7 +257,7 @@ class LiveRoomsTest {
         go(ANA, SOFA);
         go(BIA, SOFA);
 
-        rooms.enter(SOFA, CAU, "PA_cau");
+        rooms.enter(SOFA, CAU, "PA_cau", null);
 
         assertThat(rooms.whereIs(CAU).orElseThrow().seat().status()).isEqualTo("waiting");
         verify(video).takeOut(eq(SOFA), eq(CAU), any());
@@ -293,7 +293,7 @@ class LiveRoomsTest {
     }
 
     private void go(String person, String room) {
-        rooms.enter(room, person, null).tell();
+        rooms.enter(room, person, null, null).tell();
     }
 
     private void share(String person, String room) {

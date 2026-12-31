@@ -60,11 +60,15 @@ public class SnapshotFactory implements Snapshots {
         return users.findByCode(code).map(user -> {
             boolean admin = userService.isAdmin(user);
             boolean member = user.getStatus() == UserStatus.MEMBER;
+            LiveRooms.Whereabouts whereabouts = live.whereabouts(code);
             return new AppSnapshot(
                     MeResponse.from(user, admin, false),
                     admin ? new Snapshot.Admin(access.pendingRequests(user), access.members(user)) : null,
                     member ? myRooms.mine(user) : null,
-                    member ? live.whereIs(code).orElse(null) : null);
+                    member ? whereabouts.inside() : null,
+                    whereabouts.last() == null ? 0 : whereabouts.last().at(),
+                    whereabouts.last() == null ? null : whereabouts.last().by(),
+                    whereabouts.started());
         });
     }
 
