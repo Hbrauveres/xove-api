@@ -44,7 +44,7 @@ class EventPublisherTest {
     @Test
     void aChatMessageGoesToTheTabsAndNeverToKafka() {
         var message = new XoveEvent.MessageSent("B1A00002", "S0FA0001", "MSG00001", "K7Q4M2XP", "Ana", null, "oi",
-                Instant.EPOCH, null);
+                Instant.EPOCH, null, null);
 
         publisher().passOn(message);
 

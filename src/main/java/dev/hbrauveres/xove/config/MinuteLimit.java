@@ -10,19 +10,23 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * At most so many a minute for each key (a person, an address), counted in this API's memory
- * (ADR-0121): each key keeps the times of its last minute, and nobody's list outlives it.
+ * At most so many a minute, or another while, for each key (a person, an address), counted in this API's
+ * memory (ADR-0121): each key keeps the times of its last minute, and nobody's list outlives it.
  */
 public class MinuteLimit {
 
-    private static final Duration WINDOW = Duration.ofMinutes(1);
-
     private final int most;
+    private final Duration window;
     private final Clock clock;
     private final Map<String, Deque<Instant>> times = new HashMap<>();
 
     public MinuteLimit(int most, Clock clock) {
+        this(most, Duration.ofMinutes(1), clock);
+    }
+
+    public MinuteLimit(int most, Duration window, Clock clock) {
         this.most = most;
+        this.window = window;
         this.clock = clock;
     }
 
@@ -45,7 +49,7 @@ public class MinuteLimit {
 
     /** Counts nothing; empty when one more is allowed, else when it is. */
     public synchronized Optional<Instant> next(String key) {
-        Instant start = clock.instant().minus(WINDOW);
+        Instant start = clock.instant().minus(window);
         times.values().removeIf(each -> {
             while (!each.isEmpty() && !each.peekFirst().isAfter(start)) {
                 each.pollFirst();
@@ -53,7 +57,7 @@ public class MinuteLimit {
             return each.isEmpty();
         });
         Deque<Instant> mine = times.get(key);
-        return mine == null || mine.size() < most ? Optional.empty() : Optional.of(mine.peekFirst().plus(WINDOW));
+        return mine == null || mine.size() < most ? Optional.empty() : Optional.of(mine.peekFirst().plus(window));
     }
 
     /** For tests, which share one context. */

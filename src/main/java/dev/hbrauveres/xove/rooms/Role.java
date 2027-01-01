@@ -4,5 +4,10 @@ package dev.hbrauveres.xove.rooms;
 public enum Role {
     OWNER,
     MODERATOR,
-    MEMBER
+    MEMBER;
+
+    /** Whether someone with this role may act on another person with that one. */
+    boolean mayActOn(Role theirs) {
+        return this == OWNER || this == MODERATOR && theirs == MEMBER;
+    }
 }

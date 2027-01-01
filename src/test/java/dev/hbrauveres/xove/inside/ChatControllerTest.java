@@ -8,6 +8,7 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -53,7 +55,7 @@ class ChatControllerTest {
         when(live.find("S0FA0001")).thenReturn(Optional.of(new InsideRoom(seats, null, null, () -> { })));
         CurrentUser currentUser = mock(CurrentUser.class);
         when(currentUser.member(any())).thenReturn(ana);
-        chat = new Chat(inside, live, publisher, clock, new Codes());
+        chat = new Chat(inside, live, publisher, clock, new Codes(), mock(TaskScheduler.class));
         mvc = MockMvcBuilders.standaloneSetup(new ChatController(chat, currentUser))
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver()).build();
     }
@@ -95,6 +97,19 @@ class ChatControllerTest {
                 && m.person().equals("ANA00001") && m.text().equals("last")));
         verify(publisher, never()).passOn(argThat(e -> e instanceof XoveEvent.MessageSent m
                 && m.person().equals("B1A00002") && m.text().equals("first")));
+    }
+
+    @Test
+    void aReactionThatCantBeSaysWhy() throws Exception {
+        react("{\"emoji\":\"👍\"}").andExpect(status().isBadRequest());
+        react("{\"emoji\":\"oi\",\"on\":true}").andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("A reaction is one emoji."));
+        react("{\"emoji\":\"👍\",\"on\":true}").andExpect(status().isNotFound());
+    }
+
+    private ResultActions react(String body) throws Exception {
+        return mvc.perform(put("/api/rooms/S0FA0001/messages/N0MSG001/reactions")
+                .contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     private ResultActions say(String body) throws Exception {
