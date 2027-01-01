@@ -10,8 +10,9 @@ class RoleTest {
 
     @Test
     void theOwnerActsOnAnyoneAModeratorOnMembersAndAMemberOnNobody() {
-        assertThat(Role.values()).allMatch(Role.OWNER::mayActOn);
-        assertThat(Arrays.stream(Role.values()).filter(Role.MODERATOR::mayActOn)).containsExactly(Role.MEMBER);
-        assertThat(Role.values()).noneMatch(Role.MEMBER::mayActOn);
+        assertThat(Role.values()).allMatch(theirs -> RoomAction.mayActOn(Role.OWNER, theirs));
+        assertThat(Arrays.stream(Role.values()).filter(theirs -> RoomAction.mayActOn(Role.MODERATOR, theirs)))
+                .containsExactly(Role.MEMBER);
+        assertThat(Role.values()).noneMatch(theirs -> RoomAction.mayActOn(Role.MEMBER, theirs));
     }
 }

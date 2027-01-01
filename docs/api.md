@@ -46,6 +46,8 @@ The answer then has `X-Xove-Moved`: when this person last went into or out of a 
 
 **Deleting:** `DELETE /api/rooms/{room}/messages/{message}`: 204, also when it was deleted already. Mine always; someone else's only for the room's owner, and for a Moderator when a Member wrote it (403 otherwise). Who is no longer in the room counts as a Member. Everyone in the room gets `message.deleted`.
 
+**Who is writing:** `PUT /api/rooms/{room}/typing` with `{ "on": true }` says that I'm writing, and `false` that I stopped: 204. Everyone else in the room gets `person.typing`, each time. An app says it again every few seconds while the person writes; sending the message ends it, with no `false` after it. 10 times in 10 seconds for each person, a count of its own, then 429 as above.
+
 **What the API no longer knows** answers 404 to a reaction or a deletion: a message older than the room's last 500 or than 12 hours, or from before the room emptied or the API restarted. A deleted one answers 404 to a reaction.
 
 ## The endpoints
@@ -133,6 +135,7 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `POST /api/rooms/{room}/messages` | With a seat in it | Writes to everyone in it ([the chat](#the-chat)): `text`, and an optional `mark` and `answers`. 422 for a text that can't be sent or a message that can't be answered, 429 past 5 in 5 seconds |
 | `PUT /api/rooms/{room}/messages/{message}/reactions` | With a seat in it | Adds or takes away my reaction (204): `emoji` and `on`. 404 for a message no longer known, 422 for anything but one emoji, 429 past 20 in 10 seconds |
 | `DELETE /api/rooms/{room}/messages/{message}` | With a seat in it: who wrote it, its owner, or a moderator for a member's | Deletes a message (204). 404 for one no longer known |
+| `PUT /api/rooms/{room}/typing` | With a seat in it | Says that I'm writing, or stopped (204): `on`. 429 past 10 in 10 seconds |
 | `PUT /api/rooms/{room}/watching` | In the room | What's on my stage |
 | `POST /api/livekit/token` | Members with a seat | A token to join the video room |
 | `POST /api/livekit/webhook` | LiveKit | The video room's events |

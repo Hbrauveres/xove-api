@@ -53,6 +53,11 @@ public class ChatController {
             Boolean on) {
     }
 
+    record Typing(
+            @Schema(description = "true while I write, again every few seconds; false when I stop without sending")
+            Boolean on) {
+    }
+
     @Operation(summary = "Write to everyone in a room",
             description = "With a seat in it. Whoever has a seat there now, me too, gets it as message.sent "
                     + "(GET /api/events?for=app). No app can read it later. 5 in 5 seconds for each person.")
@@ -86,10 +91,29 @@ public class ChatController {
     public void react(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
                       @PathVariable String message, @RequestBody MyReaction reaction) {
         var me = currentUser.member(google);
-        if (reaction.on() == null) {
+        chat.react(me, room, message, reaction.emoji(), said(reaction.on()));
+    }
+
+    @Operation(summary = "Say that I'm writing in a room, or stopped",
+            description = "With a seat in it. Everyone else there is told with person.typing, each time. "
+                    + "Sending a message needs no false after it. 10 times in 10 seconds for each person.")
+    @ApiResponse(responseCode = "204", description = "Done")
+    @ApiResponse(responseCode = "400", description = "It doesn't say which")
+    @ApiResponse(responseCode = "404", description = "Not a room of mine")
+    @ApiResponse(responseCode = "409", description = "No seat in it")
+    @ApiResponse(responseCode = "429", description = "Too many at once: Retry-After and retryAt say when again")
+    @PutMapping("/api/rooms/{room}/typing")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void typing(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
+                       @RequestBody Typing typing) {
+        chat.typing(currentUser.member(google), room, said(typing.on()));
+    }
+
+    private static boolean said(Boolean on) {
+        if (on == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Say whether it's on.");
         }
-        chat.react(me, room, message, reaction.emoji(), reaction.on());
+        return on;
     }
 
     @Operation(summary = "Delete a message",

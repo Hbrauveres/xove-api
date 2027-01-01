@@ -65,6 +65,9 @@ class RoomsAccessTest {
                 new Address("POST /{room}/streams/{kind}/stop", null, 409, 409, 409),
                 new Address("PUT /{room}/streams/{kind}/cover", "{\"cover\":\"" + "A".repeat(2304) + "\"}", 409, 409, 409),
                 new Address("POST /{room}/messages", "{\"text\":\"oi\"}", 409, 409, 409),
+                new Address("PUT /{room}/messages/{message}/reactions", "{\"emoji\":\"👍\",\"on\":true}", 409, 409, 409),
+                new Address("DELETE /{room}/messages/{message}", null, 409, 409, 409),
+                new Address("PUT /{room}/typing", "{\"on\":true}", 409, 409, 409),
                 new Address("GET /{room}/outside", null, 200, 200, 200),
                 new Address("PUT /{room}/watching", "{}", 409, 409, 409));
     }
@@ -179,6 +182,7 @@ class RoomsAccessTest {
     }
 
     private static String filled(String text, Setting s) {
-        return text == null ? null : text.replace("{room}", s.room).replace("{person}", s.person.getCode()).replace("{kind}", "screen");
+        return text == null ? null : text.replace("{room}", s.room).replace("{person}", s.person.getCode()).replace("{kind}", "screen")
+                .replace("{message}", "N0MSG001");
     }
 }

@@ -125,6 +125,45 @@ class ChatTest {
                 "message.reacted", "message.reacted");
     }
 
+    /** {@code told} is what Ana hears. */
+    @Test
+    void theOthersHearWhoIsWritingEachTimeAndNeverThemselves() {
+        chat.typing(ana, SOFA, true);
+        chat.typing(bia, SOFA, true);
+        chat.typing(bia, SOFA, true);
+        chat.typing(bia, SOFA, false);
+        say(bia);
+
+        XoveEvent writing = new XoveEvent.PersonTyping(ana.getCode(), SOFA, bia.getCode(), "Bia", true);
+        List<XoveEvent> events = toldUntilNow();
+        assertThat(events.subList(0, 3)).containsExactly(writing, writing,
+                new XoveEvent.PersonTyping(ana.getCode(), SOFA, bia.getCode(), "Bia", false));
+        assertThat(events.subList(3, events.size())).as("a message needs nothing more")
+                .extracting(XoveEvent::type).containsExactly("message.sent");
+    }
+
+    @Test
+    void writingHasALimitOfItsOwn() {
+        chat.typing(bia, SOFA, true);
+        clock.advance(Duration.ofSeconds(3));
+        for (int i = 0; i < 9; i++) {
+            chat.typing(bia, SOFA, true);
+        }
+
+        var tooFast = catchThrowableOfType(TooFastException.class, () -> chat.typing(bia, SOFA, false));
+        assertThat(tooFast.retryAt()).isEqualTo(Instant.parse("2027-01-02T20:00:10Z"));
+        chat.typing(caio, SOFA, true);
+        String message = "";
+        for (int i = 0; i < 5; i++) {
+            message = say(bia);
+        }
+        for (int i = 0; i < 20; i++) {
+            chat.react(bia, SOFA, message, "👍", i % 2 == 0);
+        }
+        clock.advance(Duration.ofSeconds(7));
+        chat.typing(bia, SOFA, true);
+    }
+
     @Test
     void someoneElsesIsDeletedOnlyByWhoMayActOnThem() {
         String message = say(ana);
@@ -146,6 +185,7 @@ class ChatTest {
         rooms.exit(SOFA, bia.getCode());
 
         assertNoSeat(() -> chat.say(bia, SOFA, "oi", null, null));
+        assertNoSeat(() -> chat.typing(bia, SOFA, true));
         assertNoSeat(() -> chat.react(bia, SOFA, message, "👍", true));
         when(inside.mayActOn(any(), any(), any())).thenReturn(true);
         assertNoSeat(() -> chat.delete(bia, SOFA, message));

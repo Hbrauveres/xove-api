@@ -4133,6 +4133,86 @@
         "tags" : [ "inside-controller" ]
       }
     },
+    "/api/rooms/{room}/typing" : {
+      "put" : {
+        "description" : "With a seat in it. Everyone else there is told with person.typing, each time. Sending a message needs no false after it. 10 times in 10 seconds for each person.",
+        "operationId" : "typing",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Typing"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "Done"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "It doesn't say which"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "No seat in it"
+          },
+          "429" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Too many at once: Retry-After and retryAt say when again"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Say that I'm writing in a room, or stopped",
+        "tags" : [ "chat-controller" ]
+      }
+    },
     "/api/rooms/{room}/video" : {
       "post" : {
         "description" : "With a seat in it. It allows a microphone only if I may speak now.",
@@ -5561,6 +5641,15 @@
             "items" : {
               "$ref" : "#/components/schemas/Watcher"
             }
+          }
+        }
+      },
+      "Typing" : {
+        "type" : "object",
+        "properties" : {
+          "on" : {
+            "type" : "boolean",
+            "description" : "true while I write, again every few seconds; false when I stop without sending"
           }
         }
       },

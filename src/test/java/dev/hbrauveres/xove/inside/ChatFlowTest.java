@@ -63,7 +63,7 @@ class ChatFlowTest {
 
         @Override
         public void event(String name, String data) {
-            if (name.startsWith("message.")) {
+            if (name.startsWith("message.") || name.equals("person.typing")) {
                 events.add(name + " " + data);
             }
             if (name.equals("message.sent")) {
@@ -216,6 +216,28 @@ class ChatFlowTest {
                         + bia.getCode() + "\",\"name\":\"Bia\"}]}]}",
                 "message.reacted " + about + ",\"reactions\":[]}",
                 "message.deleted " + about + "}");
+        assertThat(outside.events).isEmpty();
+        assertThat(web.events).isEmpty();
+    }
+
+    @Test
+    void onlyTheOthersWithASeatHearWhoIsWritingWithTheNameTheApiKnows() throws Exception {
+        Heard anas = open(ana, Program.APP);
+        Heard bias = open(bia, Program.APP);
+        User out = people.in(sofa, "Caio", Role.MEMBER, 0);
+        Heard outside = open(out, Program.APP);
+        Heard web = open(ana, Program.WEB);
+
+        calls.put(bia, "/" + sofa + "/typing", "{\"on\":true,\"name\":\"Someone\"}").andExpect(status().isNoContent());
+        calls.put(out, "/" + sofa + "/typing", "{\"on\":true}").andExpect(status().isConflict());
+        say(ana, "last", null);
+        anas.waitFor("last");
+        bias.waitFor("last");
+
+        assertThat(anas.events.getFirst()).isEqualTo("person.typing {\"room\":\"" + sofa + "\",\"code\":\""
+                + bia.getCode() + "\",\"name\":\"Bia\",\"on\":true}");
+        assertThat(anas.events).hasSize(2);
+        assertThat(bias.events).hasSize(1);
         assertThat(outside.events).isEmpty();
         assertThat(web.events).isEmpty();
     }

@@ -107,6 +107,21 @@ class ChatControllerTest {
         react("{\"emoji\":\"👍\",\"on\":true}").andExpect(status().isNotFound());
     }
 
+    @Test
+    void whoIsWritingSaysWhetherTheyAre() throws Exception {
+        typing("{}").andExpect(status().isBadRequest());
+        for (int i = 0; i < 10; i++) {
+            typing("{\"on\":true}").andExpect(status().isNoContent());
+        }
+        typing("{\"on\":true}").andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "10"))
+                .andExpect(jsonPath("$.retryAt").value("2027-01-02T20:00:10Z"));
+    }
+
+    private ResultActions typing(String body) throws Exception {
+        return mvc.perform(put("/api/rooms/S0FA0001/typing").contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
     private ResultActions react(String body) throws Exception {
         return mvc.perform(put("/api/rooms/S0FA0001/messages/N0MSG001/reactions")
                 .contentType(MediaType.APPLICATION_JSON).content(body));

@@ -41,6 +41,9 @@ class Chat {
     static final int REACTIONS = 20;
     static final Duration REACTIONS_WITHIN = Duration.ofSeconds(10);
 
+    static final int TYPING = 10;
+    static final Duration TYPING_WITHIN = Duration.ofSeconds(10);
+
     private final InsideService inside;
     private final LiveRooms live;
     private final EventPublisher publisher;
@@ -48,6 +51,7 @@ class Chat {
     private final Clock clock;
     private final Remembered remembered;
     private final MinuteLimit reacting;
+    private final MinuteLimit typing;
     /** One thread: everyone gets the messages in one order, and a slow connection holds no request. */
     private final ExecutorService telling = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().name("xove-chat").daemon().factory());
@@ -61,6 +65,7 @@ class Chat {
         this.clock = clock;
         this.remembered = new Remembered(clock);
         this.reacting = new MinuteLimit(REACTIONS, REACTIONS_WITHIN, clock);
+        this.typing = new MinuteLimit(TYPING, TYPING_WITHIN, clock);
         live.whenEmpty(remembered::forget);
         // A chat nobody writes in any more forgets its messages too.
         scheduler.scheduleWithFixedDelay(remembered::forgetOld, Duration.ofMinutes(1));
@@ -73,7 +78,7 @@ class Chat {
      * @throws TooFastException     when they sent too many just now
      */
     Receipt say(User me, String code, String typed, String mark, String answers) {
-        String room = inside.seatedIn(me, code);
+        String room = mayWriteIn(me, code);
         String text = NameRules.message(typed);
         return whileSeated(me, room, () -> {
             // First: what it answers may have been deleted since it was sent.
@@ -103,12 +108,10 @@ class Chat {
      * @throws TooFastException     when they reacted too many times just now
      */
     void react(User me, String code, String message, String typed, boolean on) {
-        String room = inside.seatedIn(me, code);
+        String room = mayWriteIn(me, code);
         String emoji = Emoji.one(typed).orElseThrow(() -> new NameRules.RuleBroken("A reaction is one emoji."));
         whileSeated(me, room, () -> {
-            reacting.next(me.getCode()).ifPresent(next -> {
-                throw new TooFastException("reactions", next, Duration.between(clock.instant(), next));
-            });
+            reacting.next(me.getCode()).ifPresent(next -> tooMany("reactions", next));
             var now = remembered.react(room, message, emoji, on, me.getCode(), me.getName());
             reacting.take(me.getCode());
             now.ifPresent(reactions -> tell(room, person ->
@@ -130,6 +133,35 @@ class Chat {
             }
             return true;
         });
+    }
+
+    /**
+     * I'm writing, or stopped: everyone else there is told, each time. Nothing of it is remembered, and a
+     * message of mine says by itself that I stopped.
+     *
+     * @throws TooFastException when they said so too many times just now
+     */
+    void typing(User me, String code, boolean on) {
+        String room = mayWriteIn(me, code);
+        whileSeated(me, room, () -> {
+            typing.take(me.getCode()).ifPresent(next -> tooMany("requests", next));
+            telling.execute(() -> seatedNow(room).stream().filter(person -> !person.equals(me.getCode()))
+                    .forEach(person -> publisher.passOn(
+                            new XoveEvent.PersonTyping(person, room, me.getCode(), me.getName(), on))));
+            return true;
+        });
+    }
+
+    /**
+     * The room's code, for someone who may write, react and say they're writing there. Whatever else keeps
+     * someone in the room from it belongs here; deleting asks only for the seat.
+     */
+    private String mayWriteIn(User me, String code) {
+        return inside.seatedIn(me, code);
+    }
+
+    private void tooMany(String what, Instant next) {
+        throw new TooFastException(what, next, Duration.between(clock.instant(), next));
     }
 
     private <T> T whileSeated(User me, String room, Supplier<T> work) {

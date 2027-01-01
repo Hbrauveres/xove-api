@@ -89,7 +89,7 @@ public class RoomService {
     @Transactional(readOnly = true)
     public boolean mayActOn(User me, String code, String person) {
         Role theirs = members.roomOf(person, code).map(RoomMemberRepository.Mine::role).orElse(Role.MEMBER);
-        return inside(me, code, RoomAction.SEE).me.getRole().mayActOn(theirs);
+        return RoomAction.mayActOn(inside(me, code, RoomAction.SEE).me.getRole(), theirs);
     }
 
     /**

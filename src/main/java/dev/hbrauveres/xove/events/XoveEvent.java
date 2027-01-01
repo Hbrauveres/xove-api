@@ -278,6 +278,13 @@ public sealed interface XoveEvent {
         public Audience audience() { return Audience.person(person).on(Program.APP); }
     }
 
+    /** {@code code} is writing in a room, or stopped. Told as {@link MessageSent}, but never to them. */
+    @Name("person.typing")
+    record PersonTyping(@JsonIgnore String person, String room, String code, String name, boolean on)
+            implements XoveEvent {
+        public Audience audience() { return Audience.person(person).on(Program.APP); }
+    }
+
     /** {@code code} is no longer a member. */
     @Name("member.removed")
     record MemberRemoved(String code) implements XoveEvent {

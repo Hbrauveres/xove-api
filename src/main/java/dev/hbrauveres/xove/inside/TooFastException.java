@@ -3,7 +3,7 @@ package dev.hbrauveres.xove.inside;
 import java.time.Duration;
 import java.time.Instant;
 
-/** Too many messages, or reactions, in a few seconds. This one didn't count. */
+/** Too many messages, reactions or such in a few seconds. This one didn't count. */
 public class TooFastException extends RuntimeException {
 
     private final Instant retryAt;
