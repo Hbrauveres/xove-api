@@ -22,12 +22,16 @@ public final class NameRules {
     /** The code points a character may take at most (an emoji such as 👩‍💻 is 3): what the database holds. */
     static final int CODE_POINTS_PER_CHARACTER = 4;
 
+    public static final int MESSAGE_MAX = 500;
+    public static final int MESSAGE_LINES = 10;
+
     /** Joins emoji into one (👩‍💻) and picks their look: kept inside an emoji. */
     private static final int ZERO_WIDTH_JOINER = 0x200D;
     /** Characters that show nothing although they aren't spaces. */
     private static final Set<Integer> BLANKS = Set.of(0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800, 0x180E);
     private static final Pattern SPACES = Pattern.compile("[\\p{Zs}\\t]+");
     private static final Pattern LINES = Pattern.compile(" *\\R *");
+    private static final Pattern EMPTY_LINES = Pattern.compile("\n{3,}");
     private static final Pattern GRAPHEME = Pattern.compile("\\X");
 
     private NameRules() {
@@ -84,6 +88,28 @@ public final class NameRules {
         checkCharacters(text, true, "A comment");
         if (longer(text, COMMENT_MAX)) {
             throw new RuleBroken("A comment holds up to " + COMMENT_MAX + " characters.");
+        }
+        return text;
+    }
+
+    /**
+     * A chat message as it's passed on: 1 to 500 characters in up to 10 lines; or why it's refused. What can't
+     * be seen is taken out rather than refused, and {@code <} and {@code >} are only text.
+     */
+    public static String message(String typed) {
+        var seen = new StringBuilder();
+        (typed == null ? "" : typed).codePoints().filter(c -> breaks(c) || !unseen(c))
+                .forEach(seen::appendCodePoint);
+        String text = LINES.matcher(SPACES.matcher(seen).replaceAll(" ")).replaceAll("\n");
+        text = EMPTY_LINES.matcher(text).replaceAll("\n\n").strip();
+        if (text.codePoints().allMatch(c -> c == ZERO_WIDTH_JOINER || Character.isWhitespace(c))) {
+            throw new RuleBroken("A message needs some text.");
+        }
+        if (longer(text, MESSAGE_MAX)) {
+            throw new RuleBroken("A message holds up to " + MESSAGE_MAX + " characters.");
+        }
+        if (text.lines().count() > MESSAGE_LINES) {
+            throw new RuleBroken("A message holds up to " + MESSAGE_LINES + " lines.");
         }
         return text;
     }
@@ -159,17 +185,27 @@ public final class NameRules {
             if (c == '\n' && lines) {
                 return;
             }
-            if (c == ZERO_WIDTH_JOINER) {
-                return;
-            }
-            int type = Character.getType(c);
-            if (type == Character.CONTROL || type == Character.FORMAT || type == Character.UNASSIGNED
-                    || type == Character.PRIVATE_USE || type == Character.SURROGATE
-                    || type == Character.LINE_SEPARATOR || type == Character.PARAGRAPH_SEPARATOR
-                    || BLANKS.contains(c)) {
+            if (unseen(c) || Character.getType(c) == Character.UNASSIGNED) {
                 throw new RuleBroken(what + " can't have invisible or direction-changing characters.");
             }
         });
+    }
+
+    /** A tab, or what {@code \R} reads as the end of a line. */
+    private static boolean breaks(int c) {
+        return (c >= '\t' && c <= '\r') || c == 0x85 || c == 0x2028 || c == 0x2029;
+    }
+
+    /** Shows nothing, or turns what's around it: never the joiner inside an emoji. */
+    private static boolean unseen(int c) {
+        if (c == ZERO_WIDTH_JOINER) {
+            return false;
+        }
+        int type = Character.getType(c);
+        return type == Character.CONTROL || type == Character.FORMAT
+                || type == Character.PRIVATE_USE || type == Character.SURROGATE
+                || type == Character.LINE_SEPARATOR || type == Character.PARAGRAPH_SEPARATOR
+                || BLANKS.contains(c);
     }
 
     /** A rule the text breaks; its message says which, in words for the person. */

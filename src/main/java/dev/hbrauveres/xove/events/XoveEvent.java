@@ -241,6 +241,20 @@ public sealed interface XoveEvent {
         public Audience audience() { return Audience.person(person).on(Program.APP); }
     }
 
+    /**
+     * {@code code} wrote to everyone in a room. {@code person} had a seat there when it was passed on; each
+     * gets their own, and it never goes through Kafka ({@link EventPublisher#passOn}).
+     *
+     * @param message the message's own code
+     * @param mark    the sender's app's word for it, told only to the sender
+     */
+    @Name("message.sent")
+    record MessageSent(@JsonIgnore String person, String room, String message, String code, String name,
+                       String picture, String text, Instant at,
+                       @JsonInclude(JsonInclude.Include.NON_NULL) String mark) implements XoveEvent {
+        public Audience audience() { return Audience.person(person).on(Program.APP); }
+    }
+
     /** {@code code} is no longer a member. */
     @Name("member.removed")
     record MemberRemoved(String code) implements XoveEvent {

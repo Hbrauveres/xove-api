@@ -92,4 +92,30 @@ class NameRulesTest {
         assertThat(NameRules.firstName("A")).isEqualTo("Member");
         assertThat(NameRules.firstName("x".repeat(40))).isEqualTo("x".repeat(32));
     }
+
+    @Test
+    void aMessageIsTrimmedAndKeepsAFewLines() {
+        assertThat(NameRules.message("  oi,\t  gente \r\n tudo   bem?\n\n\n\n\u2028ok \n ")).isEqualTo("oi, gente\ntudo bem?\n\nok");
+        assertThat(NameRules.message("<3 a > b 👩‍💻")).isEqualTo("<3 a > b 👩‍💻");
+    }
+
+    @Test
+    void whatCantBeSeenIsTakenOutOfAMessage() {
+        assertThat(NameRules.message("\u202Eo\u0007i\u200B \u001Cali\u0000")).isEqualTo("oi ali");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " \n\t ", "\u200B\u202E", "\u200D", "ㅤ"})
+    void aMessageNeedsSomethingToRead(String text) {
+        assertThatThrownBy(() -> NameRules.message(text)).hasMessage("A message needs some text.");
+        assertThatThrownBy(() -> NameRules.message(null)).hasMessage("A message needs some text.");
+    }
+
+    @Test
+    void aMessageHolds500CharactersIn10Lines() {
+        assertThat(NameRules.message("👩‍💻".repeat(500))).isNotEmpty();
+        assertThatThrownBy(() -> NameRules.message("x".repeat(501))).hasMessage("A message holds up to 500 characters.");
+        assertThat(NameRules.message("x\n".repeat(10))).hasLineCount(10);
+        assertThatThrownBy(() -> NameRules.message("x\n".repeat(11))).hasMessage("A message holds up to 10 lines.");
+    }
 }
