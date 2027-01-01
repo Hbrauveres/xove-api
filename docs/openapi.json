@@ -600,6 +600,14 @@
           "schema" : {
             "type" : "string"
           }
+        }, {
+          "description" : "A random word this run of the app made when it opened, 8 to 43 letters, digits, - or _: this stream replaces the one I have open with the same word",
+          "in" : "query",
+          "name" : "run",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -611,6 +619,16 @@
               }
             },
             "description" : "The stream"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "run isn't written as it should be"
           },
           "401" : {
             "description" : "Not signed in (no body)"
