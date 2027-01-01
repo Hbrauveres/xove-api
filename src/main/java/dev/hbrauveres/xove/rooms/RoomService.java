@@ -85,6 +85,12 @@ public class RoomService {
         return inside(me, code, RoomAction.SEE).room.getCode();
     }
 
+    /** Both by their codes, asked of the database now. */
+    @Transactional(readOnly = true)
+    public boolean isMember(String person, String room) {
+        return members.roomOf(person, room).isPresent();
+    }
+
     /**
      * Does this while they're a member of the room for sure: anyone taking them out, or deleting it, waits.
      * Its room is given by its code.

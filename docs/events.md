@@ -53,6 +53,7 @@ The audience says who hears it: **members**, **members not admins**, the **seate
 | `room.updated` | each person in the room (app) | `room` | A room I'm in, as `GET /api/rooms` answers: I made it, came into it, or its name, description, picture, asking, voice, my role or how many wait to be let in changed. Also my own favorite, told only to me |
 | `room.gone` | the person (app) | `code` | I'm no longer in this room: I left, was taken out, or it was deleted |
 | `message.sent` | each person with a seat in the room right then (app) | `room`, `message`, `code`, `name`, `picture`, `text`, `at`; to the sender also `mark`, when their app sent one | Someone (`code`) wrote this to everyone in the room. `message` is the message's own code |
+| `still.wanted` | who shares it (app) | `room`, `kind`, `seconds` | Someone looks at this live stream of mine from outside: send [a still](api.md#the-stills-of-live-streams) now and then one every 10 to 15 seconds, for so many seconds from now. 0: stop. An app that isn't sending that stream ignores it. It doesn't say who looks |
 | `room.asked` | the room's owner and each moderator (app) | `code`, `name`, `asker` (`code`, `name`, `picture`) | Someone asks to join a room I look after |
 | `room.answered` | who asked (app) | `code`, `name`, `in` | The answer: whether I'm in that room now. Also a no when the room is deleted |
 | `room.now` | the room's members (app) | `code`, `people`, `live`, `version`, `here`, `streams` | How many people are in this room of mine and who, whether someone is live and with what, and that how it looks from outside changed |
@@ -78,6 +79,7 @@ a change (a request, LiveKit, a deadline, a stream closing)
 - **Deadlines run out on time.** A kept seat, an offer or a seat never used ends at its time: `RoomEvents` schedules the next one and publishes what changed then. Nothing runs on an interval.
 - **Kafka**, one per environment, carries them: topic `xove.events`, 1 partition (one order), kept 1 hour, created by the API at start. Each running copy of the API reads it with a group of its own, from the newest event, and **forwards only its own copy's events**: the room lives in each copy's memory, and during a deploy two copies run for a moment.
 - **A chat message never goes through Kafka**, which would keep its text for that hour: `EventPublisher.passOn` hands it straight to this copy's `EventHub`, once for each person with a seat then. `Chat` does it on one thread of its own, so everyone gets the messages in the same order.
+- **A still never is in an event**, nor in Kafka: only `still.wanted` is, which says how long to send for. It's told again while someone looks, so one that's lost makes a sharer stop early, never go on.
 - **A lost event** (Kafka didn't take it) sends every open stream a fresh snapshot. With Kafka out of reach, a send gives up after 2 seconds (`max.block.ms`), so the action that made the change still answers.
 - **At a stop**, the API closes every stream; the pages open them again on the copy that serves.
 

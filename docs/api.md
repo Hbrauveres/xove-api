@@ -38,6 +38,17 @@ The answer then has `X-Xove-Moved`: when this person last went into or out of a 
 - **`mark`** is optional: my app's own random word for this message, 8 to 43 letters, digits, `-` or `_`. Only my own apps get it back. Sent again within a minute, to the same room, it's the same message: the same answer, and nobody is told twice. So a request with no answer can be made again.
 - **5 messages in 5 seconds** for each person. Then 429, with `Retry-After` in seconds and `retryAt`; that one wasn't sent.
 
+## The stills of live streams
+
+An app's first page shows a small picture of each live stream in my rooms. They're made by whoever shares, and only while someone looks:
+
+1. `GET /api/rooms/{room}/streams/{kind}/still?of=<the sharer's code>` is looking, for 30 seconds more. Ask every 10 to 15 seconds, while that page is open. 200 with the JPEG, 204 when none came yet, 304 when it's the one whose `ETag` came in `If-None-Match`, 404 when it isn't live.
+2. The sharer's app hears [`still.wanted`](events.md#every-event), with for how many `seconds` to send; again every 10 seconds at most while someone looks. It sends only a stream it's already sending: nothing starts by this.
+3. `PUT /api/rooms/{room}/streams/{kind}/still`, with `Content-Type: image/jpeg` and the JPEG itself as the body: up to 200 KB, 640 pixels on its longer side and 16 on its shorter, 10 a minute for each kind. 409 with `reason: "unwanted"` once nobody looks: stop sending, not sharing.
+4. `DELETE /api/stills` when the page closes: whoever sent only for me stops at once (`seconds: 0`).
+
+Only the newest is kept, in memory, and only with its stream. One over 30 seconds old isn't shown. No answer may be cached (`no-store`), and an app keeps them in memory only.
+
 ## The endpoints
 
 A map of the description; the shapes and errors are in [`openapi.json`](openapi.json). The test also checks this table lists the same endpoints.
@@ -118,7 +129,10 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `POST /api/rooms/{room}/video` | With a seat in it | A pass to its video, to connect within 2 minutes; with a microphone only if I may speak now |
 | `POST /api/rooms/{room}/streams` | With a seat in it | Starts my screen or camera there. Where only who shares may speak, LiveKit lets me by the time this answers, or shortly after when LiveKit is slow |
 | `POST /api/rooms/{room}/streams/{kind}/settings` | Its person | Changes my stream's quality and mode |
-| `PUT /api/rooms/{room}/streams/{kind}/cover` | Its person | Gives my stream its cover: 32 × 18 colours in base64 (204). It's all that members outside the room get of the stream |
+| `PUT /api/rooms/{room}/streams/{kind}/cover` | Its person | Gives my stream its cover: 32 × 18 colours in base64 (204). It's what the room looked at from outside shows of the stream |
+| `GET /api/rooms/{room}/streams/{kind}/still` | In the room | The newest small picture of `of`'s live stream ([stills](#the-stills-of-live-streams)); asking keeps them coming |
+| `PUT /api/rooms/{room}/streams/{kind}/still` | Its person | Gives my live stream its newest small picture, a JPEG, while someone looks (204) |
+| `DELETE /api/stills` | Members | I look at none any more (204) |
 | `POST /api/rooms/{room}/streams/{kind}/stop` | With a seat in it | Ends my stream of that kind |
 | `POST /api/rooms/{room}/messages` | With a seat in it | Writes to everyone in it ([the chat](#the-chat)): `text`, and an optional `mark`. 422 for a text that can't be sent, 429 past 5 in 5 seconds |
 | `PUT /api/rooms/{room}/watching` | In the room | What's on my stage |
