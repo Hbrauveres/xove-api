@@ -34,6 +34,7 @@ public class EventHub implements EventSink, SmartLifecycle {
 
     private static final String ROOM_CHANGED = XoveEvent.nameOf(XoveEvent.RoomChanged.class);
 
+    private static final String TIME_OUT_CHANGED = XoveEvent.nameOf(XoveEvent.TimeOutChanged.class);
     private static final Logger log = LoggerFactory.getLogger(EventHub.class);
 
     private final Snapshots snapshots;
@@ -132,6 +133,10 @@ public class EventHub implements EventSink, SmartLifecycle {
             roomChanged(json.readValue(event.data(), XoveEvent.RoomChanged.class));
             return;
         }
+        if (TIME_OUT_CHANGED.equals(event.type())) {
+            timeOutChanged(json.readValue(event.data(), XoveEvent.TimeOutChanged.class));
+            return;
+        }
         for (Tab tab : tabs) {
             if (tab.offer(event)) {
                 snapshot(tab);
@@ -142,18 +147,35 @@ public class EventHub implements EventSink, SmartLifecycle {
     /** Each of these people's tabs hears the room as it is now, to them; or that it's gone. */
     private void roomChanged(XoveEvent.RoomChanged change) {
         for (String person : change.people()) {
-            List<Tab> theirs = tabsOf(person).stream().filter(t -> t.program == Program.APP).toList();
+            List<Tab> theirs = appsOf(person);
             if (theirs.isEmpty()) {
                 continue;
             }
             var room = snapshots.room(person, change.room());
             tell(theirs, room.isPresent()
                     ? new XoveEvent.RoomUpdated(person, room.get())
-                    : new XoveEvent.RoomGone(person, change.room()));
+                    : new XoveEvent.RoomGone(person, change.room(),
+                            snapshots.ban(person, change.room()).orElse(null)));
             if (change.members() && room.isPresent()) {
                 tell(theirs, new XoveEvent.MembersChanged(person, change.room()));
             }
         }
+    }
+
+    /** This person's apps hear the time-out as it is now, or that there's none; nothing, out of the room. */
+    private void timeOutChanged(XoveEvent.TimeOutChanged change) {
+        List<Tab> theirs = appsOf(change.person());
+        if (theirs.isEmpty()) {
+            return;
+        }
+        snapshots.room(change.person(), change.room()).ifPresent(room -> {
+            tell(theirs, new XoveEvent.RoomUpdated(change.person(), room));
+            tell(theirs, XoveEvent.TimeOutUpdated.of(change.person(), room));
+        });
+    }
+
+    private List<Tab> appsOf(String person) {
+        return tabsOf(person).stream().filter(t -> t.program == Program.APP).toList();
     }
 
     private void tell(List<Tab> tabs, XoveEvent event) {

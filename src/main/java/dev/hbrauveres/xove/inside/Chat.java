@@ -44,10 +44,12 @@ class Chat {
     /**
      * @param mark their app's own word for this message, or null: the same one again is the same message
      * @throws NameRules.RuleBroken when the text can't be sent
+     * @throws TimedOutException    when they're timed out there
      * @throws TooFastException     when they sent too many just now
      */
     Receipt say(User me, String code, String typed, String mark) {
         String room = inside.seatedIn(me, code);
+        inside.mustNotBeTimedOut(me, room);
         String text = NameRules.message(typed);
         SentLately.Turn turn = sent.take(me.getCode(), room, mark);
         if (!turn.again()) {

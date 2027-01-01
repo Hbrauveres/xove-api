@@ -4,8 +4,10 @@ import dev.hbrauveres.xove.access.AccessService;
 import dev.hbrauveres.xove.auth.MeResponse;
 import dev.hbrauveres.xove.inside.LiveRooms;
 import dev.hbrauveres.xove.room.RoomSeats;
+import dev.hbrauveres.xove.rooms.Ban;
 import dev.hbrauveres.xove.rooms.RoomService;
 import dev.hbrauveres.xove.rooms.RoomView;
+import dev.hbrauveres.xove.rooms.Sanctions;
 import dev.hbrauveres.xove.stream.RoomViews;
 import dev.hbrauveres.xove.user.User;
 import dev.hbrauveres.xove.user.UserRepository;
@@ -28,9 +30,11 @@ public class SnapshotFactory implements Snapshots {
     private final AccessService access;
     private final RoomService myRooms;
     private final LiveRooms live;
+    private final Sanctions sanctions;
 
     public SnapshotFactory(UserRepository users, UserService userService, RoomSeats seats, RoomViews rooms,
-                           AccessService access, RoomService myRooms, LiveRooms live) {
+                           AccessService access, RoomService myRooms, LiveRooms live, Sanctions sanctions) {
+        this.sanctions = sanctions;
         this.live = live;
         this.myRooms = myRooms;
         this.users = users;
@@ -75,5 +79,10 @@ public class SnapshotFactory implements Snapshots {
     @Override
     public Optional<RoomView> room(String person, String room) {
         return myRooms.seenBy(person, room);
+    }
+
+    @Override
+    public Optional<Ban> ban(String person, String room) {
+        return sanctions.ban(room, person);
     }
 }

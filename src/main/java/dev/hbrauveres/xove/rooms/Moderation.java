@@ -1,0 +1,151 @@
+package dev.hbrauveres.xove.rooms;
+
+import dev.hbrauveres.xove.events.EventPublisher;
+import dev.hbrauveres.xove.events.XoveEvent;
+import dev.hbrauveres.xove.inside.LiveRooms;
+import dev.hbrauveres.xove.user.Codes;
+import dev.hbrauveres.xove.user.ImageAddress;
+import dev.hbrauveres.xove.user.NameRules;
+import dev.hbrauveres.xove.user.User;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * What a room's owner and moderators do about someone in it: disconnect, time out, ban (workspace #104,
+ * ADR-0164). Each holds the room first, as every change to who is in it does, so two at once take turns. A
+ * reason is for its person, and for the owner and the moderators: it's never logged, nor sent through Kafka.
+ */
+@Service
+public class Moderation {
+
+    static final Duration SHORTEST = Duration.ofMinutes(1);
+    /** A year, whichever it is. */
+    static final Duration LONGEST = Duration.ofDays(366);
+    /** For the way here, and a clock that isn't quite right: "1 minute from now" is less by the time it arrives. */
+    static final Duration LEEWAY = Duration.ofSeconds(30);
+
+    /** Who did it. */
+    public record By(String code, String name) {
+        static By of(String code, String name) {
+            return code == null ? null : new By(code, name);
+        }
+    }
+
+    /** Someone banned. {@code by} is null when they're no longer known, {@code reason} when none was given. */
+    public record BanView(String code, String name, String picture, By by, Instant at, String reason) {
+    }
+
+    /** Someone timed out, the same way. */
+    public record TimeOutView(String code, String name, String picture, By by, Instant at, String reason, Instant until) {
+    }
+
+    /** Both the newest first. */
+    public record SanctionsView(List<BanView> bans, List<TimeOutView> timeOuts) {
+    }
+
+    private final RoomService rooms;
+    private final RoomBanRepository bans;
+    private final RoomTimeOutRepository timeOuts;
+    private final TimeOutEnds ends;
+    private final LiveRooms live;
+    private final EventPublisher events;
+    private final Clock clock;
+
+    Moderation(RoomService rooms, RoomBanRepository bans, RoomTimeOutRepository timeOuts, TimeOutEnds ends,
+               LiveRooms live, EventPublisher events, Clock clock) {
+        this.rooms = rooms;
+        this.bans = bans;
+        this.timeOuts = timeOuts;
+        this.ends = ends;
+        this.live = live;
+        this.events = events;
+        this.clock = clock;
+    }
+
+    /** Out of the room now. Still a member: they may come back. Not being in it is fine. */
+    @Transactional
+    void disconnect(User me, String code, String person) {
+        RoomService.Acted on = rooms.actingOn(me, code, person, RoomAction.DISCONNECT);
+        RoomService.onceSaved(() -> live.disconnected(on.room().getCode(), on.person()));
+    }
+
+    /**
+     * They stay in the room, and only see and hear. It replaces one already there.
+     *
+     * @throws NameRules.RuleBroken for a time or a reason that can't be
+     */
+    @Transactional
+    void timeOut(User me, String code, String person, Instant until, String reason) {
+        RoomService.Acted on = rooms.actingOn(me, code, person, RoomAction.TIME_OUT);
+        Instant now = clock.instant();
+        if (until == null || until.isBefore(now.plus(SHORTEST).minus(LEEWAY))
+                || until.isAfter(now.plus(LONGEST).plus(LEEWAY))) {
+            throw new NameRules.RuleBroken("A time-out lasts from 1 minute to 1 year.");
+        }
+        timeOuts.saveAndFlush(new RoomTimeOut(on.room().getId(), on.member().getUserId(), me.getId(), now, until,
+                NameRules.reason(reason)));
+        RoomService.onceSaved(() -> {
+            live.timedOut(on.room().getCode(), on.person());
+            ends.at(on.room().getCode(), on.person(), until);
+        });
+        events.publish(new XoveEvent.TimeOutChanged(on.room().getCode(), on.person()));
+    }
+
+    /** Before its time. With none there, nothing happens. */
+    @Transactional
+    void endTimeOut(User me, String code, String person) {
+        RoomService.Acted on = rooms.actingOn(me, code, person, RoomAction.TIME_OUT);
+        rooms.endTimeOut(on.room(), on.member().getUserId(), on.person());
+    }
+
+    /**
+     * Out of the room and its members, with no way back in until unbanned. Someone banned already stays as they
+     * were told they are: with the first reason.
+     *
+     * @param messages also delete what they wrote there
+     */
+    @Transactional
+    void ban(User me, String code, String person, String reason, boolean messages) {
+        Room room = rooms.held(me, code, RoomAction.BAN);
+        boolean already = Codes.read(person).flatMap(rooms::person).filter(p -> rooms.isBanned(room, p)).isPresent();
+        if (!already) {
+            RoomService.Acted on = rooms.actingOn(me, code, person, RoomAction.BAN);
+            bans.saveAndFlush(new RoomBan(room.getId(), on.member().getUserId(), me.getId(), clock.instant(),
+                    NameRules.reason(reason)));
+            rooms.forgetAsk(room, on.member().getUserId());
+            rooms.takeOut(room, on.member(), on.person());
+        }
+        if (messages) {
+            String theirs = Codes.read(person).orElseThrow();
+            RoomService.onceSaved(() -> deleteMessagesOf(room.getCode(), theirs));
+        }
+    }
+
+    /** They may come in again, as anyone. They aren't a member by it. Not being banned is fine. */
+    @Transactional
+    void unban(User me, String code, String person) {
+        Room room = rooms.held(me, code, RoomAction.BAN);
+        Codes.read(person).flatMap(rooms::person).map(p -> new RoomMember.Key(room.getId(), p.getId()))
+                .flatMap(bans::findById).ifPresent(bans::delete);
+    }
+
+    @Transactional(readOnly = true)
+    SanctionsView of(User me, String code) {
+        Room room = rooms.seen(me, code, RoomAction.BAN);
+        return new SanctionsView(
+                bans.of(room.getId()).stream().map(row -> new BanView(row.code(), row.name(),
+                        ImageAddress.of(row.code(), "picture", row.pictureVersion()), By.of(row.byCode(), row.byName()),
+                        row.at(), row.reason())).toList(),
+                timeOuts.of(room.getId(), clock.instant()).stream().map(row -> new TimeOutView(row.code(), row.name(),
+                        ImageAddress.of(row.code(), "picture", row.pictureVersion()), By.of(row.byCode(), row.byName()),
+                        row.at(), row.reason(), row.until())).toList());
+    }
+
+    /** Nothing yet: the chat doesn't remember who wrote what. */
+    private void deleteMessagesOf(String room, String person) {
+    }
+}

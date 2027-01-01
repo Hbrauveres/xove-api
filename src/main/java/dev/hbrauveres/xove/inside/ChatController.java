@@ -46,6 +46,7 @@ public class ChatController {
                     + "(GET /api/events?for=app). It's kept nowhere. 5 in 5 seconds for each person.")
     @ApiResponse(responseCode = "200", description = "Sent: the message's own code, and when")
     @ApiResponse(responseCode = "400", description = "A mark that isn't written as it should be")
+    @ApiResponse(responseCode = "403", description = "I'm timed out in it: until says when it ends, and reason why")
     @ApiResponse(responseCode = "404", description = "Not a room of mine")
     @ApiResponse(responseCode = "409", description = "No seat in it")
     @ApiResponse(responseCode = "422", description = "A rule broken; the detail says which")

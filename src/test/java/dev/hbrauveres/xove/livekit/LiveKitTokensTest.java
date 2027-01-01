@@ -76,19 +76,29 @@ class LiveKitTokensTest {
 
     @Test
     void whoMayNotSpeakIsLetSendAllButAMicrophone() throws Exception {
-        String pass = tokens.create("K7Q4M2XP", "Ana", "xove-S0FA0001", Duration.ofMinutes(2), false);
+        String pass = tokens.create("K7Q4M2XP", "Ana", "xove-S0FA0001", Duration.ofMinutes(2), MaySend.NO_MICROPHONE);
 
         assertThat(SignedJWT.parse(pass).getJWTClaimsSet().getJSONObjectClaim("video").get("canPublishSources")).asList()
                 .containsExactly("screen_share", "screen_share_audio", "camera");
     }
 
+    /** An empty list alone would be every source, to LiveKit. */
+    @Test
+    void whoIsTimedOutStillJoinsAndSendsNothing() throws Exception {
+        String pass = tokens.create("K7Q4M2XP", "Ana", "xove-S0FA0001", Duration.ofMinutes(2), MaySend.NOTHING);
+
+        assertThat(SignedJWT.parse(pass).getJWTClaimsSet().getJSONObjectClaim("video"))
+                .containsEntry("canPublish", false).containsEntry("canPublishSources", List.of())
+                .containsEntry("canSubscribe", true).containsEntry("roomJoin", true);
+    }
+
     /** LiveKit replaces all of someone's rights with these: what they leave out would be lost, or gained. */
     @Test
     void theRightsOfSomeoneConnectedAreThoseOfTheirPass() {
-        assertThat(LiveKitTokens.permission(true)).isEqualTo(Map.of("canSubscribe", true, "canPublish", true,
+        assertThat(LiveKitTokens.permission(MaySend.EVERYTHING)).isEqualTo(Map.of("canSubscribe", true, "canPublish", true,
                 "canPublishSources", List.of("SCREEN_SHARE", "SCREEN_SHARE_AUDIO", "CAMERA", "MICROPHONE"),
                 "canPublishData", false, "canUpdateMetadata", false));
-        assertThat(LiveKitTokens.permission(false)).containsEntry("canPublishSources",
+        assertThat(LiveKitTokens.permission(MaySend.NO_MICROPHONE)).containsEntry("canPublishSources",
                 List.of("SCREEN_SHARE", "SCREEN_SHARE_AUDIO", "CAMERA"));
     }
 

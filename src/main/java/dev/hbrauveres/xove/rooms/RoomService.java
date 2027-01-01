@@ -46,9 +46,12 @@ public class RoomService {
     private final Codes codes;
     private final Clock clock;
     private final EventPublisher events;
+    private final Sanctions sanctions;
 
     RoomService(RoomRepository rooms, RoomMemberRepository members, RoomPictureRepository pictures,
-                RoomInviteRepository invites, RoomAskRepository asks, UserRepository users, LiveRooms live, Codes codes, Clock clock, EventPublisher events) {
+                RoomInviteRepository invites, RoomAskRepository asks, UserRepository users, LiveRooms live, Codes codes, Clock clock, EventPublisher events,
+                Sanctions sanctions) {
+        this.sanctions = sanctions;
         this.rooms = rooms;
         this.members = members;
         this.pictures = pictures;
@@ -70,13 +73,13 @@ public class RoomService {
         Map<UUID, Integer> waiting = lookedAfter.isEmpty() ? Map.of() : asks.howManyWaitIn(lookedAfter).stream()
                 .collect(Collectors.toMap(RoomAskRepository.Waiting::room, w -> (int) w.people()));
         return mine.stream().map(m -> viewOf(m.room(), m.role(), m.favorite(),
-                waiting.getOrDefault(m.room().getId(), 0))).toList();
+                waiting.getOrDefault(m.room().getId(), 0), m.timeOut(clock.instant()))).toList();
     }
 
     /** One room, as this person sees it now; empty when they aren't in it. */
     @Transactional(readOnly = true)
     public Optional<RoomView> seenBy(String person, String room) {
-        return members.roomOf(person, room).map(m -> viewOf(m.room(), m.role(), m.favorite()));
+        return members.roomOf(person, room).map(m -> viewOf(m.room(), m.role(), m.favorite(), m.timeOut(clock.instant())));
     }
 
     /** The room's code, or 404 for someone who isn't a member of it. */
@@ -100,7 +103,7 @@ public class RoomService {
         Room room = rooms.save(new Room(newCode(), NameRules.name(name), asking, clock.instant()));
         members.save(new RoomMember(room.getId(), me.getId(), Role.OWNER, clock.instant()));
         tell(room, List.of(me.getCode()), false);
-        return viewOf(room, Role.OWNER, false);
+        return viewOf(room, Role.OWNER, false, null);
     }
 
     /** What isn't given stays as it is. */
@@ -157,7 +160,7 @@ public class RoomService {
         Inside inside = holding(me, code, RoomAction.SEE);
         inside.me.favorite(on);
         tell(inside.room, List.of(me.getCode()), false);
-        return viewOf(inside.room, inside.me.getRole(), inside.me.isFavorite());
+        return viewOf(inside);
     }
 
     @Transactional(readOnly = true)
@@ -172,9 +175,13 @@ public class RoomService {
         }
         Inside inside = holding(me, code, RoomAction.GIVE_ROLES);
         RoomMember other = other(inside, person);
+        boolean raised = role == Role.MODERATOR && other.getRole() == Role.MEMBER;
         other.become(role);
         noInvitesUnless(role, inside.room, other.getUserId());
         members.flush();
+        if (raised) {
+            endTimeOut(inside.room, other.getUserId(), Codes.read(person).orElseThrow());
+        }
         tell(inside.room, peopleIn(inside.room), true);
         return membersOf(inside.room);
     }
@@ -196,8 +203,9 @@ public class RoomService {
         members.flush();
         next.become(Role.OWNER);
         members.flush();
+        endTimeOut(inside.room, next.getUserId(), Codes.read(person).orElseThrow());
         tell(inside.room, peopleIn(inside.room), true);
-        return viewOf(inside.room, inside.me.getRole(), inside.me.isFavorite());
+        return viewOf(inside);
     }
 
     /** For good. The owner can't: the room would have none. */
@@ -246,6 +254,8 @@ public class RoomService {
                         members.flush();
                         next.become(Role.OWNER);
                         members.flush();
+                        users.findById(next.getUserId())
+                                .ifPresent(owner -> endTimeOut(room, owner.getId(), owner.getCode()));
                         tell(room, and(peopleIn(room), gone.getCode()), true);
                         onceSaved(() -> live.noLongerMember(room.getCode(), gone.getCode()));
                     }, () -> delete(room));
@@ -299,6 +309,17 @@ public class RoomService {
         return members.existsById(new RoomMember.Key(room.getId(), person.getId()));
     }
 
+    boolean isBanned(Room room, User person) {
+        return sanctions.isBanned(room.getId(), person.getId());
+    }
+
+    /** Said to the person themselves, at every way in. */
+    void mustNotBeBanned(Room room, User person) {
+        if (isBanned(room, person)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You're banned from this room.");
+        }
+    }
+
     RoomPicture pictureOf(Room room) {
         return pictures.findById(room.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No picture"));
@@ -306,14 +327,22 @@ public class RoomService {
 
     /** Someone new in a room that's held: a Member. What they asked is answered by that. */
     RoomView comesIn(Room room, User person) {
+        if (isBanned(room, person)) {
+            // Each way in says it better before; this one is for a way that forgot to ask.
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "They're banned from this room.");
+        }
         forgetAsk(room, person);
         members.saveAndFlush(new RoomMember(room.getId(), person.getId(), Role.MEMBER, clock.instant()));
         tell(room, peopleIn(room), true);
-        return viewOf(room, Role.MEMBER, false);
+        return viewOf(room, Role.MEMBER, false, sanctions.timeOut(room.getId(), person.getId()).orElse(null));
     }
 
     private void forgetAsk(Room room, User person) {
-        asks.findById(new RoomMember.Key(room.getId(), person.getId())).ifPresent(asks::delete);
+        forgetAsk(room, person.getId());
+    }
+
+    void forgetAsk(Room room, UUID person) {
+        asks.findById(new RoomMember.Key(room.getId(), person)).ifPresent(asks::delete);
         asks.flush();
     }
 
@@ -328,7 +357,35 @@ public class RoomService {
         tell(room, lookingAfter(room), false);
     }
 
-    private void takeOut(Room room, RoomMember member, String person) {
+    // For moderation.
+
+    /** Someone in a room that's held, on whom I may do what I asked to. */
+    record Acted(Room room, RoomMember member, String person) {
+    }
+
+    /** 403 for a role that isn't enough, for oneself and for someone my role may not act on. */
+    Acted actingOn(User me, String code, String person, RoomAction action) {
+        Inside inside = holding(me, code, action);
+        String theirs = Codes.read(person).orElse("");
+        if (theirs.equals(me.getCode())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "That's you.");
+        }
+        RoomMember other = other(inside, person);
+        if (!RoomAction.mayActOn(inside.me.getRole(), other.getRole())) {
+            throw notAllowed();
+        }
+        return new Acted(inside.room, other, theirs);
+    }
+
+    /** With the room held. They're told, and may do again what the room allows; with none there, nothing. */
+    void endTimeOut(Room room, UUID user, String person) {
+        if (sanctions.endTimeOut(room.getId(), user)) {
+            onceSaved(() -> live.permit(room.getCode(), person));
+            events.publish(new XoveEvent.TimeOutChanged(room.getCode(), person));
+        }
+    }
+
+    void takeOut(Room room, RoomMember member, String person) {
         noInvitesUnless(null, room, member.getUserId());
         members.delete(member);
         members.flush();
@@ -349,7 +406,7 @@ public class RoomService {
     private RoomView changed(Inside inside) {
         members.flush();
         tell(inside.room, peopleIn(inside.room), false);
-        return viewOf(inside.room, inside.me.getRole(), inside.me.isFavorite());
+        return viewOf(inside);
     }
 
     /**
@@ -376,16 +433,21 @@ public class RoomService {
     private record Inside(Room room, RoomMember me) {
     }
 
-    private RoomView viewOf(Room room, Role role, boolean favorite) {
-        return viewOf(room, role, favorite, RoomAction.INVITE.allowedTo(role) ? asks.howManyWait(room.getId()) : 0);
+    private RoomView viewOf(Inside inside) {
+        return viewOf(inside.room, inside.me.getRole(), inside.me.isFavorite(),
+                sanctions.timeOut(inside.room.getId(), inside.me.getUserId()).orElse(null));
     }
 
-    private RoomView viewOf(Room room, Role role, boolean favorite, int waiting) {
-        return RoomView.of(room, role, favorite, waiting, live.outside(room.getCode()));
+    private RoomView viewOf(Room room, Role role, boolean favorite, TimeOut mine) {
+        return viewOf(room, role, favorite, RoomAction.INVITE.allowedTo(role) ? asks.howManyWait(room.getId()) : 0, mine);
+    }
+
+    private RoomView viewOf(Room room, Role role, boolean favorite, int waiting, TimeOut mine) {
+        return RoomView.of(room, role, favorite, waiting, live.outside(room.getCode()), mine);
     }
 
     /** What goes on inside a room is in memory, which no transaction takes back: only once it's saved. */
-    private static void onceSaved(Runnable then) {
+    static void onceSaved(Runnable then) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
@@ -408,7 +470,7 @@ public class RoomService {
         if (!action.allowedTo(mine.getRole())) {
             throw action == RoomAction.LEAVE
                     ? new ResponseStatusException(HttpStatus.CONFLICT, "Hand the room over or delete it first.")
-                    : new ResponseStatusException(HttpStatus.FORBIDDEN, "Your role in this room doesn't allow it.");
+                    : notAllowed();
         }
         return new Inside(room, mine);
     }
@@ -432,6 +494,10 @@ public class RoomService {
             code = codes.draw();
         }
         return code;
+    }
+
+    private static ResponseStatusException notAllowed() {
+        return new ResponseStatusException(HttpStatus.FORBIDDEN, "Your role in this room doesn't allow it.");
     }
 
     private static ResponseStatusException noRoom() {
