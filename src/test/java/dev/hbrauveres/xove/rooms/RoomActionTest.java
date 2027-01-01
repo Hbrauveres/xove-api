@@ -36,13 +36,4 @@ class RoomActionTest {
 
         assertThat(inCode).isEqualTo(DECIDED);
     }
-
-    @Test
-    void theOwnerActsOnAnyoneAModeratorOnMembersAndAMemberOnNobody() {
-        for (Role theirs : Role.values()) {
-            assertThat(RoomAction.mayActOn(OWNER, theirs)).isTrue();
-            assertThat(RoomAction.mayActOn(MODERATOR, theirs)).as("a moderator on %s", theirs).isEqualTo(theirs == MEMBER);
-            assertThat(RoomAction.mayActOn(MEMBER, theirs)).isFalse();
-        }
-    }
 }

@@ -44,7 +44,7 @@ public class ModerationController {
 
     record NewBan(
             @Schema(description = "Optional, up to 200 characters: shown to them") String reason,
-            @Schema(description = "Also delete what they wrote in the chat. Taken, and does nothing yet") Boolean messages) {
+            @Schema(description = "Also delete what they wrote in the chat, as far back as the API remembers") Boolean messages) {
     }
 
     @Operation(summary = "Put someone out of a room now: their seat or place, and their streams",

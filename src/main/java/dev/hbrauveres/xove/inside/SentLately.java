@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * What each person sent to a chat in the last minute, without a word of it: how fast they write, and which
@@ -41,6 +42,18 @@ final class SentLately {
         this.codes = codes;
     }
 
+    /** What this same request was let through as before; empty when it's new. Counts nothing. */
+    synchronized Optional<Turn> again(String person, String room, String mark) {
+        Instant end = clock.instant().minus(KEPT);
+        people.values().removeIf(theirs -> {
+            theirs.removeIf(sent -> !sent.at().isAfter(end));
+            return theirs.isEmpty();
+        });
+        return people.getOrDefault(person, List.of()).stream()
+                .filter(sent -> mark != null && mark.equals(sent.mark()) && room.equals(sent.room()))
+                .findFirst().map(sent -> new Turn(sent.message(), sent.at(), true));
+    }
+
     /**
      * One more from this person.
      *
@@ -49,16 +62,11 @@ final class SentLately {
      */
     synchronized Turn take(String person, String room, String mark) {
         Instant now = clock.instant();
-        people.values().removeIf(theirs -> {
-            theirs.removeIf(sent -> !sent.at().isAfter(now.minus(KEPT)));
-            return theirs.isEmpty();
-        });
-        List<Sent> theirs = people.getOrDefault(person, List.of());
-        for (Sent sent : theirs) {
-            if (mark != null && mark.equals(sent.mark()) && room.equals(sent.room())) {
-                return new Turn(sent.message(), sent.at(), true);
-            }
+        Optional<Turn> before = again(person, room, mark);
+        if (before.isPresent()) {
+            return before.get();
         }
+        List<Sent> theirs = people.getOrDefault(person, List.of());
         if (theirs.size() >= MOST) {
             Instant next = theirs.get(theirs.size() - MOST).at().plus(WITHIN);
             if (next.isAfter(now)) {

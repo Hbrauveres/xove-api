@@ -32,25 +32,37 @@ The answer then has `X-Xove-Moved`: when this person last went into or out of a 
 
 ## The chat
 
-`POST /api/rooms/{room}/messages` with `{ "text": "oi", "mark": "k3J9_xQ2" }` writes to everyone with a seat in the room. They get it as [`message.sent`](events.md#every-event), me too; the answer is the message's own code and when: `{ "message": "7QK2M4XP", "at": "…" }`. Nothing of it is kept, so there's nothing to read later.
+`POST /api/rooms/{room}/messages` with `{ "text": "oi", "mark": "k3J9_xQ2" }` writes to everyone with a seat in the room. They get it as [`message.sent`](events.md#every-event), me too; the answer is the message's own code and when: `{ "message": "7QK2M4XP", "at": "…" }`. There's nothing to read later: the API only [remembers a while](architecture.md#memory-and-the-database) how the last messages start, so that they can be answered, reacted to and deleted.
 
 - **The text** is 1 to 500 characters, as people see them, in up to 10 lines. Spaces around it go, runs of spaces become one, and so do empty lines in a row; what can't be seen (control and direction-changing characters) is taken out. Links, `<` and `>` are plain text: an app never reads it as markup.
 - **`mark`** is optional: my app's own random word for this message, 8 to 43 letters, digits, `-` or `_`. Only my own apps get it back. Sent again within a minute, to the same room, it's the same message: the same answer, and nobody is told twice. So a request with no answer can be made again.
 - **5 messages in 5 seconds** for each person. Then 429, with `Retry-After` in seconds and `retryAt`; that one wasn't sent.
+- **`answers`** is optional: the code of the message this one answers. `message.sent` then has `answers: { message, code, name, text }`: whose it was and its first 200 characters in one line, given by the API, never by the app. 422 when that message was deleted or is no longer known.
+
+**A reaction:** `PUT /api/rooms/{room}/messages/{message}/reactions` with `{ "emoji": "👍", "on": true }` adds mine, and `false` takes it away: 204, also when it was already so. Everyone in the room gets all the message's reactions as `message.reacted`.
+
+- **`emoji`** is exactly one: a flag, a skin tone, a family or a keycap is one; a digit, a letter or two emojis aren't (422). It comes back always written the same way, `❤` as `❤️`, so an app compares it with what the event says, not with what it sent.
+- **20 different ones** on a message at most (422), and **20 times in 10 seconds** for each person, then 429 as above. One that's refused doesn't count; one that was already so does.
+
+**Deleting:** `DELETE /api/rooms/{room}/messages/{message}`: 204, also when it was deleted already. Mine always; someone else's only for the room's owner, and for a Moderator when a Member wrote it (403 otherwise). Who is no longer in the room counts as a Member. Everyone in the room gets `message.deleted`.
+
+**Who is writing:** `PUT /api/rooms/{room}/typing` with `{ "on": true }` says that I'm writing, and `false` that I stopped: 204. Everyone else in the room gets `person.typing`, each time. An app says it again every few seconds while the person writes; sending the message ends it, with no `false` after it. 10 times in 10 seconds for each person, a count of its own, then 429 as above.
+
+**What the API no longer knows** answers 404 to a reaction or a deletion: a message older than the room's last 500 or than 12 hours, or from before the room emptied or the API restarted. A deleted one answers 404 to a reaction.
 
 ## Timing out, banning and disconnecting
 
 A room's owner may do these to anyone in it, a moderator only to members, and nobody to themselves: 403. Someone who isn't a member of the room is 404. None of them takes a seat.
 
 - **Disconnected** is out of the room now, and free to come back.
-- **Timed out** is in the room, seeing and hearing, and nothing else, for 1 minute to 1 year (a day more is taken for a leap year, and half a minute for the way here and clocks that disagree). What they send into the video is cut and their streams end at once. Writing and starting a stream answer 403, with why:
+- **Timed out** is in the room, seeing and hearing, and nothing else, for 1 minute to 1 year (a day more is taken for a leap year, and half a minute for the way here and clocks that disagree). What they send into the video is cut and their streams end at once. Writing, reacting, saying that I'm writing and starting a stream answer 403, with why; deleting a message of their own doesn't:
 
   ```json
   { "status": 403, "detail": "You're timed out in this room.", "until": "2027-01-02T21:00:00Z", "reason": "spoilers" }
   ```
 
   It ends by itself at `until`, and they may send again what the room's `voice` allows, with nothing to ask for. Going out, leaving for good and coming back with an invite, or a ban in between, doesn't end it sooner; a member made a moderator, or anyone made the owner, is no longer timed out. The list has only those who are members now.
-- **Banned** is out of the room and its members. An invite, the room's link and asking to join all answer 403, and their invites to it are revoked. Banning someone banned already changes nothing: the first reason stays. Unbanned, they're a stranger to the room, who can come in as anyone.
+- **Banned** is out of the room and its members. An invite, the room's link and asking to join all answer 403, and their invites to it are revoked. Banning someone banned already changes nothing: the first reason stays. With `messages: true`, everything of theirs that the chat still knows is deleted, and everyone in the room gets `message.deleted` for each; who bans needs no seat for it. Unbanned, they're a stranger to the room, who can come in as anyone.
 - **`reason`** is one line of up to 200 characters, or nothing. Only its person and the room's owner and moderators can read it.
 
 ## The endpoints
@@ -116,7 +128,7 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `PUT /api/rooms/{room}/members/{person}/time-out` | The same | They stay in the room, and can't write, speak or share until `until`; an optional `reason` they see (204). Replaces one already there. 422 for a time or a reason that can't be |
 | `DELETE /api/rooms/{room}/members/{person}/time-out` | The same | Ends it now; none there is fine (204) |
 | `GET /api/rooms/{room}/bans` | Its owner and moderators | Who is banned (`bans`) and which members are timed out (`timeOuts`), the newest first: each one's `code`, `name`, `picture`, who did it (`by`: `code` and `name`, or null), `at`, `reason` (or null) and, for a time-out, `until` |
-| `PUT /api/rooms/{room}/bans/{person}` | Its owner on anyone, a moderator on members | Out of the room and its members, with no way back in until unbanned (204): an optional `reason` they see, and `messages`, to delete what they wrote too, which is taken and does nothing yet |
+| `PUT /api/rooms/{room}/bans/{person}` | Its owner on anyone, a moderator on members | Out of the room and its members, with no way back in until unbanned (204): an optional `reason` they see, and `messages`, to delete what they wrote too |
 | `DELETE /api/rooms/{room}/bans/{person}` | Its owner and moderators | Unbans them: they may come in again, and aren't a member by it. Not being banned is fine (204) |
 | `POST /api/rooms/{room}/owner` | Its owner | Hands the room over to someone in it (`code`); I become a moderator |
 | `POST /api/rooms/{room}/leave` | In the room, but its owner | Leaves for good (204); 409 for the owner, who hands it over or deletes it first |
@@ -141,7 +153,10 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `POST /api/rooms/{room}/streams/{kind}/settings` | Its person | Changes my stream's quality and mode |
 | `PUT /api/rooms/{room}/streams/{kind}/cover` | Its person | Gives my stream its cover: 32 × 18 colours in base64 (204). It's all that members outside the room get of the stream |
 | `POST /api/rooms/{room}/streams/{kind}/stop` | With a seat in it | Ends my stream of that kind |
-| `POST /api/rooms/{room}/messages` | With a seat in it | Writes to everyone in it ([the chat](#the-chat)): `text`, and an optional `mark`. 422 for a text that can't be sent, 429 past 5 in 5 seconds, 403 while I'm timed out |
+| `POST /api/rooms/{room}/messages` | With a seat in it | Writes to everyone in it ([the chat](#the-chat)): `text`, and an optional `mark` and `answers`. 422 for a text that can't be sent or a message that can't be answered, 429 past 5 in 5 seconds, 403 while I'm timed out |
+| `PUT /api/rooms/{room}/messages/{message}/reactions` | With a seat in it | Adds or takes away my reaction (204): `emoji` and `on`. 404 for a message no longer known, 422 for anything but one emoji, 429 past 20 in 10 seconds, 403 while I'm timed out |
+| `DELETE /api/rooms/{room}/messages/{message}` | With a seat in it: who wrote it, its owner, or a moderator for a member's | Deletes a message (204). 404 for one no longer known |
+| `PUT /api/rooms/{room}/typing` | With a seat in it | Says that I'm writing, or stopped (204): `on`. 429 past 10 in 10 seconds, 403 while I'm timed out |
 | `PUT /api/rooms/{room}/watching` | In the room | What's on my stage |
 | `POST /api/livekit/token` | Members with a seat | A token to join the video room |
 | `POST /api/livekit/webhook` | LiveKit | The video room's events |

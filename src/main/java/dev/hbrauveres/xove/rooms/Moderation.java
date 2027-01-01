@@ -2,6 +2,7 @@ package dev.hbrauveres.xove.rooms;
 
 import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.events.XoveEvent;
+import dev.hbrauveres.xove.inside.Chat;
 import dev.hbrauveres.xove.inside.LiveRooms;
 import dev.hbrauveres.xove.user.Codes;
 import dev.hbrauveres.xove.user.ImageAddress;
@@ -52,16 +53,18 @@ public class Moderation {
     private final RoomTimeOutRepository timeOuts;
     private final TimeOutEnds ends;
     private final LiveRooms live;
+    private final Chat chat;
     private final EventPublisher events;
     private final Clock clock;
 
     Moderation(RoomService rooms, RoomBanRepository bans, RoomTimeOutRepository timeOuts, TimeOutEnds ends,
-               LiveRooms live, EventPublisher events, Clock clock) {
+               LiveRooms live, Chat chat, EventPublisher events, Clock clock) {
         this.rooms = rooms;
         this.bans = bans;
         this.timeOuts = timeOuts;
         this.ends = ends;
         this.live = live;
+        this.chat = chat;
         this.events = events;
         this.clock = clock;
     }
@@ -106,7 +109,7 @@ public class Moderation {
      * Out of the room and its members, with no way back in until unbanned. Someone banned already stays as they
      * were told they are: with the first reason.
      *
-     * @param messages also delete what they wrote there
+     * @param messages also delete what the chat remembers of what they wrote there
      */
     @Transactional
     void ban(User me, String code, String person, String reason, boolean messages) {
@@ -121,7 +124,8 @@ public class Moderation {
         }
         if (messages) {
             String theirs = Codes.read(person).orElseThrow();
-            RoomService.onceSaved(() -> deleteMessagesOf(room.getCode(), theirs));
+            // After they're out of their seat: nothing of theirs comes after it.
+            RoomService.onceSaved(() -> chat.deleteAllBy(room.getCode(), theirs));
         }
     }
 
@@ -143,9 +147,5 @@ public class Moderation {
                 timeOuts.of(room.getId(), clock.instant()).stream().map(row -> new TimeOutView(row.code(), row.name(),
                         ImageAddress.of(row.code(), "picture", row.pictureVersion()), By.of(row.byCode(), row.byName()),
                         row.at(), row.reason(), row.until())).toList());
-    }
-
-    /** Nothing yet: the chat doesn't remember who wrote what. */
-    private void deleteMessagesOf(String room, String person) {
     }
 }

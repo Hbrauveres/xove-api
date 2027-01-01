@@ -175,16 +175,20 @@ public final class NameRules {
 
     private static String safeCut(String name) {
         try {
-            var cut = new StringBuilder();
-            var graphemes = GRAPHEME.matcher(name);
-            int count = 0;
-            while (graphemes.find() && count++ < NAME_MAX) {
-                cut.append(graphemes.group());
-            }
-            return name(cut.toString());
+            return name(start(name, NAME_MAX));
         } catch (RuleBroken e) {
             return FALLBACK_NAME;
         }
+    }
+
+    /** The first characters of a text, as people see them: never half an emoji. */
+    public static String start(String text, int characters) {
+        var graphemes = GRAPHEME.matcher(text);
+        int end = 0;
+        for (int i = 0; i < characters && graphemes.find(); i++) {
+            end = graphemes.end();
+        }
+        return text.substring(0, end);
     }
 
     public static int length(String text) {

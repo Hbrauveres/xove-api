@@ -171,6 +171,7 @@ class TimeOutFlowTest {
     @Test
     void timedOutTheyStayAndSendNothingUntilItsTimeAlsoAcrossARestart() throws Exception {
         calls.post(bia, "/" + sofa + "/streams", SCREEN).andExpect(status().isOk());
+        String written = "/" + sofa + "/messages/" + write(bia);
 
         timeOut(NOW.plusSeconds(3600)).andExpect(status().isNoContent());
 
@@ -181,10 +182,13 @@ class TimeOutFlowTest {
         bias.waitFor("time-out.updated {\"room\":\"" + sofa + "\",\"until\":\"2027-01-02T21:00:00Z\",\"reason\":\"" + WHY + "\"}");
         for (ResultActions sent : new ResultActions[] {
                 calls.post(bia, "/" + sofa + "/messages", "{\"text\":\"oi\"}"),
+                calls.put(bia, written + "/reactions", "{\"emoji\":\"👍\",\"on\":true}"),
+                calls.put(bia, "/" + sofa + "/typing", "{\"on\":true}"),
                 calls.post(bia, "/" + sofa + "/streams", SCREEN)}) {
             sent.andExpect(status().isForbidden()).andExpect(jsonPath("$.until").value("2027-01-02T21:00:00Z"))
                     .andExpect(jsonPath("$.reason").value(WHY));
         }
+        calls.delete(bia, written).andExpect(status().isNoContent());
 
         calls.post(bia, "/" + sofa + "/exit", null).andExpect(status().isNoContent());
         calls.post(bia, "/" + sofa + "/enter", null).andExpect(status().isOk());
@@ -270,6 +274,30 @@ class TimeOutFlowTest {
         assertThat(Mockito.mockingDetails(events).getInvocations()).as("what goes through Kafka")
                 .noneMatch(told -> told.toString().contains(WHY));
         assertThat(log.getAll()).doesNotContain(WHY);
+    }
+
+    @Test
+    void aBanMayDeleteWhatTheyWroteAlsoByAModeratorWhoIsntThere() throws Exception {
+        calls.post(ana, "/" + sofa + "/enter", null).andExpect(status().isOk());
+        Heard anas = new Heard();
+        hub.open(ana.getCode(), Program.APP, anas);
+        String first = write(bia);
+        String second = write(bia);
+        String mine = write(ana);
+        User caio = people.in(sofa, "Caio", Role.MODERATOR, 0);
+
+        calls.put(caio, "/" + sofa + "/bans/" + bia.getCode(), "{\"messages\":true}").andExpect(status().isNoContent());
+
+        for (String message : List.of(first, second)) {
+            anas.waitFor("message.deleted {\"room\":\"" + sofa + "\",\"message\":\"" + message + "\"}");
+        }
+        calls.put(ana, "/" + sofa + "/messages/" + mine + "/reactions", "{\"emoji\":\"👍\",\"on\":true}")
+                .andExpect(status().isNoContent());
+    }
+
+    private String write(User who) throws Exception {
+        return JsonPath.read(calls.post(who, "/" + sofa + "/messages", "{\"text\":\"oi\"}").andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "$.message");
     }
 
     private ResultActions timeOut(Instant until) throws Exception {

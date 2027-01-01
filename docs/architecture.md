@@ -53,7 +53,7 @@ One package per part of the domain, under `dev.hbrauveres.xove`. Each holds its 
 | `livekit` | Tokens to join the video room, and LiveKit's webhooks | `LiveKitTokens`, `LiveKitController`, `VideoRooms` (each room's video: its pass, what someone may send, taking someone out), `MaySend`, `LiveKitWebhookVerifier`, `LiveKitWebhookController` |
 | `events` | The events: each page's event stream, its snapshot, publishing to and reading from Kafka, the room's comparison and deadlines ([Events](events.md)) | `XoveEvent`, `EventPublisher`, `EventListener`, `EventHub`, `EventsController`, `RoomEvents` |
 | `config` | Security, the app's settings, and the page that opens the desktop app | `SecurityConfig`, `XoveProperties`, `AppPage` |
-| `inside`, its chat | What people in a room write to each other, passed on to who has a seat there and kept nowhere | `Chat`, `ChatController`, `SentLately` (how fast, and what came twice) |
+| `inside`, its chat | What people in a room write to each other, passed on to who has a seat there and never saved; answers, reactions and deleting | `Chat`, `ChatController`, `SentLately` (how fast, and what came twice), `Remembered` (the last messages, a while), `Emoji` (what is exactly one) |
 
 **The rules are plain Java.** `RoomSeats`, `Streams` and `Watching` know nothing about Spring, HTTP or the database: the controllers translate requests into calls on them, and their `*Config` class creates one of each, `RoomSeats` and `Streams` with the app's clock (`ClockConfig`, UTC). Tests create them with a clock of their own and move time instead of waiting ([Testing](testing.md)).
 
@@ -142,7 +142,9 @@ sequenceDiagram
 
 **Who watches what:** each browser reports what's on its stage (`PUT /api/streams/watching`), once it has been still for a second, and again when an event shows the API lost it. The seated hear everyone's as events, for the people panel.
 
-**The chat** of a room people create keeps nothing: a message goes to the open apps of whoever has a seat at that moment, and is gone. It's in no table, no log, and not in Kafka ([Events](events.md#inside-the-api)). Each message has a code of its own, drawn when it's sent.
+**The chat** of a room people create saves nothing: a message goes to the open apps of whoever has a seat at that moment. It's in no table, no log, and not in Kafka ([Events](events.md#inside-the-api)). Each message has a code of its own, drawn when it's sent.
+
+So that a message can be answered, reacted to and deleted, the API remembers a little of each room's last 500 (`Remembered`): the code, who wrote it, its first 200 characters and its reactions. In memory only, for at most 12 hours, and never after the last seat in the room is given up. A deleted message's words and reactions go at once; only whose it was stays, so that deleting it twice is fine. Each change is made with the room's seats held (`RoomSeats.whileSeated`) and put in line to be told in the same step, so nobody without a seat changes anything and a room that emptied never starts remembering again by a late request.
 
 Where this state lives, and what a restart does to it: [Memory and the database](#memory-and-the-database).
 
@@ -194,7 +196,7 @@ A room's owner chooses its `voice`: `everyone` with a seat, `streams` (only some
 | --- | --- | --- |
 | **PostgreSQL** | Users, their status, codes and profiles, images, access requests, sessions, the rooms people create with their members, bans and time-outs | It must survive restarts and deploys: who's a member, who's signed in, who they say they are |
 | **Kafka** | The events of the last hour | They only carry changes between the API's parts; nothing reads them later, so the broker keeps no volume |
-| **The API's memory** | Seats and the queue (`RoomSeats`), when each person last chose where to be (`Moves`), live streams (`Streams`), who watches what (`Watching`), for today's room and for each room people went into (`LiveRooms`), all by code; the names and pictures of who came in (`PeopleDirectory`); the searches of the last minute (`SearchLimit`); when each person wrote to a chat in the last minute, without the text (`SentLately`); the open event streams (`EventHub`) | It changes every second, means something only while people are connected, and there is one API instance for a handful of people: nothing worth writing down |
+| **The API's memory** | Seats and the queue (`RoomSeats`), when each person last chose where to be (`Moves`), live streams (`Streams`), who watches what (`Watching`), for today's room and for each room people went into (`LiveRooms`), all by code; the names and pictures of who came in (`PeopleDirectory`); the searches of the last minute (`SearchLimit`); when each person wrote to a chat in the last minute, without the text (`SentLately`), and how often they reacted, or said they're writing, in the last 10 seconds; of each room's last messages, how they start and their reactions, for at most 12 hours (`Remembered`); the open event streams (`EventHub`) | It changes every second, means something only while people are connected, and there is one API instance for a handful of people: nothing worth writing down |
 
 **What a restart loses.** A new version of the API (every API deploy, never a web deploy) starts with an empty room. The old one closes every event stream as it stops; the pages open theirs again on the new one and bring the room back on their own:
 - each room page whose snapshot shows no seat asks for it again, sending its LiveKit connection: LiveKit doesn't report that connection joining again, so this confirms the seat;

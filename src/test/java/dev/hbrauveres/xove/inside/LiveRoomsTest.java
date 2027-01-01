@@ -391,6 +391,22 @@ class LiveRoomsTest {
     }
 
     @Test
+    void itSaysWhichRoomEmptied() {
+        List<String> emptied = new CopyOnWriteArrayList<>();
+        rooms.whenEmpty(emptied::add);
+        go(ANA, SOFA);
+        go(BIA, SOFA);
+        go(CAU, GAMES);
+
+        go(ANA, GAMES);
+        assertThat(emptied).isEmpty();
+        rooms.exit(SOFA, BIA);
+        assertThat(emptied).containsExactly(SOFA);
+        rooms.close(GAMES);
+        assertThat(emptied).as("deleted").containsExactly(SOFA, GAMES);
+    }
+
+    @Test
     void whoIsPutOutLosesSeatStreamsAndVideoHearsItWasntTheirsAndMayComeBack() {
         go(ANA, SOFA);
         share(ANA, SOFA);

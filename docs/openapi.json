@@ -3569,7 +3569,7 @@
     },
     "/api/rooms/{room}/messages" : {
       "post" : {
-        "description" : "With a seat in it. Whoever has a seat there now, me too, gets it as message.sent (GET /api/events?for=app). It's kept nowhere. 5 in 5 seconds for each person.",
+        "description" : "With a seat in it. Whoever has a seat there now, me too, gets it as message.sent (GET /api/events?for=app). No app can read it later. 5 in 5 seconds for each person.",
         "operationId" : "say",
         "parameters" : [ {
           "in" : "path",
@@ -3651,7 +3651,7 @@
                 }
               }
             },
-            "description" : "A rule broken; the detail says which"
+            "description" : "A rule broken, or what it answers is gone; the detail says which"
           },
           "429" : {
             "content" : {
@@ -3668,6 +3668,160 @@
           "session" : [ ]
         } ],
         "summary" : "Write to everyone in a room",
+        "tags" : [ "chat-controller" ]
+      }
+    },
+    "/api/rooms/{room}/messages/{message}" : {
+      "delete" : {
+        "description" : "With a seat in its room: mine; anyone's for its owner; a Member's for a Moderator. Everyone there is told with message.deleted.",
+        "operationId" : "deleteMessage",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "message",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Deleted, or already so"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or my role doesn't allow it"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine, or a message no longer known"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "No seat in it"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Delete a message",
+        "tags" : [ "chat-controller" ]
+      }
+    },
+    "/api/rooms/{room}/messages/{message}/reactions" : {
+      "put" : {
+        "description" : "With a seat in its room. Everyone there gets all its reactions as message.reacted. Up to 20 different ones on a message. 20 times in 10 seconds for each person.",
+        "operationId" : "react",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "message",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MyReaction"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "Done, or already so"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "It doesn't say whether to add it or take it away"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "I'm timed out in it: until says when it ends, and reason why"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine, or a message that's deleted or no longer known"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "No seat in it"
+          },
+          "422" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not one emoji, or too many different ones; the detail says which"
+          },
+          "429" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Too many at once: Retry-After and retryAt say when again"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Add or take away my reaction to a message",
         "tags" : [ "chat-controller" ]
       }
     },
@@ -4316,6 +4470,86 @@
         } ],
         "summary" : "End my stream of that kind in a room; nothing to stop is fine",
         "tags" : [ "inside-controller" ]
+      }
+    },
+    "/api/rooms/{room}/typing" : {
+      "put" : {
+        "description" : "With a seat in it. Everyone else there is told with person.typing, each time. Sending a message needs no false after it. 10 times in 10 seconds for each person.",
+        "operationId" : "typing",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Typing"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "Done"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "It doesn't say which"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "I'm timed out in it: until says when it ends, and reason why"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "No seat in it"
+          },
+          "429" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Too many at once: Retry-After and retryAt say when again"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Say that I'm writing in a room, or stopped",
+        "tags" : [ "chat-controller" ]
       }
     },
     "/api/rooms/{room}/video" : {
@@ -5229,6 +5463,19 @@
           }
         }
       },
+      "MyReaction" : {
+        "type" : "object",
+        "properties" : {
+          "emoji" : {
+            "type" : "string",
+            "description" : "Exactly one emoji"
+          },
+          "on" : {
+            "type" : "boolean",
+            "description" : "true adds it, false takes it away"
+          }
+        }
+      },
       "NewAccessRequest" : {
         "type" : "object",
         "properties" : {
@@ -5248,7 +5495,7 @@
         "properties" : {
           "messages" : {
             "type" : "boolean",
-            "description" : "Also delete what they wrote in the chat. Taken, and does nothing yet"
+            "description" : "Also delete what they wrote in the chat, as far back as the API remembers"
           },
           "reason" : {
             "type" : "string",
@@ -5288,6 +5535,10 @@
       "NewMessage" : {
         "type" : "object",
         "properties" : {
+          "answers" : {
+            "type" : "string",
+            "description" : "Optional: the code of the message this one answers"
+          },
           "mark" : {
             "type" : "string",
             "description" : "Optional: my app's own random word for this message, 8 to 43 letters, digits, - or _. My apps get it back with the message; sent again within a minute, it's the same message"
@@ -5851,6 +6102,15 @@
           "until" : {
             "type" : "string",
             "format" : "date-time"
+          }
+        }
+      },
+      "Typing" : {
+        "type" : "object",
+        "properties" : {
+          "on" : {
+            "type" : "boolean",
+            "description" : "true while I write, again every few seconds; false when I stop without sending"
           }
         }
       },
