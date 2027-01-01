@@ -16,6 +16,7 @@ import dev.hbrauveres.xove.stream.InsideRoom;
 import dev.hbrauveres.xove.stream.OutsideView;
 import dev.hbrauveres.xove.stream.RoomViews;
 import dev.hbrauveres.xove.stream.Streams;
+import dev.hbrauveres.xove.stream.WasLive;
 import dev.hbrauveres.xove.stream.Watching;
 import dev.hbrauveres.xove.stream.WhoIsIn;
 import dev.hbrauveres.xove.user.PeopleDirectory;
@@ -27,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Component;
@@ -67,6 +69,7 @@ public class LiveRooms implements RoomPresence {
     private final Set<String> here = new HashSet<>();
     /** Which requests are too old to be done. */
     private final Moves moves;
+    private volatile WasLive wasLive = (room, person, since) -> { };
 
     public LiveRooms(XoveProperties properties, Clock clock, PeopleDirectory people, EventPublisher publisher,
                      @Qualifier("eventsScheduler") TaskScheduler scheduler, VideoRooms video, RoomViews views,
@@ -80,6 +83,12 @@ public class LiveRooms implements RoomPresence {
         this.views = views;
         this.voices = voices;
         this.moves = new Moves(clock);
+    }
+
+    /** Who keeps when people were live; until it's given, nobody does. */
+    @Autowired
+    void tellWhoWasLive(WasLive to) {
+        wasLive = to;
     }
 
     /**
@@ -349,7 +358,7 @@ public class LiveRooms implements RoomPresence {
         Watching watching = new Watching();
         OneRoomEvents events = new OneRoomEvents(room, seats, streams, watching, people, publisher, scheduler,
                 this, moves::all, person -> video.takeOut(room, person, () -> isInside(room, person)),
-                person -> permit(room, person));
+                person -> permit(room, person), (code, person, since) -> wasLive.in(code, person, since));
         return new InsideRoom(seats, streams, watching, events::changed);
     }
 }

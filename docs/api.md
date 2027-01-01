@@ -38,6 +38,23 @@ The answer then has `X-Xove-Moved`: when this person last went into or out of a 
 - **`mark`** is optional: my app's own random word for this message, 8 to 43 letters, digits, `-` or `_`. Only my own apps get it back. Sent again within a minute, to the same room, it's the same message: the same answer, and nobody is told twice. So a request with no answer can be made again.
 - **5 messages in 5 seconds** for each person. Then 429, with `Retry-After` in seconds and `retryAt`; that one wasn't sent.
 
+## Earlier
+
+`GET /api/earlier` is who was live and who joined lately in my rooms, all together, the newest first:
+
+```json
+{ "entries": [ { "room": "7QK2M4XP", "code": "K7Q4M2XP", "name": "Nina", "picture": null,
+                 "what": "live", "from": "…", "at": "…" } ],
+  "next": "1767301320000000_7QK2M4XP_K7Q4M2XP_live" }
+```
+
+- **`what`** is `live` (from `from` until `at`; a screen and a camera together are one) or `joined` (at `at`, with no `from`). `room` and `code` are the room's and the person's codes; the name and picture are the person's now.
+- **30 at a time.** `next` goes back as it came, `?before=<next>`, for the following page; null on the last one.
+- **Of the last 14 days**, and of each room at most its last 200 times live.
+- **Since I came into each room**, and only of who is in it now. Someone already live when I came in has `from` at that moment.
+- **Live again within 10 minutes** is the same entry, with another `at`.
+- **When it changes**, [`earlier.changed`](events.md#every-event) says so, and `members.changed` when someone joined or went: ask again.
+
 ## The endpoints
 
 A map of the description; the shapes and errors are in [`openapi.json`](openapi.json). The test also checks this table lists the same endpoints.
@@ -87,6 +104,7 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `POST /api/streams/{kind}/stop` | Members | Ends my stream of that kind |
 | `PUT /api/streams/watching` | Members | What's on my stage |
 | `GET /api/rooms` | Members | The rooms I'm in, with my role in each, whether it's a favorite of mine, whether people can ask to join, who may speak in it (`voice`: `everyone`, `streams` or `nobody`), how many people are in it now and who (`here`: `code`, `name`, `picture`), whether someone is live and each stream (`streams`: its person's `code`, and `kind`), its `description` (or null) and, for its owner and moderators, how many wait to be let in (`asks`) |
+| `GET /api/earlier` | Members | Who was live and who joined lately in my rooms ([Earlier](#earlier)); `before` asks for the next page |
 | `POST /api/rooms` | Members | Creates a room (201): `name`, by a person's name's rules, and `asking`. I'm its owner, and everyone may speak in it |
 | `PUT /api/rooms/{room}` | Its owner | Changes the `name`, the `description` (one line, up to 80 characters; an empty one removes it), whether people can ask to join (`asking`), or who may speak (`voice`); what's left out stays. Another `voice` counts at once for everyone inside ([who may speak](architecture.md#who-may-speak)). 400 for a `voice` that isn't one of the three |
 | `DELETE /api/rooms/{room}` | Its owner | Deletes it, for everyone in it (204) |
