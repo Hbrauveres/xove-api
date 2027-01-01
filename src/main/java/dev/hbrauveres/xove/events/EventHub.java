@@ -64,18 +64,40 @@ public class EventHub implements EventSink, SmartLifecycle {
 
     /** The same, for a page or for the desktop app: together, at most {@link #MAX_TABS} per person. */
     public Tab open(String code, Program program, TabOutput out) {
+        return open(code, program, null, out);
+    }
+
+    /**
+     * The same, for one run of a program: the stream this run had open before is replaced, as its
+     * connection is dead even when nobody noticed yet (the computer slept, the network changed). In one
+     * step, so that the old one is never counted beside the new one, and the person never stops being here.
+     *
+     * @param run the run's random word, or null to replace nothing
+     */
+    public Tab open(String code, Program program, String run, TabOutput out) {
         Tab tab;
+        Tab replaced;
         boolean first;
         synchronized (this) {
+            first = tabs.stream().noneMatch(t -> t.code.equals(code) && t.program == program);
+            replaced = run == null ? null : tabs.stream()
+                    .filter(t -> t.code.equals(code) && t.program == program && run.equals(t.run))
+                    .findFirst().orElse(null);
+            if (replaced != null) {
+                tabs.remove(replaced);
+            }
             long open = tabs.stream().filter(t -> t.code.equals(code)).count();
             if (open >= MAX_TABS) {
                 throw new TooManyTabsException();
             }
-            first = tabs.stream().noneMatch(t -> t.code.equals(code) && t.program == program);
             Tab[] self = new Tab[1];
-            tab = new Tab(code, program, out, json, () -> closed(self[0]));
+            tab = new Tab(code, program, run, out, json, () -> closed(self[0]));
             self[0] = tab;
             tabs.add(tab);
+        }
+        if (replaced != null) {
+            // On its own thread: a write stuck on the dead connection holds it, and the new one can't wait for that.
+            Thread.ofPlatform().daemon().name("xove-replaced-stream").start(replaced::close);
         }
         if (first) {
             presenceOf(program).forEach(p -> p.connected(code));

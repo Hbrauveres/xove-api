@@ -12,9 +12,16 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import tools.jackson.databind.json.JsonMapper;
@@ -25,6 +32,8 @@ class EventHubTest {
     static final String ANA = "ANA00000";
     static final String BIA = "BIA00000";
     static final String CAU = "CAU00000";
+    /** One run of an app. */
+    static final String RUN = "k3J9-_aQ";
 
     final JsonMapper json = JsonMapper.builder().findAndAddModules().build();
     final Map<String, Snapshot> people = new HashMap<>();
@@ -57,6 +66,24 @@ class EventHubTest {
 
         List<String> names() {
             return lines.stream().map(l -> l.split(" ", 2)[0]).toList();
+        }
+    }
+
+    /** A stream whose end can be waited for: a replaced one ends on a thread of its own. */
+    static class Ending implements TabOutput {
+        final CompletableFuture<Void> ended = new CompletableFuture<>();
+
+        @Override
+        public void event(String name, String data) {
+        }
+
+        @Override
+        public void comment(String text) {
+        }
+
+        @Override
+        public void close() {
+            ended.complete(null);
         }
     }
 
@@ -201,6 +228,119 @@ class EventHubTest {
 
         assertThatThrownBy(() -> open(ANA)).isInstanceOf(TooManyTabsException.class);
         open(BIA);
+    }
+
+    @Test
+    void aRunsNewStreamReplacesItsOldOneWithoutLeaving() throws Exception {
+        Ending old = new Ending();
+        Tab dead = hub.open(ANA, Program.WEB, RUN, old);
+        Written back = new Written();
+        hub.open(ANA, Program.WEB, RUN, back);
+
+        old.ended.get(10, TimeUnit.SECONDS);
+        // Its connection ends after that, and the API hears of it late.
+        hub.closed(dead);
+        hub.deliver(event("stream.ended", Audience.members(), "{}"));
+
+        assertThat(back.names()).containsExactly("snapshot", "stream.ended");
+        assertThat(hub.open()).isEqualTo(1);
+        assertThat(presence).containsExactly("+" + ANA);
+    }
+
+    @Test
+    void aRunThatReconnectsIsNeverOneTooMany() {
+        for (int i = 0; i < EventHub.MAX_TABS - 1; i++) {
+            open(ANA);
+        }
+        for (int i = 0; i < EventHub.MAX_TABS + 1; i++) {
+            hub.open(ANA, Program.WEB, RUN, new Written());
+        }
+
+        assertThat(hub.open()).isEqualTo(EventHub.MAX_TABS);
+        assertThatThrownBy(() -> open(ANA)).isInstanceOf(TooManyTabsException.class);
+        assertThatThrownBy(() -> hub.open(ANA, Program.WEB, "another-run", new Written()))
+                .isInstanceOf(TooManyTabsException.class);
+    }
+
+    @Test
+    void anotherPersonsSameWordReplacesNothing() {
+        hub.open(ANA, Program.WEB, RUN, new Written());
+        hub.open(BIA, Program.WEB, RUN, new Written());
+
+        assertThat(hub.open()).isEqualTo(2);
+        assertThat(presence).containsExactly("+" + ANA, "+" + BIA);
+    }
+
+    @Test
+    void anotherRunAStreamWithoutAWordAndTheOtherProgramAreLeftOpen() {
+        open(ANA);
+        hub.open(ANA, Program.WEB, "another-run", new Written());
+        hub.open(ANA, Program.WEB, RUN, new Written());
+        hub.open(ANA, Program.APP, RUN, new Written());
+
+        assertThat(hub.open()).isEqualTo(4);
+    }
+
+    @Test
+    void manyOfOneRunAtOnceLeaveOne() throws Exception {
+        int many = 20;
+        CyclicBarrier together = new CyclicBarrier(many);
+        List<Ending> outs = new ArrayList<>();
+        List<Future<Tab>> opened = new ArrayList<>();
+        try (var threads = Executors.newFixedThreadPool(many)) {
+            for (int i = 0; i < many; i++) {
+                Ending out = new Ending();
+                outs.add(out);
+                opened.add(threads.submit(() -> {
+                    together.await(10, TimeUnit.SECONDS);
+                    return hub.open(ANA, Program.WEB, RUN, out);
+                }));
+            }
+            for (Future<Tab> one : opened) {
+                one.get(10, TimeUnit.SECONDS);
+            }
+        }
+
+        assertThat(hub.open()).isEqualTo(1);
+        assertThat(presence).containsExactly("+" + ANA);
+        // Every other one ends.
+        CountDownLatch others = new CountDownLatch(many - 1);
+        outs.forEach(out -> out.ended.thenRun(others::countDown));
+        assertThat(others.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(outs.stream().filter(out -> !out.ended.isDone())).hasSize(1);
+    }
+
+    @Test
+    @Timeout(20)
+    void aWriteStuckOnTheDeadStreamDoesntHoldTheNewOne() throws Exception {
+        CountDownLatch stuck = new CountDownLatch(1);
+        CountDownLatch letGo = new CountDownLatch(1);
+        Ending old = new Ending() {
+            @Override
+            public void comment(String text) {
+                stuck.countDown();
+                try {
+                    letGo.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        };
+        hub.open(ANA, Program.WEB, RUN, old);
+        Thread beating = Thread.ofPlatform().daemon().start(hub::beat);
+        try {
+            stuck.await();
+
+            Written back = new Written();
+            hub.open(ANA, Program.WEB, RUN, back);
+
+            assertThat(back.names()).containsExactly("snapshot");
+            assertThat(old.ended).isNotDone();
+        } finally {
+            letGo.countDown();
+        }
+        old.ended.get(10, TimeUnit.SECONDS);
+        beating.join();
     }
 
     @Test

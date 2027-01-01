@@ -165,7 +165,7 @@ To join the video room, a browser needs a token the API signs (`LiveKitTokens`),
 - **What goes on in a room people created reaches only the apps of those with a seat in it**; its other members hear how many people are in, whether someone is live, and that something else seen from outside changed. Nobody else hears anything. `TabTest`, `InsideFlowTest`.
 - **From outside, a room's members can ask who is in it and since when, what each one shares, how many wait, and each stream's cover** (`GET /api/rooms/{room}/outside`): nothing that leads to the video, and 404 for everyone else, as for a room that doesn't exist. A cover is 32 × 18 colours, exactly 1,728 bytes, in which no text or face can be read; only the person who shares can set it, and it's gone with the stream. `OutsideTest`, `CoverTest`.
 - **What someone may see changing** (let in, removed, a seat gained or lost) sends them a fresh snapshot; a removed member's streams are closed.
-- **Signed in only, 5 tabs at most** per person (429 past that), so one person can't hold the API's streams open by the hundred.
+- **Signed in only, 5 tabs at most** per person (429 past that), so one person can't hold the API's streams open by the hundred. A stream that says its app's run (`run`) replaces only that same person's: another person's word, even the same, closes nothing. `EventHubTest.anotherPersonsSameWordReplacesNothing`.
 - **Codes, never ids,** on the stream as everywhere: `NoIdsLeaveTheApiTest.theEventStreamUsesCodes`.
 
 ## Around the API

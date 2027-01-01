@@ -18,6 +18,8 @@ import dev.hbrauveres.xove.user.UserStatus;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -25,6 +27,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
@@ -129,6 +132,39 @@ class EventsControllerTest {
         mvc.perform(get("/api/events").accept(MediaType.TEXT_EVENT_STREAM)
                         .with(oidcLogin().idToken(t -> t.subject("sub-ana"))))
                 .andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void aRunOfTheAppThatReconnectsIsNeverRefused() throws Exception {
+        for (int i = 0; i < EventHub.MAX_TABS + 1; i++) {
+            mvc.perform(ofTheApp("sub-ana", "k3J9-_aQ")).andExpect(request().asyncStarted());
+        }
+
+        assertThat(hub.open()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "short12", "has space", "line\nbreak1", "nãoéletra"})
+    void aRunNotWrittenAsItShouldBeGets400(String run) throws Exception {
+        mvc.perform(ofTheApp("sub-ana", run)).andExpect(status().isBadRequest());
+        mvc.perform(ofTheApp("sub-ana", "a".repeat(44))).andExpect(status().isBadRequest());
+
+        assertThat(hub.open()).isZero();
+    }
+
+    @Test
+    void signedOutARunClosesNothing() throws Exception {
+        mvc.perform(ofTheApp("sub-ana", "k3J9-_aQ")).andExpect(request().asyncStarted());
+
+        mvc.perform(get("/api/events").param("for", "app").param("run", "k3J9-_aQ").accept(MediaType.TEXT_EVENT_STREAM))
+                .andExpect(status().isUnauthorized());
+
+        assertThat(hub.open()).isEqualTo(1);
+    }
+
+    private static MockHttpServletRequestBuilder ofTheApp(String subject, String run) {
+        return get("/api/events").param("for", "app").param("run", run).accept(MediaType.TEXT_EVENT_STREAM)
+                .with(oidcLogin().idToken(t -> t.subject(subject)));
     }
 
     private MockHttpServletResponse open(String subject) throws Exception {

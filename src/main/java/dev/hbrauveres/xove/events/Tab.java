@@ -17,6 +17,8 @@ final class Tab {
 
     final String code;
     final Program program;
+    /** The random word of the app's run that opened it, or null: with it, a newer stream takes its place. */
+    final String run;
     private final TabOutput out;
     private final JsonMapper json;
     private final Runnable onBroken;
@@ -32,8 +34,13 @@ final class Tab {
     private final Set<String> rooms = new HashSet<>();
 
     Tab(String code, Program program, TabOutput out, JsonMapper json, Runnable onBroken) {
+        this(code, program, null, out, json, onBroken);
+    }
+
+    Tab(String code, Program program, String run, TabOutput out, JsonMapper json, Runnable onBroken) {
         this.code = code;
         this.program = program;
+        this.run = run;
         this.out = out;
         this.json = json;
         this.onBroken = onBroken;

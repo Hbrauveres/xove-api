@@ -43,7 +43,7 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `POST /api/auth/logout` | Signed in | Ends the session; 204 |
 | `GET /api/me` | Signed in | Who I am (with my banner, as a profile sends it), and the CSRF cookie; `confirm`: "Is this you?" comes before going in (right after a Google sign-in of an account that already existed, or after 3 days or more away); `setUp`: a member still has "Set up your profile" to do. Each call counts as a visit |
 | `POST /api/me/confirm` | Signed in | "Continue as …": go in without "Is this you?", until the next sign-in or long absence. 204 |
-| `GET /api/events` | Signed in | My tab's event stream (`text/event-stream`): a snapshot, then every change I may see ([events](events.md)); 429 past 5 open tabs. `?for=app` is the desktop app's, with the rooms people create |
+| `GET /api/events` | Signed in | My tab's event stream (`text/event-stream`): a snapshot, then every change I may see ([events](events.md)); 429 past 5 open tabs. `?for=app` is the desktop app's, with the rooms people create; `?run=` replaces the stream the same run of the app had open |
 | `GET /i/{code}`, `GET /r/{code}` | Anyone | Pages, not calls: an invite's link and a room's own. They open the desktop app at that code, and never say if it exists; 404 only for what isn't written like a code |
 | `POST /api/access-requests` | Signed in, not a member | Asks for access, with an optional message and a room's invite (`invite`): let in, they're in that room too. 404 or 410 when the invite can't be used, and 429 after too many that don't exist |
 | `GET /api/admin/access-requests` | Admins | The requests waiting |

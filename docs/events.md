@@ -12,6 +12,8 @@ How the API tells the open pages what changed, the moment it changes, with no pa
 
 A page opens it once and keeps it; when it drops, the browser opens it again and gets a fresh snapshot, so nothing missed matters. At most **5 tabs per person**: a sixth gets `429`.
 
+**One stream per run of an app.** A computer that slept or changed networks leaves its stream dead, and the API can take minutes to notice; an app that reconnects meanwhile would count its own dead ones. So a stream can say whose it is: `?run=<word>`, a random word the app made when it opened (8 to 43 letters, digits, `-` or `_`; the same one as in [`X-Xove-Move`](api.md#requests-that-arrive-late) will do; anything else gets `400`). It **replaces** the one the same person has open with the same word: the old one ends and is never counted beside it, and the person never stops being here. The same word on another person's stream, or on the web's and the app's, has nothing to do with it. An app keeps the word until it closes, and has one stream at a time with it. Without `run`, nothing is replaced.
+
 **Being here is having it open.** A person with a stream open keeps their seat or place in the queue with no other request. When their last stream closes, both are kept **30 seconds**, then given up. A fresh **snapshot** comes again, unasked, when what a person may see changes: when they're let in or removed (`access.updated`), and when they get or lose a seat. When a member is removed, their streams are closed.
 
 ## The desktop app's stream
