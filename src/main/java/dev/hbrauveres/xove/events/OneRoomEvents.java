@@ -4,6 +4,7 @@ import dev.hbrauveres.xove.room.RoomSeats;
 import dev.hbrauveres.xove.stream.OutsideView;
 import dev.hbrauveres.xove.stream.Streams;
 import dev.hbrauveres.xove.stream.Watching;
+import dev.hbrauveres.xove.stream.WhoIsIn;
 import dev.hbrauveres.xove.user.PeopleDirectory;
 import java.util.Map;
 import java.util.Set;
@@ -14,8 +15,7 @@ import org.springframework.scheduling.TaskScheduler;
 
 /**
  * {@link RoomEvents} for one of the rooms people create (workspace spec 0448). The same comparison, told
- * only to those inside; and to the room's other members, just how many people are in, whether someone is
- * live, and that how it looks from outside is another ({@link OutsideView}). Someone without a seat has no
+ * only to those inside; and to all the room's members, who is in and what each one shares, and that how it looks from outside is another ({@link OutsideView}). Someone without a seat has no
  * stream, and is said to {@code seatLost} to be taken out of the video; someone whose last stream ended,
  * to {@code stoppedSharing}.
  *
@@ -79,7 +79,7 @@ public class OneRoomEvents extends RoomEvents {
         if (!seen.equals(outside)) {
             outside = seen;
             version++;
-            publisher.publishNow(new XoveEvent.RoomNow(room, seen.people().size(), !seen.streams().isEmpty(), version));
+            publisher.publishNow(XoveEvent.RoomNow.of(room, WhoIsIn.of(seen), version));
         }
     }
 

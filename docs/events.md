@@ -20,7 +20,7 @@ A page opens it once and keeps it; when it drops, the browser opens it again and
 
 - **Its snapshot** has `rooms` (as `GET /api/rooms` answers) and `inside`: the room I went into, as `{ room, seat, view }`, or null. `seat` is what `seat.updated` says; `view` is what goes on in it, as a stream action answers, and null until I have a seat. Three more fields say how new it is ([why](api.md#requests-that-arrive-late)): `moved`, when I last went into or out of a room by my choice (0: not since the API started); `by`, the app that asked for it, null when it didn't say; `started`, when the API started.
 - **Inside a room, the events are today's room's**, with one more field, `room`: `stream.updated`, `stream.ended`, `seats.updated`, `watch.updated`, `watch.cleared`, `person.arrived` and `person.left`, only to those with a seat in it; `seat.updated`, only to its person, with `moved` and `by` as in the snapshot once I moved: with a smaller `moved` than the app already knows, it's old news. Going into the room I'm already in says it again, with the new `moved`. A seat given or lost comes as a fresh snapshot.
-- **From outside, a member hears `room.now`**: how many people are in, and whether someone is live. Its `version` grows whenever `GET /api/rooms/{room}/outside` would answer something else (who is in it, a stream, its cover, the queue): an app that shows the room from outside asks again then. After a new snapshot it asks again too, as the versions start over with the API. Nobody else hears anything of the room.
+- **From outside, a member hears `room.now`**: who is in (`here`: each one's `code`, `name` and `picture`, the first to arrive first), how many they are (`people`), whether someone is live, and each stream (`streams`: its person's `code` and its `kind`, the oldest first). It says all of it every time, as each room in `rooms` does. Its `version` grows whenever `GET /api/rooms/{room}/outside` would answer something else (who is in it, a stream, its cover, the queue): an app that shows the room from outside asks again then. After a new snapshot it asks again too, as the versions start over with the API. Nobody else hears anything of the room.
 - **`room.gone` is also being out of it**, whatever I had there.
 - **Being here counts apart:** an open app keeps a seat in the rooms, an open page one in today's room. Together they're the 5 a person may have.
 
@@ -47,11 +47,11 @@ The audience says who hears it: **members**, **members not admins**, the **seate
 | `access.requested` | admins | `request` | Someone asks for access |
 | `access.decided` | admins | `code` | Their request was approved or declined |
 | `member.added` | admins | `member` | Someone became a member |
-| `room.updated` | each person in the room (app) | `room` | A room I'm in, as `GET /api/rooms` answers: I made it, came into it, or its name, picture, asking, voice, my role or how many wait to be let in changed. Also my own favorite, told only to me |
+| `room.updated` | each person in the room (app) | `room` | A room I'm in, as `GET /api/rooms` answers: I made it, came into it, or its name, description, picture, asking, voice, my role or how many wait to be let in changed. Also my own favorite, told only to me |
 | `room.gone` | the person (app) | `code` | I'm no longer in this room: I left, was taken out, or it was deleted |
 | `room.asked` | the room's owner and each moderator (app) | `code`, `name`, `asker` (`code`, `name`, `picture`) | Someone asks to join a room I look after |
 | `room.answered` | who asked (app) | `code`, `name`, `in` | The answer: whether I'm in that room now. Also a no when the room is deleted |
-| `room.now` | the room's members (app) | `code`, `people`, `live`, `version` | How many people are in this room of mine, whether someone is live, and that how it looks from outside changed |
+| `room.now` | the room's members (app) | `code`, `people`, `live`, `version`, `here`, `streams` | How many people are in this room of mine and who, whether someone is live and with what, and that how it looks from outside changed |
 | `members.changed` | each person in the room (app) | `code` | Who is in it, or a role, changed: read its members again. Always after `room.updated` |
 | `member.removed` | admins | `code` | A member was removed |
 

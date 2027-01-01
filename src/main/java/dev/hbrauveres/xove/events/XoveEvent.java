@@ -9,6 +9,7 @@ import dev.hbrauveres.xove.profile.ProfileView;
 import dev.hbrauveres.xove.room.SeatStatus;
 import dev.hbrauveres.xove.rooms.RoomView;
 import dev.hbrauveres.xove.stream.StreamSettings;
+import dev.hbrauveres.xove.stream.WhoIsIn;
 import dev.hbrauveres.xove.user.UserStatus;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
@@ -182,11 +183,16 @@ public sealed interface XoveEvent {
     }
 
     /**
-     * What a room's members hear of it from outside: how many people are in it, and whether someone is live.
+     * What a room's members hear of it from outside: how many people are in it and who they are, whether
+     * someone is live, and each stream. All of it every time, so one event is enough to show the room.
      * {@code version} grows whenever how it looks from there ({@code GET /api/rooms/{room}/outside}) is another.
      */
     @Name("room.now")
-    record RoomNow(String code, int people, boolean live, long version) implements XoveEvent {
+    record RoomNow(String code, int people, boolean live, long version, List<WhoIsIn.Face> here,
+                   List<WhoIsIn.Share> streams) implements XoveEvent {
+        static RoomNow of(String code, WhoIsIn now, long version) {
+            return new RoomNow(code, now.people(), now.live(), version, now.here(), now.streams());
+        }
         public Audience audience() { return Audience.room(code); }
     }
 

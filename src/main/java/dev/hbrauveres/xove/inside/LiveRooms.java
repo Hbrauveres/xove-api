@@ -17,6 +17,7 @@ import dev.hbrauveres.xove.stream.OutsideView;
 import dev.hbrauveres.xove.stream.RoomViews;
 import dev.hbrauveres.xove.stream.Streams;
 import dev.hbrauveres.xove.stream.Watching;
+import dev.hbrauveres.xove.stream.WhoIsIn;
 import dev.hbrauveres.xove.user.PeopleDirectory;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -40,11 +41,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class LiveRooms implements RoomPresence {
-
-    /** How a room looks from outside. */
-    public record Outside(int people, boolean live) {
-        static final Outside EMPTY = new Outside(0, false);
-    }
 
     /**
      * What going in gave, when this person last moved, and the rooms it changed: {@link #tell} them once
@@ -265,9 +261,9 @@ public class LiveRooms implements RoomPresence {
         return find(room).map(views::outside).orElseGet(() -> OutsideView.empty(settings.seats()));
     }
 
-    public Outside outside(String room) {
-        return find(room).map(inside -> new Outside(inside.seats().occupancy().taken(), !inside.streams().all().isEmpty()))
-                .orElse(Outside.EMPTY);
+    /** Who is in it and what they share, from memory only. */
+    public WhoIsIn outside(String room) {
+        return find(room).map(inside -> WhoIsIn.of(views.outside(inside))).orElse(WhoIsIn.NOBODY);
     }
 
     /** Where someone is, or null for nowhere; their last move, or null for none; and when the API started. */

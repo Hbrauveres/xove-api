@@ -152,6 +152,24 @@ class MigrationTest {
         }
     }
 
+    /** Also what the previous code, which knows no description, goes on doing after it. */
+    @Test
+    void v13LeavesTheRoomsThereAreAndThoseMadeWithoutSayingWithNoDescription() throws SQLException {
+        flyway("12").migrate();
+        String room = "insert into rooms (id, code, name, asking, created_at) values (gen_random_uuid(), '%s', 'Sala', false, now())";
+        try (Connection db = connect(url)) {
+            db.createStatement().execute(room.formatted("S0FA0001"));
+        }
+
+        flyway("13").migrate();
+
+        try (Connection db = connect(url)) {
+            db.createStatement().execute(room.formatted("S0FA0002"));
+            assertThat(rows(db, "select code || ' ' || (description is null) from rooms order by code"))
+                    .containsExactly("S0FA0001 true", "S0FA0002 true");
+        }
+    }
+
     private Flyway flyway(String target) {
         return Flyway.configure().dataSource(url, postgres.getUsername(), postgres.getPassword())
                 .target(target).load();

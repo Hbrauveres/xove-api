@@ -36,9 +36,9 @@ class TabTest {
 
         tell(tab, new XoveEvent.InRoom(SOFA, new XoveEvent.PersonLeft(BIA)));
         tell(tab, new XoveEvent.InRoom(GAMES, new XoveEvent.PersonLeft(BIA)));
-        tell(tab, new XoveEvent.RoomNow(SOFA, 1, false, 1));
-        tell(tab, new XoveEvent.RoomNow(GAMES, 2, true, 1));
-        tell(tab, new XoveEvent.RoomNow(THEIRS, 3, true, 1));
+        tell(tab, new XoveEvent.RoomNow(SOFA, 1, false, 1, List.of(), List.of()));
+        tell(tab, new XoveEvent.RoomNow(GAMES, 2, true, 1, List.of(), List.of()));
+        tell(tab, new XoveEvent.RoomNow(THEIRS, 3, true, 1, List.of(), List.of()));
 
         assertThat(heard).containsExactly("person.left " + SOFA, "room.now " + SOFA, "room.now " + GAMES);
     }
@@ -57,7 +57,7 @@ class TabTest {
         List<XoveEvent> today = List.of(new XoveEvent.StreamEnded(BIA, "screen"), new XoveEvent.SeatsUpdated(20, 1, 0),
                 new XoveEvent.PersonLeft(BIA), new XoveEvent.WatchCleared(BIA), XoveEvent.SeatUpdated.of(ANA, SeatStatus.waiting(2), null));
         List<XoveEvent> rooms = List.of(new XoveEvent.InRoom(SOFA, new XoveEvent.PersonLeft(BIA)),
-                new XoveEvent.InRoom(SOFA, XoveEvent.SeatUpdated.of(ANA, SeatStatus.in(), null)), new XoveEvent.RoomNow(SOFA, 1, false, 1),
+                new XoveEvent.InRoom(SOFA, XoveEvent.SeatUpdated.of(ANA, SeatStatus.in(), null)), new XoveEvent.RoomNow(SOFA, 1, false, 1, List.of(), List.of()),
                 new XoveEvent.RoomGone(ANA, SOFA), new XoveEvent.MembersChanged(ANA, SOFA));
 
         Tab app = app(in(SOFA));
@@ -97,9 +97,9 @@ class TabTest {
         Tab tab = app(in(SOFA));
 
         tell(tab, new XoveEvent.RoomUpdated(ANA, room(THEIRS)));
-        tell(tab, new XoveEvent.RoomNow(THEIRS, 1, false, 1));
+        tell(tab, new XoveEvent.RoomNow(THEIRS, 1, false, 1, List.of(), List.of()));
         tell(tab, new XoveEvent.RoomGone(ANA, SOFA));
-        tell(tab, new XoveEvent.RoomNow(SOFA, 0, false, 1));
+        tell(tab, new XoveEvent.RoomNow(SOFA, 0, false, 1, List.of(), List.of()));
         tell(tab, new XoveEvent.InRoom(SOFA, new XoveEvent.PersonLeft(BIA)));
 
         assertThat(heard).containsExactly("room.updated", "room.now " + THEIRS, "room.gone " + SOFA);
@@ -158,7 +158,7 @@ class TabTest {
     }
 
     private static RoomView room(String code) {
-        return new RoomView(code, "Sala", null, Role.MEMBER, false, false, Voice.EVERYONE, 0, 0, false);
+        return new RoomView(code, "Sala", null, Role.MEMBER, false, false, Voice.EVERYONE, 0, 0, false, null, List.of(), List.of());
     }
 
     private static StreamsView view() {

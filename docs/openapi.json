@@ -2199,7 +2199,7 @@
         "tags" : [ "rooms-controller" ]
       },
       "put" : {
-        "description" : "Its owner. voice counts at once: a microphone that's no longer allowed is cut.",
+        "description" : "Its owner. voice counts at once: a microphone that's no longer allowed is cut. description is one line of up to 80 characters; an empty one removes it.",
         "operationId" : "change",
         "parameters" : [ {
           "in" : "path",
@@ -2270,7 +2270,7 @@
         "security" : [ {
           "session" : [ ]
         } ],
-        "summary" : "Change a room's name, whether people can ask to join, or who may speak in it",
+        "summary" : "Change a room's name or description, whether people can ask to join, or who may speak in it",
         "tags" : [ "rooms-controller" ]
       }
     },
@@ -4468,6 +4468,20 @@
           }
         }
       },
+      "Face" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "picture" : {
+            "type" : "string"
+          }
+        }
+      },
       "Favorite" : {
         "type" : "object",
         "properties" : {
@@ -5001,6 +5015,9 @@
           "asking" : {
             "type" : "boolean"
           },
+          "description" : {
+            "type" : "string"
+          },
           "name" : {
             "type" : "string"
           },
@@ -5045,8 +5062,17 @@
           "code" : {
             "type" : "string"
           },
+          "description" : {
+            "type" : "string"
+          },
           "favorite" : {
             "type" : "boolean"
+          },
+          "here" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Face"
+            }
           },
           "live" : {
             "type" : "boolean"
@@ -5064,6 +5090,12 @@
           "role" : {
             "type" : "string",
             "enum" : [ "OWNER", "MODERATOR", "MEMBER" ]
+          },
+          "streams" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Share"
+            }
           },
           "voice" : {
             "type" : "string",
@@ -5117,6 +5149,17 @@
         "type" : "object",
         "properties" : {
           "name" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Share" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "kind" : {
             "type" : "string"
           }
         }

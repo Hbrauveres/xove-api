@@ -15,6 +15,7 @@ public final class NameRules {
     public static final int NAME_MAX = 32;
     public static final int ABOUT_MAX = 160;
     public static final int COMMENT_MAX = 500;
+    public static final int DESCRIPTION_MAX = 80;
     public static final int HANDLE_MAX = 64;
     public static final int LINK_MAX = 512;
     static final String FALLBACK_NAME = "Member";
@@ -56,6 +57,22 @@ public final class NameRules {
             throw new RuleBroken("About holds up to " + ABOUT_MAX + " characters.");
         }
         return about;
+    }
+
+    /** What a room is for, in one line, as it's kept (null when empty); or why it's refused. */
+    public static String description(String typed) {
+        String description = SPACES.matcher(typed == null ? "" : typed).replaceAll(" ").strip();
+        if (description.isEmpty()) {
+            return null;
+        }
+        if (LINES.matcher(description).find()) {
+            throw new RuleBroken("A description is one line.");
+        }
+        checkCharacters(description, false, "A description");
+        if (longer(description, DESCRIPTION_MAX)) {
+            throw new RuleBroken("A description holds up to " + DESCRIPTION_MAX + " characters.");
+        }
+        return description;
     }
 
     /** A comment as it's kept: About's rules, 1 to 500 characters; or why it's refused. */

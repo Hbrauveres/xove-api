@@ -1,6 +1,7 @@
 package dev.hbrauveres.xove.rooms;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -23,6 +24,19 @@ interface RoomAskRepository extends JpaRepository<RoomAsk, RoomMember.Key> {
 
     @Query("select count(a) from RoomAsk a where a.roomId = :room and a.turnedAwayAt is null")
     int howManyWait(UUID room);
+
+    /** How many wait in one room. */
+    record Waiting(UUID room, long people) {
+    }
+
+    /** The same for many rooms at once; one where nobody waits isn't in it. */
+    @Query("""
+            select new dev.hbrauveres.xove.rooms.RoomAskRepository$Waiting(a.roomId, count(a))
+            from RoomAsk a
+            where a.roomId in :rooms and a.turnedAwayAt is null
+            group by a.roomId
+            """)
+    List<Waiting> howManyWaitIn(Collection<UUID> rooms);
 
     /** The rooms this person waits for an answer from, by their codes. */
     @Query("select r.code from RoomAsk a join Room r on r.id = a.roomId where a.userId = :user order by r.code")

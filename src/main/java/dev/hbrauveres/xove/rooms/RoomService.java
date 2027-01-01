@@ -12,9 +12,11 @@ import dev.hbrauveres.xove.user.UserStatus;
 import java.time.Clock;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -59,10 +61,16 @@ public class RoomService {
         this.events = events;
     }
 
-    /** The rooms I'm in, the one I came into first first. */
+    /** The rooms I'm in, the one I came into first first. However many they are, the database is asked twice at most. */
     @Transactional(readOnly = true)
     public List<RoomView> mine(User me) {
-        return members.roomsOf(me.getId()).stream().map(m -> viewOf(m.room(), m.role(), m.favorite())).toList();
+        List<RoomMemberRepository.Mine> mine = members.roomsOf(me.getId());
+        List<UUID> lookedAfter = mine.stream().filter(m -> RoomAction.INVITE.allowedTo(m.role()))
+                .map(m -> m.room().getId()).toList();
+        Map<UUID, Integer> waiting = lookedAfter.isEmpty() ? Map.of() : asks.howManyWaitIn(lookedAfter).stream()
+                .collect(Collectors.toMap(RoomAskRepository.Waiting::room, w -> (int) w.people()));
+        return mine.stream().map(m -> viewOf(m.room(), m.role(), m.favorite(),
+                waiting.getOrDefault(m.room().getId(), 0))).toList();
     }
 
     /** One room, as this person sees it now; empty when they aren't in it. */
@@ -97,10 +105,13 @@ public class RoomService {
 
     /** What isn't given stays as it is. */
     @Transactional
-    RoomView change(User me, String code, String name, Boolean asking, Voice voice) {
+    RoomView change(User me, String code, String name, String description, Boolean asking, Voice voice) {
         Inside inside = holding(me, code, RoomAction.CHANGE);
         if (name != null) {
             inside.room.rename(NameRules.name(name));
+        }
+        if (description != null) {
+            inside.room.describe(NameRules.description(description));
         }
         if (asking != null) {
             inside.room.ask(asking);
@@ -366,7 +377,10 @@ public class RoomService {
     }
 
     private RoomView viewOf(Room room, Role role, boolean favorite) {
-        int waiting = RoomAction.INVITE.allowedTo(role) ? asks.howManyWait(room.getId()) : 0;
+        return viewOf(room, role, favorite, RoomAction.INVITE.allowedTo(role) ? asks.howManyWait(room.getId()) : 0);
+    }
+
+    private RoomView viewOf(Room room, Role role, boolean favorite, int waiting) {
         return RoomView.of(room, role, favorite, waiting, live.outside(room.getCode()));
     }
 
