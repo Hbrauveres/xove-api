@@ -58,6 +58,15 @@ public class EventPublisher {
         send(event);
     }
 
+    /**
+     * Straight to this copy's open streams, never through Kafka: for what must be kept nowhere, not even for
+     * the while Kafka keeps what it carries. Called on the thread that then writes to those streams.
+     */
+    public void passOn(XoveEvent event) {
+        Delivered delivered = new Delivered(event.type(), event.audience(), json.writeValueAsString(event));
+        sink.ifAvailable(s -> s.deliver(delivered));
+    }
+
     private void send(XoveEvent event) {
         String value = json.writeValueAsString(Map.of(
                 "type", event.type(),

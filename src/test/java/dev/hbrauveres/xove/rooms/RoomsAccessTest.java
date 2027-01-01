@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import dev.hbrauveres.xove.TestcontainersConfiguration;
 import dev.hbrauveres.xove.events.EventPublisher;
+import dev.hbrauveres.xove.inside.ChatController;
 import dev.hbrauveres.xove.inside.InsideController;
 import dev.hbrauveres.xove.profile.TestImages;
 import dev.hbrauveres.xove.user.User;
@@ -63,6 +64,7 @@ class RoomsAccessTest {
                 new Address("POST /{room}/streams/{kind}/settings", "{\"quality\":\"720p\",\"mode\":\"smooth\"}", 409, 409, 409),
                 new Address("POST /{room}/streams/{kind}/stop", null, 409, 409, 409),
                 new Address("PUT /{room}/streams/{kind}/cover", "{\"cover\":\"" + "A".repeat(2304) + "\"}", 409, 409, 409),
+                new Address("POST /{room}/messages", "{\"text\":\"oi\"}", 409, 409, 409),
                 new Address("GET /{room}/outside", null, 200, 200, 200),
                 new Address("PUT /{room}/watching", "{}", 409, 409, 409));
     }
@@ -122,7 +124,7 @@ class RoomsAccessTest {
     @Test
     void everyAddressIsHere() {
         TreeSet<String> inCode = addresses.getHandlerMethods().entrySet().stream()
-                .filter(e -> Set.of(RoomsController.class, InsideController.class).contains(e.getValue().getBeanType()))
+                .filter(e -> Set.of(RoomsController.class, InsideController.class, ChatController.class).contains(e.getValue().getBeanType()))
                 .flatMap(e -> e.getKey().getPatternValues().stream()
                         .map(path -> e.getKey().getMethodsCondition().getMethods().iterator().next() + " "
                                 + path.substring("/api/rooms".length())))
