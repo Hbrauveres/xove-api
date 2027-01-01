@@ -50,10 +50,10 @@ The audience says who hears it: **members**, **members not admins**, the **seate
 | `member.added` | admins | `member` | Someone became a member |
 | `room.updated` | each person in the room (app) | `room` | A room I'm in, as `GET /api/rooms` answers: I made it, came into it, or its name, picture, asking, voice, my role or how many wait to be let in changed. Also my own favorite, told only to me |
 | `room.gone` | the person (app) | `code` | I'm no longer in this room: I left, was taken out, or it was deleted |
+| `message.sent` | each person with a seat in the room right then (app) | `room`, `message`, `code`, `name`, `picture`, `text`, `at`; to the sender also `mark`, when their app sent one | Someone (`code`) wrote this to everyone in the room. `message` is the message's own code |
 | `room.asked` | the room's owner and each moderator (app) | `code`, `name`, `asker` (`code`, `name`, `picture`) | Someone asks to join a room I look after |
 | `room.answered` | who asked (app) | `code`, `name`, `in` | The answer: whether I'm in that room now. Also a no when the room is deleted |
 | `room.now` | the room's members (app) | `code`, `people`, `live`, `version` | How many people are in this room of mine, whether someone is live, and that how it looks from outside changed |
-| `message.sent` | each person with a seat in the room right then (app) | `room`, `message`, `code`, `name`, `picture`, `text`, `at`; to the sender also `mark`, when their app sent one | Someone (`code`) wrote this to everyone in the room. `message` is the message's own code |
 | `members.changed` | each person in the room (app) | `code` | Who is in it, or a role, changed: read its members again. Always after `room.updated` |
 | `member.removed` | admins | `code` | A member was removed |
 

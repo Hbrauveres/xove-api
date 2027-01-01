@@ -15,13 +15,14 @@ public final class NameRules {
     public static final int NAME_MAX = 32;
     public static final int ABOUT_MAX = 160;
     public static final int COMMENT_MAX = 500;
-    public static final int MESSAGE_MAX = 500;
-    public static final int MESSAGE_LINES = 10;
     public static final int HANDLE_MAX = 64;
     public static final int LINK_MAX = 512;
     static final String FALLBACK_NAME = "Member";
     /** The code points a character may take at most (an emoji such as 👩‍💻 is 3): what the database holds. */
     static final int CODE_POINTS_PER_CHARACTER = 4;
+
+    public static final int MESSAGE_MAX = 500;
+    public static final int MESSAGE_LINES = 10;
 
     /** Joins emoji into one (👩‍💻) and picks their look: kept inside an emoji. */
     private static final int ZERO_WIDTH_JOINER = 0x200D;
