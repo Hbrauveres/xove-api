@@ -50,8 +50,8 @@ public class RoomsController {
     public record NewRoom(String name, Boolean asking) {
     }
 
-    /** What isn't given isn't changed. */
-    public record RoomChange(String name, Boolean asking, Voice voice) {
+    /** What isn't given isn't changed. An empty {@code description} removes it. */
+    public record RoomChange(String name, Boolean asking, Voice voice, String description) {
     }
 
     public record Favorite(boolean on) {
@@ -80,8 +80,9 @@ public class RoomsController {
         return rooms.create(currentUser.member(google), room.name(), Boolean.TRUE.equals(room.asking()));
     }
 
-    @Operation(summary = "Change a room's name, whether people can ask to join, or who may speak in it",
-            description = "Its owner. voice counts at once: a microphone that's no longer allowed is cut.")
+    @Operation(summary = "Change a room's name or description, whether people can ask to join, or who may speak in it",
+            description = "Its owner. voice counts at once: a microphone that's no longer allowed is cut. "
+                    + "description is one line of up to 80 characters; an empty one removes it.")
     @ApiResponse(responseCode = "200", description = "OK")
     @ApiResponse(responseCode = "400", description = "An unknown voice")
     @ApiResponse(responseCode = "422", description = "A rule broken; the detail says which")
@@ -89,7 +90,8 @@ public class RoomsController {
     @PutMapping("/{room}")
     public RoomView change(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
                            @RequestBody RoomChange change) {
-        return rooms.change(currentUser.member(google), room, change.name(), change.asking(), change.voice());
+        return rooms.change(currentUser.member(google), room, change.name(), change.description(), change.asking(),
+                change.voice());
     }
 
     @Operation(summary = "Delete a room, with everything in it", description = "Its owner.")

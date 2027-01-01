@@ -35,6 +35,19 @@ class NameRulesTest {
         assertThatThrownBy(() -> NameRules.about(heavy.repeat(4))).hasMessage("About holds up to 160 characters.");
     }
 
+    @Test
+    void aDescriptionIsOneLineOfUpTo80AndNothingWhenEmpty() {
+        assertThat(NameRules.description("  Filmes \t de   sexta ")).isEqualTo("Filmes de sexta");
+        assertThat(NameRules.description("x")).isEqualTo("x");
+        assertThat(NameRules.description("👩‍💻".repeat(80))).isNotEmpty();
+        assertThat(NameRules.description(" \n ")).isNull();
+        assertThatThrownBy(() -> NameRules.description("x".repeat(81))).hasMessage("A description holds up to 80 characters.");
+        assertThatThrownBy(() -> NameRules.description("um\ndois")).hasMessage("A description is one line.");
+        assertThatThrownBy(() -> NameRules.description("<b>")).hasMessage("A description can't have < or >.");
+        assertThatThrownBy(() -> NameRules.description("a\u202Eb"))
+                .hasMessage("A description can't have invisible or direction-changing characters.");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", " ", "A", "  B  "})
     void refusesNamesShorterThanTwo(String name) {

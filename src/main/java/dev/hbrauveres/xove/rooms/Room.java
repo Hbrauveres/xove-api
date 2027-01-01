@@ -24,6 +24,9 @@ class Room {
     @Column(nullable = false)
     private String name;
 
+    /** What it's for, in its owner's words; or null. */
+    private String description;
+
     /** Whether people can ask to join. */
     @Column(nullable = false)
     private boolean asking;
@@ -55,11 +58,16 @@ class Room {
     UUID getId() { return id; }
     String getCode() { return code; }
     String getName() { return name; }
+    String getDescription() { return description; }
     boolean isAsking() { return asking; }
     Voice getVoice() { return voice; }
 
     void rename(String name) {
         this.name = name;
+    }
+
+    void describe(String description) {
+        this.description = description;
     }
 
     void ask(boolean on) {

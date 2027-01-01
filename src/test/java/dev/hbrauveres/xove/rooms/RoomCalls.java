@@ -32,6 +32,10 @@ public class RoomCalls {
         return send(me, "GET", path, null);
     }
 
+    public ResultActions signedOut(String path) throws Exception {
+        return mvc.perform(MockMvcRequestBuilders.get("/api/rooms" + path));
+    }
+
     public ResultActions put(User me, String path, String body) throws Exception {
         return send(me, "PUT", path, body);
     }

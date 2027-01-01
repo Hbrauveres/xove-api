@@ -112,6 +112,25 @@ class RoomsAccessTest {
     }
 
     @Test
+    void onlyTheOwnerDescribesTheRoomAndOnlyItsMembersReadIt() throws Exception {
+        Setting s = setting();
+        calls.put(s.as.get(Role.OWNER), "/" + s.room, "{\"description\":\"Filmes de sexta\"}").andExpect(status().isOk());
+
+        for (Role role : List.of(Role.MODERATOR, Role.MEMBER)) {
+            calls.put(s.as.get(role), "/" + s.room, "{\"description\":\"Outra\"}").andExpect(status().isForbidden());
+        }
+        User outside = people.member("Outside");
+        calls.put(outside, "/" + s.room, "{\"description\":\"Outra\"}").andExpect(status().isNotFound());
+
+        calls.get(s.as.get(Role.MEMBER), "").andExpect(jsonPath("$[0].description").value("Filmes de sexta"));
+        calls.get(outside, "").andExpect(jsonPath("$").isEmpty());
+        // Its link, open to whoever has it while people can ask, doesn't say it either.
+        calls.put(s.as.get(Role.OWNER), "/" + s.room, "{\"asking\":true}").andExpect(status().isOk());
+        assertThat(calls.api(outside, "GET", "/api/doors/" + s.room, null).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).doesNotContain("Filmes");
+    }
+
+    @Test
     void someoneNotOnXoveHasNoRoomsAndMakesNone() throws Exception {
         User stranger = people.stranger("Stranger");
 

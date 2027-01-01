@@ -78,9 +78,9 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `POST /api/streams/{kind}/settings` | Its person | Changes my stream's quality and mode |
 | `POST /api/streams/{kind}/stop` | Members | Ends my stream of that kind |
 | `PUT /api/streams/watching` | Members | What's on my stage |
-| `GET /api/rooms` | Members | The rooms I'm in, with my role in each, whether it's a favorite of mine, whether people can ask to join, who may speak in it (`voice`: `everyone`, `streams` or `nobody`), how many people are in it now, whether someone is live and, for its owner and moderators, how many wait to be let in (`asks`) |
+| `GET /api/rooms` | Members | The rooms I'm in, with my role in each, whether it's a favorite of mine, whether people can ask to join, who may speak in it (`voice`: `everyone`, `streams` or `nobody`), how many people are in it now and who (`here`: `code`, `name`, `picture`), whether someone is live and each stream (`streams`: its person's `code`, and `kind`), its `description` (or null) and, for its owner and moderators, how many wait to be let in (`asks`) |
 | `POST /api/rooms` | Members | Creates a room (201): `name`, by a person's name's rules, and `asking`. I'm its owner, and everyone may speak in it |
-| `PUT /api/rooms/{room}` | Its owner | Changes the `name`, whether people can ask to join (`asking`), or who may speak (`voice`); what's left out stays. Another `voice` counts at once for everyone inside ([who may speak](architecture.md#who-may-speak)). 400 for a `voice` that isn't one of the three |
+| `PUT /api/rooms/{room}` | Its owner | Changes the `name`, the `description` (one line, up to 80 characters; an empty one removes it), whether people can ask to join (`asking`), or who may speak (`voice`); what's left out stays. Another `voice` counts at once for everyone inside ([who may speak](architecture.md#who-may-speak)). 400 for a `voice` that isn't one of the three |
 | `DELETE /api/rooms/{room}` | Its owner | Deletes it, for everyone in it (204) |
 | `GET /api/rooms/{room}/picture` | In the room | Its picture |
 | `PUT /api/rooms/{room}/picture` | Its owner | A new picture, cut from the photo at the crop (`x`, `y`, `w`, `h`); the photo isn't kept |

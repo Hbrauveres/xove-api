@@ -78,9 +78,10 @@ class InsideFlowTest {
     }
 
     @Test
-    void whoIsInsideHearsItAllAMemberHearsHowManyAndNobodyElseHearsIt() throws Exception {
+    void whoIsInsideHearsItAllAMemberHearsWhoIsInAndNobodyElseHearsIt() throws Exception {
         Heard inside = open(ana, Program.APP);
         Heard outside = open(bia, Program.APP);
+        calls.room(outsider, "Outra sala");
         Heard noMember = open(outsider, Program.APP);
         Heard web = open(bia, Program.WEB);
 
@@ -92,6 +93,8 @@ class InsideFlowTest {
         await().atMost(KAFKA).until(() -> inside.has("snapshot", "\"inside\":{\"room\":\"" + sofa + "\"", "\"status\":\"in\""));
         assertThat(inside.has("stream.updated", "\"room\":\"" + sofa + "\"", ana.getCode())
                 || inside.has("snapshot", "\"kind\":\"screen\"")).isTrue();
+        assertThat(outside.has("room.now", "\"here\":[{\"code\":\"" + ana.getCode() + "\",\"name\":\"Ana\",\"picture\":null}]",
+                "\"streams\":[{\"code\":\"" + ana.getCode() + "\",\"kind\":\"screen\"}]")).isTrue();
         assertThat(outside.lines).noneMatch(line -> line.startsWith("stream.") || line.startsWith("person.") || line.startsWith("seat"));
         assertThat(noMember.lines).noneMatch(line -> line.contains(sofa) || line.contains(ana.getCode()));
         assertThat(web.lines).noneMatch(line -> line.contains(sofa) || line.contains(ana.getCode()));

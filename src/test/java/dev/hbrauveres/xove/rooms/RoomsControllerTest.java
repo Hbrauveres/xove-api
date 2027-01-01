@@ -11,6 +11,9 @@ import com.jayway.jsonpath.JsonPath;
 import dev.hbrauveres.xove.TestcontainersConfiguration;
 import dev.hbrauveres.xove.profile.TestImages;
 import dev.hbrauveres.xove.user.User;
+import jakarta.persistence.EntityManager;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +31,7 @@ class RoomsControllerTest {
 
     @Autowired RoomPeople people;
     @Autowired RoomCalls calls;
+    @Autowired EntityManager entities;
     @MockitoSpyBean EventPublisher events;
 
     User ana;
@@ -92,6 +96,57 @@ class RoomsControllerTest {
         }
 
         calls.get(ana, "").andExpect(jsonPath("$[0].voice").value("everyone")).andExpect(jsonPath("$[0].name").value("Sofá"));
+    }
+
+    @Test
+    void aDescriptionIsOptionalStaysUntilChangedAndAnEmptyOneRemovesIt() throws Exception {
+        String room = calls.room(ana, "Sofá");
+        calls.get(ana, "").andExpect(jsonPath("$[0].description").isEmpty());
+
+        calls.put(ana, "/" + room, "{\"description\":\"  Filmes   de sexta 🎬 \"}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.description").value("Filmes de sexta 🎬"));
+        calls.put(ana, "/" + room, "{\"name\":\"Sala\"}").andExpect(jsonPath("$.description").value("Filmes de sexta 🎬"));
+        calls.put(ana, "/" + room, "{\"description\":\"um\\ndois\"}").andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("A description is one line."));
+        calls.get(ana, "").andExpect(jsonPath("$[0].description").value("Filmes de sexta 🎬"));
+        calls.put(ana, "/" + room, "{\"description\":\" \"}").andExpect(jsonPath("$.description").isEmpty());
+    }
+
+    @Test
+    void theListAsksTheDatabaseAsMuchForManyRoomsAsForOne() throws Exception {
+        String first = calls.room(ana, "Um");
+        long one = queriesOfTheList();
+
+        for (String name : new String[] {"Dois", "Três", "Quatro"}) {
+            calls.room(ana, name);
+        }
+        asks(people.member("Bia"), first);
+        asks(people.member("Caio"), first);
+
+        assertThat(queriesOfTheList()).isEqualTo(one);
+        calls.get(ana, "").andExpect(jsonPath("$", hasSize(4)))
+                .andExpect(jsonPath("$[?(@.name == 'Um')].asks").value(2))
+                .andExpect(jsonPath("$[?(@.name == 'Dois')].asks").value(0));
+    }
+
+    private void asks(User person, String room) throws Exception {
+        calls.put(ana, "/" + room, "{\"asking\":true}");
+        calls.api(person, "POST", "/api/doors/" + room + "/ask", "{}").andExpect(status().is2xxSuccessful());
+    }
+
+    private long queriesOfTheList() throws Exception {
+        // What's read is read from the database, not from this test's own transaction.
+        entities.flush();
+        entities.clear();
+        Statistics counted = entities.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        counted.setStatisticsEnabled(true);
+        try {
+            counted.clear();
+            calls.get(ana, "").andExpect(status().isOk());
+            return counted.getPrepareStatementCount();
+        } finally {
+            counted.setStatisticsEnabled(false);
+        }
     }
 
     @Test

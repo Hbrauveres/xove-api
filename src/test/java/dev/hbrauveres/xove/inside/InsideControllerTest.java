@@ -74,6 +74,31 @@ class InsideControllerTest {
     }
 
     @Test
+    void theListSaysWhoIsInEachRoomAndWhatTheyShareToItsMembersOnly() throws Exception {
+        User other = people.member("Outra");
+        String theirs = calls.room(other, "Outra sala");
+        calls.post(bia, "/" + sofa + "/enter", null);
+        calls.post(bia, "/" + sofa + "/streams", SCREEN);
+
+        String mine = calls.get(ana, "")
+                .andExpect(jsonPath("$[0].here", hasSize(1)))
+                .andExpect(jsonPath("$[0].here[0].code").value(bia.getCode()))
+                .andExpect(jsonPath("$[0].here[0].name").value("Bia"))
+                .andExpect(jsonPath("$[0].streams", hasSize(1)))
+                .andExpect(jsonPath("$[0].streams[0].code").value(bia.getCode()))
+                .andExpect(jsonPath("$[0].streams[0].kind").value("screen"))
+                .andExpect(jsonPath("$[1].here", hasSize(0))).andExpect(jsonPath("$[1].streams", hasSize(0)))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(mine).as("nothing that leads to the video").doesNotContain("PA_1", "TR_1");
+
+        String others = calls.get(other, "").andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].code").value(theirs)).andExpect(jsonPath("$[0].here", hasSize(0)))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(others).doesNotContain(bia.getCode(), sofa);
+        calls.signedOut("").andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void aStreamIsChangedAndEndedInItsRoom() throws Exception {
         calls.post(ana, "/" + sofa + "/enter", null);
         calls.post(ana, "/" + sofa + "/streams", SCREEN);

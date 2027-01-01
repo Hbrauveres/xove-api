@@ -28,6 +28,7 @@ import dev.hbrauveres.xove.stream.StreamKind;
 import dev.hbrauveres.xove.stream.StreamSettings;
 import dev.hbrauveres.xove.stream.Streams;
 import dev.hbrauveres.xove.stream.Watching;
+import dev.hbrauveres.xove.stream.WhoIsIn;
 import dev.hbrauveres.xove.user.PeopleDirectory;
 import java.time.Duration;
 import java.time.Instant;
@@ -70,6 +71,7 @@ class LiveRoomsTest {
 
     @Test
     void nothingOfOneRoomShowsInAnother() {
+        people.remember(ANA, "Ana", 0);
         go(ANA, SOFA);
         go(BIA, GAMES);
         share(ANA, SOFA);
@@ -85,12 +87,12 @@ class LiveRoomsTest {
         assertThat(bias.view().here()).extracting(h -> h.code()).containsExactly(BIA);
         assertThat(bias.view().streams()).isEmpty();
         assertThat(bias.view().watching()).isEmpty();
-        assertThat(rooms.outside(SOFA)).isEqualTo(new LiveRooms.Outside(1, true));
-        assertThat(rooms.outside(GAMES)).isEqualTo(new LiveRooms.Outside(1, false));
+        assertThat(rooms.outside(SOFA)).isEqualTo(new WhoIsIn(List.of(face(ANA, "Ana")), List.of(screen(ANA))));
+        assertThat(rooms.outside(GAMES)).isEqualTo(new WhoIsIn(List.of(face(BIA, "Member")), List.of()));
     }
 
     @Test
-    void eachRoomTellsItsOwnPeopleAndItsMembersOnlyHowManyAreIn() {
+    void eachRoomTellsItsOwnPeopleAndItsMembersOnlyWhoIsInAndWhatTheyShare() {
         go(ANA, SOFA);
         told.clear();
 
@@ -98,7 +100,7 @@ class LiveRoomsTest {
 
         assertThat(told).extracting(XoveEvent::type).containsExactly("stream.updated", "room.now");
         assertThat(told).extracting(XoveEvent::audience).containsExactly(Audience.inside(SOFA), Audience.room(SOFA));
-        assertThat(told.getLast()).isEqualTo(new XoveEvent.RoomNow(SOFA, 1, true, 2));
+        assertThat(told.getLast()).isEqualTo(new XoveEvent.RoomNow(SOFA, 1, true, 2, List.of(face(ANA, "Member")), List.of(screen(ANA))));
     }
 
     @Test
@@ -118,7 +120,7 @@ class LiveRoomsTest {
 
         assertThat(told.stream().filter(XoveEvent.RoomNow.class::isInstance))
                 .as("once for the cover: the same one again, or who watches what, isn't seen from outside")
-                .containsExactly(new XoveEvent.RoomNow(SOFA, 1, true, 3));
+                .containsExactly(new XoveEvent.RoomNow(SOFA, 1, true, 3, List.of(face(ANA, "Member")), List.of(screen(ANA))));
         assertThat(rooms.look(SOFA).streams()).extracting(OutsideView.Live::cover).containsExactly(cover);
         assertThat(rooms.look(GAMES)).as("nobody went into it").isEqualTo(OutsideView.empty(rooms.look(SOFA).total()));
     }
@@ -154,8 +156,28 @@ class LiveRoomsTest {
         rooms.shownAnew(ANA);
 
         assertThat(told.stream().filter(XoveEvent.RoomNow.class::isInstance))
-                .containsExactly(new XoveEvent.RoomNow(SOFA, 1, false, 2));
+                .containsExactly(new XoveEvent.RoomNow(SOFA, 1, false, 2, List.of(face(ANA, "Ana Clara")), List.of()));
         assertThat(rooms.look(SOFA).people()).extracting(OutsideView.Present::name).containsExactly("Ana Clara");
+    }
+
+    @Test
+    void whoIsInIsToldInTheOrderTheyCameAndEachStreamInTheOrderItStarted() {
+        go(BIA, SOFA);
+        clock.advance(Duration.ofSeconds(1));
+        go(ANA, SOFA);
+        share(ANA, SOFA);
+        clock.advance(Duration.ofSeconds(1));
+        share(BIA, SOFA);
+
+        XoveEvent.RoomNow both = lastNow();
+        assertThat(both.here()).extracting(WhoIsIn.Face::code).containsExactly(BIA, ANA);
+        assertThat(both.streams()).containsExactly(screen(ANA), screen(BIA));
+        assertThat(rooms.outside(SOFA)).as("the list says the same").isEqualTo(new WhoIsIn(both.here(), both.streams()));
+
+        rooms.exit(SOFA, ANA);
+
+        assertThat(lastNow().here()).extracting(WhoIsIn.Face::code).containsExactly(BIA);
+        assertThat(lastNow().streams()).containsExactly(screen(BIA));
     }
 
     @Test
@@ -166,7 +188,7 @@ class LiveRoomsTest {
         go(ANA, GAMES);
 
         assertThat(rooms.whereIs(ANA).orElseThrow().room()).isEqualTo(GAMES);
-        assertThat(rooms.outside(SOFA)).isEqualTo(new LiveRooms.Outside(0, false));
+        assertThat(rooms.outside(SOFA)).isEqualTo(WhoIsIn.NOBODY);
         verify(video).takeOut(eq(SOFA), eq(ANA), any());
         verify(video, never()).takeOut(eq(GAMES), any(), any());
     }
@@ -225,7 +247,7 @@ class LiveRoomsTest {
 
         clock.advance(Duration.ofSeconds(1));
         rooms.find(SOFA).orElseThrow().changed().run();
-        assertThat(rooms.outside(SOFA)).isEqualTo(new LiveRooms.Outside(0, false));
+        assertThat(rooms.outside(SOFA)).isEqualTo(WhoIsIn.NOBODY);
         verify(video).takeOut(eq(SOFA), eq(ANA), any());
     }
 
@@ -367,8 +389,20 @@ class LiveRoomsTest {
 
     /** The last one its members were told of the sofa's look from outside. */
     private long lastVersion() {
+        return lastNow().version();
+    }
+
+    private XoveEvent.RoomNow lastNow() {
         return told.stream().filter(XoveEvent.RoomNow.class::isInstance).map(XoveEvent.RoomNow.class::cast)
-                .filter(now -> now.code().equals(SOFA)).toList().getLast().version();
+                .filter(now -> now.code().equals(SOFA)).toList().getLast();
+    }
+
+    private static WhoIsIn.Face face(String code, String name) {
+        return new WhoIsIn.Face(code, name, null);
+    }
+
+    private static WhoIsIn.Share screen(String code) {
+        return new WhoIsIn.Share(code, "screen");
     }
 
     private void go(String person, String room) {
