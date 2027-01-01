@@ -70,7 +70,7 @@ class TimeOutEnds {
     private synchronized void in(Duration left, String room, String person) {
         Instant at = clock.instant().plus(left);
         Waiting before = waiting.get(room + person);
-        if (before != null && !at.isBefore(before.at())) {
+        if (before != null && at.isAfter(before.at())) {
             return;
         }
         if (before != null) {
