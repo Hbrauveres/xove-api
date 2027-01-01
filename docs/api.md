@@ -30,6 +30,14 @@ The answer then has `X-Xove-Moved`: when this person last went into or out of a 
 - **Without the header nothing changes:** the request is done as it comes, never gets 412, and its answer has no new header. It still counts as a move, by an app with no name.
 - **Written any other way:** 400.
 
+## The chat
+
+`POST /api/rooms/{room}/messages` with `{ "text": "oi", "mark": "k3J9_xQ2" }` writes to everyone with a seat in the room. They get it as [`message.sent`](events.md#every-event), me too; the answer is the message's own code and when: `{ "message": "7QK2M4XP", "at": "…" }`. Nothing of it is kept, so there's nothing to read later.
+
+- **The text** is 1 to 500 characters, as people see them, in up to 10 lines. Spaces around it go, runs of spaces become one, and so do empty lines in a row; what can't be seen (control and direction-changing characters) is taken out. Links, `<` and `>` are plain text: an app never reads it as markup.
+- **`mark`** is optional: my app's own random word for this message, 8 to 43 letters, digits, `-` or `_`. Only my own apps get it back. Sent again within a minute, to the same room, it's the same message: the same answer, and nobody is told twice. So a request with no answer can be made again.
+- **5 messages in 5 seconds** for each person. Then 429, with `Retry-After` in seconds and `retryAt`; that one wasn't sent.
+
 ## The endpoints
 
 A map of the description; the shapes and errors are in [`openapi.json`](openapi.json). The test also checks this table lists the same endpoints.
@@ -112,6 +120,7 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `POST /api/rooms/{room}/streams/{kind}/settings` | Its person | Changes my stream's quality and mode |
 | `PUT /api/rooms/{room}/streams/{kind}/cover` | Its person | Gives my stream its cover: 32 × 18 colours in base64 (204). It's all that members outside the room get of the stream |
 | `POST /api/rooms/{room}/streams/{kind}/stop` | With a seat in it | Ends my stream of that kind |
+| `POST /api/rooms/{room}/messages` | With a seat in it | Writes to everyone in it ([the chat](#the-chat)): `text`, and an optional `mark`. 422 for a text that can't be sent, 429 past 5 in 5 seconds |
 | `PUT /api/rooms/{room}/watching` | In the room | What's on my stage |
 | `POST /api/livekit/token` | Members with a seat | A token to join the video room |
 | `POST /api/livekit/webhook` | LiveKit | The video room's events |

@@ -49,7 +49,7 @@ One package per part of the domain, under `dev.hbrauveres.xove`. Each holds its 
 | `room` | The seats and the queue | `RoomSeats` (plain Java), `RoomController` |
 | `stream` | The live streams, their settings, and who watches what | `Streams`, `Watching` (plain Java), `StreamsController` |
 | `rooms` | The rooms people create: their name, picture, members and roles, invites and who asks to join, kept in the database; and the pages of their links, which open the desktop app. What goes on in one is `inside`; today's one room, the web's, is `room` | `RoomService`, `RoomsController`, `RoomAction` (who may do what), `Voice` (who may speak), `RoomInvites`, `RoomAsks`, `CodeTries`, `LinkController`, `Room`, `RoomMember` |
-| `inside` | Being in one of the rooms people create: each room's own seats, streams and events, one room at a time, and the pass to its video | `LiveRooms` (all of them, in memory; who may speak), `InsideService` (who may), `InsideController` |
+| `inside` | Being in one of the rooms people create: each room's own seats, streams and events, one room at a time, the pass to its video, and its chat | `LiveRooms` (all of them, in memory; who may speak), `InsideService` (who may), `InsideController`, `Chat` (passes messages on, keeps none), `ChatController` |
 | `livekit` | Tokens to join the video room, and LiveKit's webhooks | `LiveKitTokens`, `LiveKitController`, `VideoRooms` (each room's video: its pass, what someone may send, taking someone out), `LiveKitWebhookVerifier`, `LiveKitWebhookController` |
 | `events` | The events: each page's event stream, its snapshot, publishing to and reading from Kafka, the room's comparison and deadlines ([Events](events.md)) | `XoveEvent`, `EventPublisher`, `EventListener`, `EventHub`, `EventsController`, `RoomEvents` |
 | `config` | Security, the app's settings, and the page that opens the desktop app | `SecurityConfig`, `XoveProperties`, `AppPage` |
@@ -141,6 +141,8 @@ sequenceDiagram
 
 **Who watches what:** each browser reports what's on its stage (`PUT /api/streams/watching`), once it has been still for a second, and again when an event shows the API lost it. The seated hear everyone's as events, for the people panel.
 
+**The chat** of a room people create keeps nothing: a message goes to the open apps of whoever has a seat at that moment, and is gone. It's in no table, no log, and not in Kafka ([Events](events.md#inside-the-api)). Each message has a code of its own, drawn when it's sent.
+
 Where this state lives, and what a restart does to it: [Memory and the database](#memory-and-the-database).
 
 ## LiveKit
@@ -181,7 +183,7 @@ A room's owner chooses its `voice`: `everyone` with a seat, `streams` (only some
 | --- | --- | --- |
 | **PostgreSQL** | Users, their status, codes and profiles, images, access requests, sessions | It must survive restarts and deploys: who's a member, who's signed in, who they say they are |
 | **Kafka** | The events of the last hour | They only carry changes between the API's parts; nothing reads them later, so the broker keeps no volume |
-| **The API's memory** | Seats and the queue (`RoomSeats`), when each person last chose where to be (`Moves`), live streams (`Streams`), who watches what (`Watching`), for today's room and for each room people went into (`LiveRooms`), all by code; the names and pictures of who came in (`PeopleDirectory`); the searches of the last minute (`SearchLimit`); the open event streams (`EventHub`) | It changes every second, means something only while people are connected, and there is one API instance for a handful of people: nothing worth writing down |
+| **The API's memory** | Seats and the queue (`RoomSeats`), when each person last chose where to be (`Moves`), live streams (`Streams`), who watches what (`Watching`), for today's room and for each room people went into (`LiveRooms`), all by code; the names and pictures of who came in (`PeopleDirectory`); the searches of the last minute (`SearchLimit`); when each person wrote to a chat in the last minute, without the text (`SentLately`); the open event streams (`EventHub`) | It changes every second, means something only while people are connected, and there is one API instance for a handful of people: nothing worth writing down |
 
 **What a restart loses.** A new version of the API (every API deploy, never a web deploy) starts with an empty room. The old one closes every event stream as it stops; the pages open theirs again on the new one and bring the room back on their own:
 - each room page whose snapshot shows no seat asks for it again, sending its LiveKit connection: LiveKit doesn't report that connection joining again, so this confirms the seat;

@@ -22,6 +22,7 @@ A page opens it once and keeps it; when it drops, the browser opens it again and
 - **Inside a room, the events are today's room's**, with one more field, `room`: `stream.updated`, `stream.ended`, `seats.updated`, `watch.updated`, `watch.cleared`, `person.arrived` and `person.left`, only to those with a seat in it; `seat.updated`, only to its person, with `moved` and `by` as in the snapshot once I moved: with a smaller `moved` than the app already knows, it's old news. Going into the room I'm already in says it again, with the new `moved`. A seat given or lost comes as a fresh snapshot.
 - **From outside, a member hears `room.now`**: how many people are in, and whether someone is live. Its `version` grows whenever `GET /api/rooms/{room}/outside` would answer something else (who is in it, a stream, its cover, the queue): an app that shows the room from outside asks again then. After a new snapshot it asks again too, as the versions start over with the API. Nobody else hears anything of the room.
 - **`room.gone` is also being out of it**, whatever I had there.
+- **The chat is heard from the moment I have a seat, and never again:** `message.sent` goes to the open apps of those with a seat in the room right then, the sender's too. It isn't in any snapshot, so what was said before I came in, or while my stream was down, is gone. An app that sent a `mark` with its message ([API](api.md#the-chat)) gets it back in the event, and so knows its own; nobody else gets the mark.
 - **Being here counts apart:** an open app keeps a seat in the rooms, an open page one in today's room. Together they're the 5 a person may have.
 
 ## Every event
@@ -52,6 +53,7 @@ The audience says who hears it: **members**, **members not admins**, the **seate
 | `room.asked` | the room's owner and each moderator (app) | `code`, `name`, `asker` (`code`, `name`, `picture`) | Someone asks to join a room I look after |
 | `room.answered` | who asked (app) | `code`, `name`, `in` | The answer: whether I'm in that room now. Also a no when the room is deleted |
 | `room.now` | the room's members (app) | `code`, `people`, `live`, `version` | How many people are in this room of mine, whether someone is live, and that how it looks from outside changed |
+| `message.sent` | each person with a seat in the room right then (app) | `room`, `message`, `code`, `name`, `picture`, `text`, `at`; to the sender also `mark`, when their app sent one | Someone (`code`) wrote this to everyone in the room. `message` is the message's own code |
 | `members.changed` | each person in the room (app) | `code` | Who is in it, or a role, changed: read its members again. Always after `room.updated` |
 | `member.removed` | admins | `code` | A member was removed |
 
@@ -73,6 +75,7 @@ a change (a request, LiveKit, a deadline, a stream closing)
 - **Each room people create has its own** `RoomEvents` (`OneRoomEvents`): the same comparison, sent as `InRoom`, which adds the room and names who may hear it.
 - **Deadlines run out on time.** A kept seat, an offer or a seat never used ends at its time: `RoomEvents` schedules the next one and publishes what changed then. Nothing runs on an interval.
 - **Kafka**, one per environment, carries them: topic `xove.events`, 1 partition (one order), kept 1 hour, created by the API at start. Each running copy of the API reads it with a group of its own, from the newest event, and **forwards only its own copy's events**: the room lives in each copy's memory, and during a deploy two copies run for a moment.
+- **A chat message never goes through Kafka**, which would keep its text for that hour: `EventPublisher.passOn` hands it straight to this copy's `EventHub`, once for each person with a seat then. `Chat` does it on one thread of its own, so everyone gets the messages in the same order.
 - **A lost event** (Kafka didn't take it) sends every open stream a fresh snapshot. With Kafka out of reach, a send gives up after 2 seconds (`max.block.ms`), so the action that made the change still answers.
 - **At a stop**, the API closes every stream; the pages open them again on the copy that serves.
 
