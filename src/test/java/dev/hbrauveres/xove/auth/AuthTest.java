@@ -170,13 +170,14 @@ class AuthTest {
         var first = userService.recordGoogleLogin("sub-3", "c@example.com", "Google name", null);
         first.rename("Chosen");
         users.saveAndFlush(first);
+        long accounts = users.count();
 
         userService.recordGoogleLogin("sub-3", "c@example.com", "Google name again", null);
 
         var again = users.findByGoogleSubject("sub-3").orElseThrow();
         assertThat(again.getName()).isEqualTo("Chosen");
         assertThat(again.getCode()).isEqualTo(first.getCode());
-        assertThat(users.count()).isEqualTo(1);
+        assertThat(users.count()).as("no second account").isEqualTo(accounts);
     }
 
     @Test

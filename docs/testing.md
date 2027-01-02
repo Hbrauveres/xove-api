@@ -67,7 +67,7 @@ Tests that need a real server start the app on a random port and send plain HTTP
 
 ### Persistence tests
 
-Against a real PostgreSQL 17, started in Docker by [Testcontainers](https://testcontainers.com) (`TestcontainersConfiguration`, `@ServiceConnection` points Spring at it). Used for what only the database can prove: its constraints and the migrations. An in-memory database would accept SQL PostgreSQL refuses, and the other way round.
+Against a real PostgreSQL 17, started in Docker by [Testcontainers](https://testcontainers.com) (`SharedContainers`; `TestcontainersConfiguration` points Spring at it). Used for what only the database can prove: its constraints and the migrations. An in-memory database would accept SQL PostgreSQL refuses, and the other way round.
 
 From `PersistenceTest`:
 
@@ -85,9 +85,19 @@ The partial unique index from `V1` refuses the second pending request ([Data mod
 
 ### Events through Kafka
 
-`TestcontainersConfiguration` also starts a real Kafka (`apache/kafka:4.4.0`), and points Spring at it the same way. `EventFlowTest` and `RoomEventsFlowTest` make a change (a seat, a rename, an approval) and wait, with [Awaitility](http://www.awaitility.org) and a time limit, until its events come back from Kafka, read by a `CapturedEvents` sink in place of the open streams. `EventsControllerTest` reads `GET /api/events` with MockMvc's async mode: the snapshot first, then the events. `KafkaHealthTest` checks the health follows the broker. `EventsDocTest` checks [Events](events.md)' table names every event the code has.
+A real Kafka (`apache/kafka:4.4.0`) is started and pointed at the same way. `EventFlowTest` and `RoomEventsFlowTest` make a change (a seat, a rename, an approval) and wait, with [Awaitility](http://www.awaitility.org) and a time limit, until its events come back from Kafka, read by a `CapturedEvents` sink in place of the open streams. `EventsControllerTest` reads `GET /api/events` with MockMvc's async mode: the snapshot first, then the events. `KafkaHealthTest` checks the health follows the broker. `EventsDocTest` checks [Events](events.md)' table names every event the code has.
 
-When the tests end, several contexts close after their broker is gone; the tests' Kafka clients give up after 2 seconds instead of a minute, so the run ends quickly.
+### One database server and one Kafka for the whole run
+
+Spring starts the app once for each different set of test settings and keeps it for the next class with the same ones. All of them use one Postgres and one Kafka, started by the first test that needs them and gone when the run ends. What keeps tests apart:
+
+- **Each app has an empty database of its own,** created in that Postgres when it starts, with every migration applied.
+- **They share the events' topic,** as two copies of the API do during a deploy: each reads only the events it sent itself ([Events](events.md)).
+- **Within one app, each test brings its own data:** it's rolled back (`@Transactional`), or has people and rooms of its own.
+
+An app takes about a second to start, so a new test uses what's shared before adding settings of its own: `@Import(TestcontainersConfiguration.class)` brings Xovê's admin (`admin@example.com`), `RoomPeople` and `RoomCalls`, and `TestClock` a clock for the test to set. Each class that adds a property, a bean or a mock starts one more app.
+
+A class's tests run in a new order each time (`junit-platform.properties`). The classes' own order can be drawn too: `./mvnw test -Dsurefire.runOrder=random`.
 
 ### The description matches the code
 
