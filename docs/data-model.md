@@ -17,6 +17,7 @@ erDiagram
   profile_comments |o--o{ profile_comments : "replies (reply_to)"
   users ||--o{ room_members : "in rooms"
   rooms ||--|{ room_members : "who is in it"
+  room_members ||--o{ room_lives : "was live in it"
   rooms ||--o| room_pictures : "its picture"
   rooms ||--o{ room_invites : "ways in"
   rooms ||--o{ room_asks : "who asks to join"
@@ -125,6 +126,12 @@ erDiagram
     bytea bytes "re-encoded by the API"
     varchar content_type "image/png, image/jpeg"
   }
+  room_lives {
+    uuid room_id PK, FK
+    uuid user_id PK, FK
+    timestamptz started_at PK
+    timestamptz ended_at
+  }
   room_invites {
     uuid id PK
     varchar code UK "8 characters"
@@ -202,6 +209,7 @@ erDiagram
 | `rooms` | The rooms people create. What goes on inside one isn't here | `V10`, `V12` (`voice`), `V13` (`description`) |
 | `room_members` | Who is in each room, with their role, since when, and whether it's a favorite of theirs. The owner is a row like any other | `V10` |
 | `room_pictures` | Each room's picture, as the API re-encoded it; the photo it was cut from isn't kept | `V10` |
+| `room_lives` | When each person was live in each room, for 14 days and at most the last 200 of a room. Who joined isn't here: it's `room_members.since` | `V15` |
 | `room_invites` | Ways into a room, each for one person. What became of one is read from its dates and people, never kept apart | `V11` |
 | `room_asks` | Who asked to join a room by its fixed link. Let in, theirs is deleted; turned away, it stays, and asking again a day later writes over it | `V11` |
 | `room_bans` | Who can't come back into a room. Unbanning deletes the row | `V14` |
@@ -231,6 +239,7 @@ The code checks these too, but the database is the last word, even with two requ
 | A banner shows only a picture or colours | `check (banner_shows in ('image', 'colours'))`; empty when nothing was chosen |
 | **Never two owners in a room** | A partial unique index: `one_owner_per_room on room_members (room_id) where role = 'OWNER'`. That there's always one is the code's part: every change to who is in a room locks its row first (`RoomRepository.hold`) |
 | A room's members and picture go with it | `room_members.room_id` and `room_pictures.room_id`, `on delete cascade` |
+| **When someone was live goes with them as they leave the room**, or with the room | `room_lives (room_id, user_id)` references `room_members`, `on delete cascade` |
 | A room's and a person's bans and time-outs go with them; those they made stay, with nobody's name | `room_bans` and `room_time_outs`: `room_id` and `user_id` `on delete cascade`, `made_by` `on delete set null` |
 | A room's restriction goes with it, and stays when the admin who made it goes | `room_restrictions`: `room_id` `on delete cascade`, `made_by` `on delete set null` |
 | A user's requests go with them | `access_requests.user_id … on delete cascade` |

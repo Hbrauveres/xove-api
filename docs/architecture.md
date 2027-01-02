@@ -48,7 +48,7 @@ One package per part of the domain, under `dev.hbrauveres.xove`. Each holds its 
 | `admin` | The admin endpoints, on top of `access` | `AdminController` |
 | `room` | The seats and the queue | `RoomSeats` (plain Java), `RoomController` |
 | `stream` | The live streams, their settings, and who watches what | `Streams`, `Watching` (plain Java), `StreamsController` |
-| `rooms` | The rooms people create: their name, description, picture, members and roles, invites and who asks to join, kept in the database; and the pages of their links, which open the desktop app. What goes on in one is `inside`; today's one room, the web's, is `room` | `RoomService`, `RoomsController`, `RoomAction` (who may do what, and on whom), `Moderation` (muting, stopping streams, disconnecting, timing out, banning), `Sanctions` (who is timed out or banned now), `AdminRooms` and `Restrictions` (what a whole room is restricted from), `TimeOutEnds` (when a time-out runs out), `Voice` (who may speak), `RoomInvites`, `RoomAsks`, `CodeTries`, `LinkController`, `Room`, `RoomMember` |
+| `rooms` | The rooms people create: their name, description, picture, members and roles, invites and who asks to join, and what happened lately in them, kept in the database; and the pages of their links, which open the desktop app. What goes on in one is `inside`; today's one room, the web's, is `room` | `RoomService`, `RoomsController`, `RoomAction` (who may do what, and on whom), `Moderation` (muting, stopping streams, disconnecting, timing out, banning), `Sanctions` (who is timed out or banned now), `AdminRooms` and `Restrictions` (what a whole room is restricted from), `TimeOutEnds` (when a time-out runs out), `Voice` (who may speak), `RoomInvites`, `RoomAsks`, `Earlier` (who was live and who joined), `CodeTries`, `LinkController`, `Room`, `RoomMember` |
 | `inside` | Being in one of the rooms people create: each room's own seats, streams and events, one room at a time, and the pass to its video | `LiveRooms` (all of them, in memory; who may speak), `InsideService` (who may), `InsideController` |
 | `livekit` | Tokens to join the video room, and LiveKit's webhooks | `LiveKitTokens`, `LiveKitController`, `VideoRooms` (each room's video: its pass, what someone may send, taking someone out), `MaySend`, `LiveKitWebhookVerifier`, `LiveKitWebhookController` |
 | `events` | The events: each page's event stream, its snapshot, publishing to and reading from Kafka, the room's comparison and deadlines ([Events](events.md)) | `XoveEvent`, `EventPublisher`, `EventListener`, `EventHub`, `EventsController`, `RoomEvents` |
@@ -146,6 +146,8 @@ sequenceDiagram
 
 So that a message can be answered, reacted to and deleted, the API remembers a little of each room's last 500 (`Remembered`): the code, who wrote it, its first 200 characters and its reactions. In memory only, for at most 12 hours, and never after the last seat in the room is given up. A deleted message's words and reactions go at once; only whose it was stays, so that deleting it twice is fine. Each change is made with the room's seats held (`RoomSeats.whileSeated`) and put in line to be told in the same step, so nobody without a seat changes anything and a room that emptied never starts remembering again by a late request.
 
+**Who was live** in a room people create is written down once they stop (`OneRoomEvents` tells `Earlier`), on a thread of its own, so no stream waits for the database. What's on when the API stops isn't: an app that registers its streams again counts from then.
+
 Where this state lives, and what a restart does to it: [Memory and the database](#memory-and-the-database).
 
 ## LiveKit
@@ -206,7 +208,7 @@ A room's owner chooses its `voice`: `everyone` with a seat, `streams` (only some
 
 | Where | What | Why there |
 | --- | --- | --- |
-| **PostgreSQL** | Users, their status, codes and profiles, images, access requests, sessions, the rooms people create with their members, bans and time-outs | It must survive restarts and deploys: who's a member, who's signed in, who they say they are |
+| **PostgreSQL** | Users, their status, codes and profiles, images, access requests, sessions, the rooms people create with their members, bans and time-outs, and when people were live in them | It must survive restarts and deploys: who's a member, who's signed in, who they say they are |
 | **Kafka** | The events of the last hour | They only carry changes between the API's parts; nothing reads them later, so the broker keeps no volume |
 | **The API's memory** | Seats and the queue (`RoomSeats`), when each person last chose where to be (`Moves`), live streams (`Streams`), who watches what (`Watching`), for today's room and for each room people went into (`LiveRooms`), all by code; the names and pictures of who came in (`PeopleDirectory`); the searches of the last minute (`SearchLimit`); when each person wrote to a chat in the last minute, without the text (`SentLately`), and how often they reacted, or said they're writing, in the last 10 seconds; of each room's last messages, how they start and their reactions, for at most 12 hours (`Remembered`); the open event streams (`EventHub`) | It changes every second, means something only while people are connected, and there is one API instance for a handful of people: nothing worth writing down |
 
@@ -221,7 +223,7 @@ Sessions are in the database, so nobody is signed out.
 
 **Names and pictures without the database.** Each stream and each seated person comes with their current name and picture, from `PeopleDirectory`: filled when someone enters the room and updated when they save their profile. A save sends `person.changed` and `profile.changed` at once, so a rename or a new picture reaches every page the moment it's saved, and no event reads the database for it.
 
-**Nothing runs on an interval.** Whatever has run out is tidied away when the next deadline comes (scheduled) or when someone asks, by the clock. The only repeated write is each event stream's 25-second comment. The logic is `synchronized` per object: one API instance, so no locks across machines.
+**Almost nothing runs on an interval.** Whatever has run out is tidied away when the next deadline comes (scheduled) or when someone asks, by the clock. The only repeated work is each event stream's 25-second comment and, every hour, deleting when people were live over 14 days ago (`Earlier`). The logic is `synchronized` per object: one API instance, so no locks across machines.
 
 **Running two copies.** During a deploy the new version starts next to the old one, each with its own memory and both on the same Kafka; each copy tells its own pages only its own events. The old one keeps serving until the new one is healthy, then closes its streams, and the room moves over as above.
 

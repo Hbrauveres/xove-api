@@ -2,6 +2,7 @@ package dev.hbrauveres.xove.livekit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -38,6 +39,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringApplication;
@@ -260,6 +263,23 @@ class RestrictedRoomTest {
         joins(bia);
         await().atMost(SOON).until(() -> asked("RemoveParticipant", bia).size() > before);
         assertThat(maySend(bia).getLast()).isEmpty();
+    }
+
+    /** Its members still read who was live, as they still see the room, and why it's restricted isn't there. */
+    @ParameterizedTest
+    @ValueSource(strings = {"sharing", "closed"})
+    void whoWasLiveUntilTheRestrictionIsInEarlierAndNobodyElseIs(String kind) throws Exception {
+        enter(ana).andExpect(status().isOk());
+        calls.post(bia, "/" + sofa + "/streams", SCREEN).andExpect(status().isOk());
+
+        restrict(kind, null).andExpect(status().isNoContent());
+        refused(calls.post(ana, "/" + sofa + "/streams", SCREEN), kind);
+
+        bias.waitFor(line -> line.startsWith("earlier.changed") && line.contains(sofa));
+        String read = calls.api(ana, "GET", "/api/earlier", null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.entries[?(@.what=='live')].code", contains(bia.getCode())))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(read).doesNotContain(WHY);
     }
 
     /** Both at once: refused, or put out with everyone. */
