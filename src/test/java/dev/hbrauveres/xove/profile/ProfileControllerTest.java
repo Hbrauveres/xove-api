@@ -96,6 +96,17 @@ class ProfileControllerTest {
     }
 
     @Test
+    void aProfileSaysWhoIsAnAdminAndNothingOfAnyoneElse() throws Exception {
+        String admin = users.findByEmail("admin@example.com").orElseThrow().getCode();
+
+        String read = mvc.perform(get("/api/people/" + admin).with(as("sub-bruno"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.admin").value(true)).andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(read).doesNotContain("@example.com");
+        mvc.perform(get("/api/people/" + ana.getCode()).with(as("sub-bruno"))).andExpect(jsonPath("$.admin").doesNotExist());
+        mvc.perform(get("/api/me/profile").with(as("sub-admin"))).andExpect(jsonPath("$.profile.admin").value(true));
+    }
+
+    @Test
     void anUnknownCodeOrANonMembersIsNoOne() throws Exception {
         User stranger = userService.recordGoogleLogin("sub-stranger", "s@example.com", "Stranger", null);
 
