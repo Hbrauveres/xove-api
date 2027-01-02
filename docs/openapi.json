@@ -2425,7 +2425,7 @@
         "tags" : [ "rooms-controller" ]
       },
       "put" : {
-        "description" : "Its owner. voice counts at once: a microphone that's no longer allowed is cut. description is one line of up to 80 characters; an empty one removes it.",
+        "description" : "Its owner and moderators; another name, only its owner. What's left out stays. voice counts at once: a microphone that's no longer allowed is cut. description is one line of up to 80 characters; an empty one removes it.",
         "operationId" : "change",
         "parameters" : [ {
           "in" : "path",
@@ -2470,7 +2470,14 @@
             "description" : "Not signed in (no body)"
           },
           "403" : {
-            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RoomView"
+                }
+              }
+            },
+            "description" : "My role doesn't allow it: nothing is saved"
           },
           "404" : {
             "content" : {
@@ -3540,7 +3547,7 @@
     },
     "/api/rooms/{room}/members/{person}" : {
       "delete" : {
-        "description" : "Its owner. Answers who is in it now.",
+        "description" : "Its owner anyone, its moderators its members. Answers who is in it now.",
         "operationId" : "remove",
         "parameters" : [ {
           "in" : "path",
@@ -3575,7 +3582,17 @@
             "description" : "Not signed in (no body)"
           },
           "403" : {
-            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/RoomMemberView"
+                  }
+                }
+              }
+            },
+            "description" : "My role doesn't allow it on them"
           },
           "404" : {
             "content" : {
@@ -4337,7 +4354,7 @@
     },
     "/api/rooms/{room}/picture" : {
       "delete" : {
-        "description" : "Its owner.",
+        "description" : "Its owner and moderators.",
         "operationId" : "noPicture",
         "parameters" : [ {
           "in" : "path",
@@ -4428,7 +4445,7 @@
         "tags" : [ "rooms-controller" ]
       },
       "put" : {
-        "description" : "Its owner. Cut from the photo at the crop: a square of 64 pixels or more, in the photo's pixels, upright. The photo itself isn't kept.",
+        "description" : "Its owner and moderators. Cut from the photo at the crop: a square of 64 pixels or more, in the photo's pixels, upright. The photo itself isn't kept.",
         "operationId" : "newPicture",
         "parameters" : [ {
           "in" : "path",

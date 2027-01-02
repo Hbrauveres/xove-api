@@ -125,6 +125,16 @@ class WhoSpeaksTest {
     }
 
     @Test
+    void aModeratorsChoiceCountsAtOnceToo() throws Exception {
+        User caio = people.in(sofa, "Caio", Role.MODERATOR, 0);
+
+        calls.put(caio, "/" + sofa, "{\"voice\":\"nobody\"}").andExpect(status().isOk());
+
+        await().until(() -> told(ana).equals(List.of(false)) && told(bia).equals(List.of(false)));
+        assertThat(passOf(bia)).doesNotContain("microphone").contains("screen_share", "camera");
+    }
+
+    @Test
     void whoSharesMaySpeakBeforeTheirStreamIsAnsweredAndNoMoreOnceItEnds() throws Exception {
         voice("streams");
         await().until(() -> told(ana).equals(List.of(false)) && told(bia).equals(List.of(false)));

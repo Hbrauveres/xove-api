@@ -81,10 +81,11 @@ public class RoomsController {
     }
 
     @Operation(summary = "Change a room's name or description, whether people can ask to join, or who may speak in it",
-            description = "Its owner. voice counts at once: a microphone that's no longer allowed is cut. "
+            description = "Its owner and moderators; another name, only its owner. What's left out stays. voice counts at once: a microphone that's no longer allowed is cut. "
                     + "description is one line of up to 80 characters; an empty one removes it.")
     @ApiResponse(responseCode = "200", description = "OK")
     @ApiResponse(responseCode = "400", description = "An unknown voice")
+    @ApiResponse(responseCode = "403", description = "My role doesn't allow it: nothing is saved")
     @ApiResponse(responseCode = "422", description = "A rule broken; the detail says which")
     @ApiResponse(responseCode = "404", description = "Not a room of mine")
     @PutMapping("/{room}")
@@ -121,7 +122,7 @@ public class RoomsController {
     }
 
     @Operation(summary = "Give a room its picture, PNG or JPEG, up to 5 MB",
-            description = "Its owner. Cut from the photo at the crop: a square of 64 pixels or more, in the photo's "
+            description = "Its owner and moderators. Cut from the photo at the crop: a square of 64 pixels or more, in the photo's "
                     + "pixels, upright. The photo itself isn't kept.")
     @ApiResponse(responseCode = "200", description = "OK")
     @ApiResponse(responseCode = "400", description = "A crop outside the photo, the wrong shape or under 64 px")
@@ -137,7 +138,7 @@ public class RoomsController {
         return rooms.picture(me, room, PictureCut.from(file.getBytes(), new ImageCrop(x, y, w, h)));
     }
 
-    @Operation(summary = "Remove a room's picture", description = "Its owner.")
+    @Operation(summary = "Remove a room's picture", description = "Its owner and moderators.")
     @ApiResponse(responseCode = "200", description = "OK")
     @ApiResponse(responseCode = "404", description = "Not a room of mine")
     @DeleteMapping("/{room}/picture")
@@ -173,7 +174,9 @@ public class RoomsController {
         return rooms.give(currentUser.member(google), room, person, change.role());
     }
 
-    @Operation(summary = "Take someone out of a room", description = "Its owner. Answers who is in it now.")
+    @Operation(summary = "Take someone out of a room",
+            description = "Its owner anyone, its moderators its members. Answers who is in it now.")
+    @ApiResponse(responseCode = "403", description = "My role doesn't allow it on them")
     @ApiResponse(responseCode = "200", description = "OK")
     @ApiResponse(responseCode = "409", description = "Myself")
     @ApiResponse(responseCode = "404", description = "Not a room of mine, or they aren't in it")

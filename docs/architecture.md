@@ -170,11 +170,11 @@ After each one, the room's changes go out as events. Each environment has its ow
 
 ### Who may speak
 
-A room's owner chooses its `voice`: `everyone` with a seat, `streams` (only someone whose screen or camera is live) or `nobody`. LiveKit enforces it: a pass allows a microphone only to someone who may speak then, and LiveKit's `UpdateParticipant` changes that for someone connected. It refuses a microphone that isn't allowed, and cuts one that no longer is. Screens, their sound and cameras are allowed to everyone but who is timed out, who may send nothing (`MaySend`). The web app's one room has no such choice, and its token always allows a microphone.
+A room's owner and moderators choose its `voice`: `everyone` with a seat, `streams` (only someone whose screen or camera is live) or `nobody`. LiveKit enforces it: a pass allows a microphone only to someone who may speak then, and LiveKit's `UpdateParticipant` changes that for someone connected. It refuses a microphone that isn't allowed, and cuts one that no longer is. Screens, their sound and cameras are allowed to everyone but who is timed out, who may send nothing (`MaySend`). The web app's one room has no such choice, and its token always allows a microphone.
 
 | When | LiveKit is told about |
 | --- | --- |
-| The owner's choice is saved | Everyone with a seat |
+| The room's choice is saved | Everyone with a seat |
 | Someone joins the video (`participant_joined`) | Them. LiveKit starts from the pass they came in with, and an older one can say more than they may do now |
 | Someone's last stream ends, however it ended | Them |
 | Someone starts a stream, with `streams` | Them, before the request is answered: their app may open the microphone right after. A slow LiveKit is waited for 2 seconds at most |

@@ -48,12 +48,12 @@ class RoomsAccessTest {
                 new Address("PUT /{room}", "{\"name\":\"Sala\"}", 200, 403, 403),
                 new Address("DELETE /{room}", null, 204, 403, 403),
                 new Address("GET /{room}/picture", null, 200, 200, 200),
-                new Address(PICTURE, null, 200, 403, 403),
-                new Address("DELETE /{room}/picture", null, 200, 403, 403),
+                new Address(PICTURE, null, 200, 200, 403),
+                new Address("DELETE /{room}/picture", null, 200, 200, 403),
                 new Address("PUT /{room}/favorite", "{\"on\":true}", 200, 200, 200),
                 new Address("GET /{room}/members", null, 200, 200, 200),
                 new Address("PUT /{room}/members/{person}", "{\"role\":\"MODERATOR\"}", 200, 403, 403),
-                new Address("DELETE /{room}/members/{person}", null, 200, 403, 403),
+                new Address("DELETE /{room}/members/{person}", null, 200, 200, 403),
                 new Address("POST /{room}/owner", "{\"code\":\"{person}\"}", 200, 403, 403),
                 new Address("POST /{room}/leave", null, 409, 204, 204),
                 // On a member (workspace #104).
@@ -118,27 +118,63 @@ class RoomsAccessTest {
     }
 
     @Test
-    void onlyTheOwnerDecidesWhoSpeaks() throws Exception {
+    void aModeratorChangesAllButTheNameAndAMemberNothing() throws Exception {
         Setting s = setting();
+        User moderator = s.as.get(Role.MODERATOR);
 
-        for (Role role : List.of(Role.MODERATOR, Role.MEMBER)) {
-            calls.put(s.as.get(role), "/" + s.room, "{\"voice\":\"nobody\"}").andExpect(status().isForbidden());
+        for (String change : List.of("{\"voice\":\"nobody\"}", "{\"asking\":true}", "{\"description\":\"Outra\"}")) {
+            calls.put(s.as.get(Role.MEMBER), "/" + s.room, change).andExpect(status().isForbidden());
+            calls.put(people.member("Outside"), "/" + s.room, change).andExpect(status().isNotFound());
+            calls.put(moderator, "/" + s.room, change).andExpect(status().isOk());
         }
-        calls.put(people.member("Outside"), "/" + s.room, "{\"voice\":\"nobody\"}").andExpect(status().isNotFound());
 
-        calls.get(s.as.get(Role.OWNER), "").andExpect(jsonPath("$[0].voice").value("everyone"));
+        calls.get(s.as.get(Role.OWNER), "").andExpect(jsonPath("$[0].name").value("Sofá"))
+                .andExpect(jsonPath("$[0].voice").value("nobody")).andExpect(jsonPath("$[0].asking").value(true))
+                .andExpect(jsonPath("$[0].description").value("Outra"));
     }
 
     @Test
-    void onlyTheOwnerDescribesTheRoomAndOnlyItsMembersReadIt() throws Exception {
+    void aModeratorWithAnOldNameSavesNothingAndNeverPutsItBack() throws Exception {
+        Setting s = setting();
+        User owner = s.as.get(Role.OWNER);
+        User moderator = s.as.get(Role.MODERATOR);
+        String all = "{\"name\":\"Sofá\",\"voice\":\"nobody\",\"asking\":true,\"description\":\"Outra\"}";
+        calls.put(moderator, "/" + s.room, "{\"name\":\"Sofá\",\"description\":\"Filmes\"}").andExpect(status().isOk());
+        calls.put(owner, "/" + s.room, "{\"name\":\"Sala\"}").andExpect(status().isOk());
+
+        calls.put(moderator, "/" + s.room, all).andExpect(status().isForbidden());
+
+        calls.get(owner, "").andExpect(jsonPath("$[0].name").value("Sala"))
+                .andExpect(jsonPath("$[0].voice").value("everyone")).andExpect(jsonPath("$[0].asking").value(false))
+                .andExpect(jsonPath("$[0].description").value("Filmes"));
+        calls.put(moderator, "/" + s.room, all.replace("Sofá", "Sala")).andExpect(status().isOk());
+        calls.get(owner, "").andExpect(jsonPath("$[0].voice").value("nobody"));
+    }
+
+    @Test
+    void aModeratorTakesOutMembersOnlyAndTheOwnerAnyoneElse() throws Exception {
+        Setting s = setting();
+        User owner = s.as.get(Role.OWNER);
+        User moderator = s.as.get(Role.MODERATOR);
+        User another = people.in(s.room, "Another", Role.MODERATOR, 0);
+
+        for (User one : List.of(owner, another)) {
+            calls.delete(moderator, "/" + s.room + "/members/" + one.getCode()).andExpect(status().isForbidden());
+        }
+        calls.delete(moderator, "/" + s.room + "/members/" + moderator.getCode()).andExpect(status().isConflict());
+        calls.get(owner, "/" + s.room + "/members").andExpect(jsonPath("$.length()").value(5));
+        calls.delete(moderator, "/" + s.room + "/members/" + s.person.getCode()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(4));
+        calls.delete(owner, "/" + s.room + "/members/" + another.getCode()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3));
+    }
+
+    @Test
+    void onlyItsMembersReadWhatARoomIsFor() throws Exception {
         Setting s = setting();
         calls.put(s.as.get(Role.OWNER), "/" + s.room, "{\"description\":\"Filmes de sexta\"}").andExpect(status().isOk());
 
-        for (Role role : List.of(Role.MODERATOR, Role.MEMBER)) {
-            calls.put(s.as.get(role), "/" + s.room, "{\"description\":\"Outra\"}").andExpect(status().isForbidden());
-        }
         User outside = people.member("Outside");
-        calls.put(outside, "/" + s.room, "{\"description\":\"Outra\"}").andExpect(status().isNotFound());
 
         calls.get(s.as.get(Role.MEMBER), "").andExpect(jsonPath("$[0].description").value("Filmes de sexta"));
         calls.get(outside, "").andExpect(jsonPath("$").isEmpty());
