@@ -62,10 +62,24 @@ public sealed interface XoveEvent {
         public Audience audience() { return Audience.members().on(Program.WEB); }
     }
 
-    /** That person's stream of that kind ended. */
+    /**
+     * That person's stream of that kind ended. {@code byModerator}, only in the rooms people create: someone who
+     * may stop it did. Only its person is told that, and not who.
+     */
     @Name("stream.ended")
-    record StreamEnded(String code, String kind) implements XoveEvent {
-        public Audience audience() { return Audience.members().on(Program.WEB); }
+    record StreamEnded(String code, String kind, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean byModerator)
+            implements XoveEvent {
+        public StreamEnded(String code, String kind) {
+            this(code, kind, null);
+        }
+
+        StreamEnded toldToItsPerson() {
+            return new StreamEnded(code, kind, true);
+        }
+
+        public Audience audience() {
+            return (byModerator == null ? Audience.members() : Audience.person(code)).on(Program.WEB);
+        }
     }
 
     /** How full the room is: its seats, those taken (kept ones too), and how many people wait. */
@@ -238,6 +252,24 @@ public sealed interface XoveEvent {
                     mine == null ? null : mine.reason());
         }
 
+        public Audience audience() { return Audience.person(person).on(Program.APP); }
+    }
+
+    /** A moderator turned off my microphone in this room. I may turn it on again. */
+    @Name("microphone.off")
+    record MicrophoneOff(@JsonIgnore String person, String room) implements XoveEvent {
+        public Audience audience() { return Audience.person(person).on(Program.APP); }
+    }
+
+    /** A moderator turned off the sound of my stream in this room; only a screen has one. I may turn it on again. */
+    @Name("stream.muted")
+    record StreamMuted(@JsonIgnore String person, String room, String kind) implements XoveEvent {
+        public Audience audience() { return Audience.person(person).on(Program.APP); }
+    }
+
+    /** Who is banned from this room I look after, or timed out in it, changed: read its bans again. */
+    @Name("bans.updated")
+    record BansUpdated(@JsonIgnore String person, String room) implements XoveEvent {
         public Audience audience() { return Audience.person(person).on(Program.APP); }
     }
 

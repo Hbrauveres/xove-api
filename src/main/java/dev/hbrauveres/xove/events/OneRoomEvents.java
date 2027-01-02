@@ -74,7 +74,13 @@ public class OneRoomEvents extends RoomEvents {
         Set<String> sharing = sharers(now);
         sharers(before).stream().filter(person -> !sharing.contains(person) && now.here().containsKey(person))
                 .forEach(stoppedSharing);
-        before.changesTo(now).forEach(event -> publisher.publishNow(new XoveEvent.InRoom(room, event)));
+        before.changesTo(now).forEach(event -> {
+            if (event instanceof XoveEvent.StreamEnded ended && streams.takeStopped(ended.code(), ended.kind())) {
+                // First, so that its person's apps know why before they hear it with everyone.
+                publisher.publishNow(new XoveEvent.InRoom(room, ended.toldToItsPerson()));
+            }
+            publisher.publishNow(new XoveEvent.InRoom(room, event));
+        });
         OutsideView seen = look();
         if (!seen.equals(outside)) {
             outside = seen;

@@ -50,9 +50,17 @@ The answer then has `X-Xove-Moved`: when this person last went into or out of a 
 
 **What the API no longer knows** answers 404 to a reaction or a deletion: a message older than the room's last 500 or than 12 hours, or from before the room emptied or the API restarted. A deleted one answers 404 to a reaction.
 
-## Timing out, banning and disconnecting
+## Muting, stopping, disconnecting, timing out and banning
 
-A room's owner may do these to anyone in it, a moderator only to members, and nobody to themselves: 403. Someone who isn't a member of the room is 404. None of them takes a seat.
+A room's owner may do these to anyone in it, a moderator only to members, and nobody to themselves: 403. Someone who isn't a member of the room is 404. None of them takes a seat. An admin of Xovê may also stop streams and disconnect, anyone, in a room they're a member of: the room as they see it has `admin: true`. None of these ever turns on a microphone, a sound, a screen or a camera: that's always its person's own doing.
+
+- **A microphone turned off**, and the sound of a screen: for who has a seat in the room now (409 otherwise), and they may turn it on again. Their apps get `microphone.off` or `stream.muted` when it was on. Off already is fine, and then nothing comes.
+- **A stopped stream** ends for everyone, and its person may share again. Their apps get `stream.ended` with `byModerator: true`, and then the same one everyone gets. The very track that was stopped isn't taken again: an app that registers it gets 409 with `reason: "stopped"`.
+- **Several at once:** 1 to 20, 422 otherwise. Each is checked alone. Whom I can't act on is in `refused`, the rest happens, and who had just left, or what had just ended, is in neither:
+
+  ```json
+  { "stopped": [{ "code": "K7Q4M2XP", "kind": "screen" }], "refused": ["B2C3D4E5"] }
+  ```
 
 - **Disconnected** is out of the room now, and free to come back.
 - **Timed out** is in the room, seeing and hearing, and nothing else, for 1 minute to 1 year (a day more is taken for a leap year, and half a minute for the way here and clocks that disagree). What they send into the video is cut and their streams end at once. Writing, reacting, saying that I'm writing and starting a stream answer 403, with why; deleting a message of their own doesn't:
@@ -62,7 +70,13 @@ A room's owner may do these to anyone in it, a moderator only to members, and no
   ```
 
   It ends by itself at `until`, and they may send again what the room's `voice` allows, with nothing to ask for. Going out, leaving for good and coming back with an invite, or a ban in between, doesn't end it sooner; a member made a moderator, or anyone made the owner, is no longer timed out. The list has only those who are members now.
-- **Banned** is out of the room and its members. An invite, the room's link and asking to join all answer 403, and their invites to it are revoked. Banning someone banned already changes nothing: the first reason stays. With `messages: true`, everything of theirs that the chat still knows is deleted, and everyone in the room gets `message.deleted` for each; who bans needs no seat for it. Unbanned, they're a stranger to the room, who can come in as anyone.
+- **Banned** is out of the room and its members. An invite, the room's link and asking to join all answer 403, and their invites to it are revoked. The 403 says which room it was and why, and the picture's address answers them too:
+
+  ```json
+  { "status": 403, "detail": "You're banned from this room.", "banned": { "room": { "name": "Sofá", "picture": null }, "reason": "spoilers" } }
+  ```
+
+  Banning someone banned already changes nothing: the first reason stays. With `messages: true`, everything of theirs that the chat still knows is deleted, and everyone in the room gets `message.deleted` for each; who bans needs no seat for it. Unbanned, they're a stranger to the room, who can come in as anyone.
 - **`reason`** is one line of up to 200 characters, or nothing. Only its person and the room's owner and moderators can read it.
 
 ## The endpoints
@@ -113,7 +127,7 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `POST /api/streams/{kind}/settings` | Its person | Changes my stream's quality and mode |
 | `POST /api/streams/{kind}/stop` | Members | Ends my stream of that kind |
 | `PUT /api/streams/watching` | Members | What's on my stage |
-| `GET /api/rooms` | Members | The rooms I'm in, with my role in each, whether it's a favorite of mine, whether people can ask to join, who may speak in it (`voice`: `everyone`, `streams` or `nobody`), how many people are in it now and who (`here`: `code`, `name`, `picture`), whether someone is live and each stream (`streams`: its person's `code`, and `kind`), its `description` (or null) and, for its owner and moderators, how many wait to be let in (`asks`). While I'm timed out in one, it also has `timeOut`: `until` and `reason` (or null) |
+| `GET /api/rooms` | Members | The rooms I'm in, with my role in each, whether it's a favorite of mine, whether people can ask to join, who may speak in it (`voice`: `everyone`, `streams` or `nobody`), how many people are in it now and who (`here`: `code`, `name`, `picture`), whether someone is live and each stream (`streams`: its person's `code`, and `kind`), its `description` (or null) and, for its owner and moderators, how many wait to be let in (`asks`). While I'm timed out in one, it also has `timeOut`: `until` and `reason` (or null). For an admin of Xovê it has `admin`: true |
 | `POST /api/rooms` | Members | Creates a room (201): `name`, by a person's name's rules, and `asking`. I'm its owner, and everyone may speak in it |
 | `PUT /api/rooms/{room}` | Its owner | Changes the `name`, the `description` (one line, up to 80 characters; an empty one removes it), whether people can ask to join (`asking`), or who may speak (`voice`); what's left out stays. Another `voice` counts at once for everyone inside ([who may speak](architecture.md#who-may-speak)). 400 for a `voice` that isn't one of the three |
 | `DELETE /api/rooms/{room}` | Its owner | Deletes it, for everyone in it (204) |
@@ -124,7 +138,11 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `GET /api/rooms/{room}/members` | In the room | Who is in it, with their roles, the longest first |
 | `PUT /api/rooms/{room}/members/{person}` | Its owner | Makes them a `MODERATOR` or a `MEMBER` |
 | `DELETE /api/rooms/{room}/members/{person}` | Its owner | Takes them out |
-| `POST /api/rooms/{room}/members/{person}/disconnect` | Its owner on anyone, a moderator on members ([below](#timing-out-banning-and-disconnecting)) | Puts them out of the room now: their seat or place, and their streams (204). They're still a member and may come back |
+| `POST /api/rooms/{room}/members/{person}/disconnect` | Its owner on anyone, a moderator on members or an admin of Xovê who is in it on anyone ([above](#muting-stopping-disconnecting-timing-out-and-banning)) | Puts them out of the room now: their seat or place, and their streams (204). They're still a member and may come back |
+| `POST /api/rooms/{room}/disconnect` | The same | The same to several (`codes`): answers who is out now (`disconnected`) and whom I can't put out (`refused`) |
+| `POST /api/rooms/{room}/streams/stop` | The same | Stops these `streams` (each `code`, and `kind` or both without it): answers those that ended (`stopped`) and whose I can't stop (`refused`) |
+| `POST /api/rooms/{room}/members/{person}/microphone/off` | Its owner on anyone, a moderator on members | Turns off their microphone, until they turn it on again (204). 409 when they have no seat in it |
+| `POST /api/rooms/{room}/members/{person}/streams/screen/mute` | The same | Turns off the sound of their screen, the same way (204) |
 | `PUT /api/rooms/{room}/members/{person}/time-out` | The same | They stay in the room, and can't write, speak or share until `until`; an optional `reason` they see (204). Replaces one already there. 422 for a time or a reason that can't be |
 | `DELETE /api/rooms/{room}/members/{person}/time-out` | The same | Ends it now; none there is fine (204) |
 | `GET /api/rooms/{room}/bans` | Its owner and moderators | Who is banned (`bans`) and which members are timed out (`timeOuts`), the newest first: each one's `code`, `name`, `picture`, who did it (`by`: `code` and `name`, or null), `at`, `reason` (or null) and, for a time-out, `until` |
@@ -139,17 +157,17 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `POST /api/rooms/{room}/asks/{person}/let-in` | Its owner and moderators | They're a member; answers who still waits |
 | `POST /api/rooms/{room}/asks/{person}/turn-away` | Its owner and moderators | They can ask again after a day; answers who still waits |
 | `GET /api/invites/{invite}` | Signed in | What an invite opens: the room's name and picture, who invites and when it ends; `room` only when I'm in it already. 410 when it was used, ended or was revoked, and the detail says which. 403 when I'm banned from it, as at every way into a room. 10 codes that don't exist in a minute, and then 429, here and below |
-| `GET /api/invites/{invite}/picture` | Signed in | The room's picture, while the invite can be used |
+| `GET /api/invites/{invite}/picture` | Signed in | The room's picture, while the invite can be used; for someone banned from the room, always |
 | `POST /api/invites/{invite}/use` | Members | I'm a member of the room; answers it as I see it |
 | `GET /api/doors/{room}` | Members | What a room's fixed link (its code) shows: its name and picture, whether I asked (`waiting`), and when I can ask again after a no (`again`). 404 while nobody can ask to join it, as for one that doesn't exist, except for who is in it or already waits |
-| `GET /api/doors/{room}/picture` | Members | The room's picture, the same way |
+| `GET /api/doors/{room}/picture` | Members | The room's picture, the same way; for someone banned from the room, always |
 | `POST /api/doors/{room}/ask` | Members | Asks to join, with an optional `message` |
 | `GET /api/rooms/{room}/outside` | In the room | How it looks without going into it: `total`, `taken`, `waiting`, its `people` and its `streams`, each stream with its `cover` only. Takes no seat, and nobody is told |
 | `POST /api/rooms/{room}/enter` | In the room | Goes into it: a seat, or a place in its queue; then they come as events. Leaves any other room, streams included. 412 when it's [older than my last choice](#requests-that-arrive-late) |
 | `POST /api/rooms/{room}/accept` | In the room | Takes the seat offered. 412 as above |
 | `POST /api/rooms/{room}/exit` | In the room | Goes out of it: my seat, place or offer, and my streams there (204). I'm still a member. 412 when I went in after it |
 | `POST /api/rooms/{room}/video` | With a seat in it | A pass to its video, to connect within 2 minutes; with a microphone only if I may speak now, and to send nothing while I'm timed out |
-| `POST /api/rooms/{room}/streams` | With a seat in it | Starts my screen or camera there. Where only who shares may speak, LiveKit lets me by the time this answers, or shortly after when LiveKit is slow. 403 while I'm timed out |
+| `POST /api/rooms/{room}/streams` | With a seat in it | Starts my screen or camera there. Where only who shares may speak, LiveKit lets me by the time this answers, or shortly after when LiveKit is slow. 403 while I'm timed out; 409 when every place is taken (`reason`: `full`) or a moderator stopped this very track (`stopped`) |
 | `POST /api/rooms/{room}/streams/{kind}/settings` | Its person | Changes my stream's quality and mode |
 | `PUT /api/rooms/{room}/streams/{kind}/cover` | Its person | Gives my stream its cover: 32 × 18 colours in base64 (204). It's all that members outside the room get of the stream |
 | `POST /api/rooms/{room}/streams/{kind}/stop` | With a seat in it | Ends my stream of that kind |

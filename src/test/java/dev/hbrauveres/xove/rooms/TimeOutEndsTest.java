@@ -36,7 +36,7 @@ class TimeOutEndsTest {
     final MutableClock clock = new MutableClock(Instant.parse("2027-01-02T20:00:00Z"));
     final List<Planned> planned = new ArrayList<>();
     final RoomTimeOutRepository timeOuts = mock(RoomTimeOutRepository.class);
-    final RoomRepository rooms = mock(RoomRepository.class);
+    final RoomService rooms = mock(RoomService.class);
     final Sanctions sanctions = mock(Sanctions.class);
     final LiveRooms live = mock(LiveRooms.class);
     final Room sofa = new Room(SOFA, "Sofá", false, clock.instant());
@@ -60,11 +60,22 @@ class TimeOutEndsTest {
         ends.at(SOFA, ANA, clock.instant().plusSeconds(300));
         assertThat(planned.getFirst().left()).isCloseTo(Duration.ofSeconds(300), Duration.ofSeconds(20));
 
+        when(timeOuts.forget(sofa.getId(), ANA)).thenReturn(1);
         planned.getFirst().work().run();
 
         verify(timeOuts).forget(sofa.getId(), ANA);
         verify(live).permit(SOFA, ANA);
+        verify(rooms).tellBansChanged(sofa);
         assertThat(planned).hasSize(1);
+    }
+
+    @Test
+    void oneThatWasEndedBeforeItsTimeIsToldOnlyThen() {
+        ends.at(SOFA, ANA, clock.instant().plusSeconds(300));
+
+        planned.getFirst().work().run();
+
+        verify(rooms, never()).tellBansChanged(any());
     }
 
     @Test

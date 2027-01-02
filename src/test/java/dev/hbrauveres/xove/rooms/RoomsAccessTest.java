@@ -63,6 +63,11 @@ class RoomsAccessTest {
                 new Address("PUT /{room}/bans/{person}", "{}", 204, 204, 403),
                 new Address("DELETE /{room}/bans/{person}", null, 204, 204, 403),
                 new Address("GET /{room}/bans", null, 200, 200, 403),
+                // On a member who isn't in it now (workspace #381).
+                new Address("POST /{room}/members/{person}/microphone/off", null, 409, 409, 403),
+                new Address("POST /{room}/members/{person}/streams/screen/mute", null, 409, 409, 403),
+                new Address("POST /{room}/streams/stop", "{\"streams\":[{\"code\":\"{person}\"}]}", 200, 200, 403),
+                new Address("POST /{room}/disconnect", "{\"codes\":[\"{person}\"]}", 200, 200, 403),
                 // Being in it (workspace spec 0448): the same for every role. Nobody went in here, but into a seat.
                 new Address("POST /{room}/enter", null, 200, 200, 200),
                 new Address("POST /{room}/exit", null, 204, 204, 204),

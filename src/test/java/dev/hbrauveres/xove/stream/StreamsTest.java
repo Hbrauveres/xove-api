@@ -99,6 +99,24 @@ class StreamsTest {
         });
     }
 
+    /** Its app may have asked to register it again a moment before it heard. */
+    @Test
+    void aStreamAModeratorStoppedComesBackOnlyAsAnotherTrack() {
+        streams.start(ANA, SCREEN, ANA_SCREEN, StreamSettings.defaultFor(SCREEN));
+        streams.start(ANA, CAMERA, ANA_CAMERA, StreamSettings.defaultFor(CAMERA));
+
+        assertThat(streams.stopByModerator(ANA, SCREEN)).isTrue();
+        assertThat(streams.stopByModerator(ANA, SCREEN)).as("again").isFalse();
+
+        assertThat(streams.all()).extracting(Stream::kind).containsExactly(CAMERA);
+        assertThatThrownBy(() -> streams.start(ANA, SCREEN, ANA_SCREEN, StreamSettings.defaultFor(SCREEN)))
+                .isInstanceOf(StreamStoppedException.class);
+        assertThat(streams.takeStopped(ANA, "screen")).isTrue();
+        assertThat(streams.takeStopped(ANA, "screen")).as("told once").isFalse();
+        streams.start(ANA, SCREEN, new SharingConnection("PA_ana", "TR_another"), StreamSettings.defaultFor(SCREEN));
+        assertThat(streams.all()).hasSize(2);
+    }
+
     @Test
     void replacingYourOwnStreamWorksWhenTheRoomIsFull() {
         for (String user : List.of("ANA00001", "BRN00002", "CA100003")) {

@@ -14,8 +14,8 @@ interface RoomMemberRepository extends JpaRepository<RoomMember, RoomMember.Key>
                Instant since) {
     }
 
-    /** A room someone is in, with what it is to them. */
-    record Mine(Room room, Role role, boolean favorite, Instant timeOutUntil, String timeOutReason) {
+    /** A room someone is in, with what it is to them; {@code email}: theirs, which says whether they're an admin. */
+    record Mine(Room room, Role role, boolean favorite, Instant timeOutUntil, String timeOutReason, String email) {
 
         /** Mine there, or null. */
         TimeOut timeOut(Instant now) {
@@ -35,8 +35,8 @@ interface RoomMemberRepository extends JpaRepository<RoomMember, RoomMember.Key>
 
     /** The rooms this person is in, the longest first. */
     @Query("""
-            select new dev.hbrauveres.xove.rooms.RoomMemberRepository$Mine(r, m.role, m.favorite, t.endsAt, t.reason)
-            from RoomMember m join Room r on r.id = m.roomId
+            select new dev.hbrauveres.xove.rooms.RoomMemberRepository$Mine(r, m.role, m.favorite, t.endsAt, t.reason, u.email)
+            from RoomMember m join Room r on r.id = m.roomId join User u on u.id = m.userId
                 left join RoomTimeOut t on t.roomId = m.roomId and t.userId = m.userId
             where m.userId = :user
             order by m.since, r.code
@@ -45,7 +45,7 @@ interface RoomMemberRepository extends JpaRepository<RoomMember, RoomMember.Key>
 
     /** One of this person's rooms, both by their codes. */
     @Query("""
-            select new dev.hbrauveres.xove.rooms.RoomMemberRepository$Mine(r, m.role, m.favorite, t.endsAt, t.reason)
+            select new dev.hbrauveres.xove.rooms.RoomMemberRepository$Mine(r, m.role, m.favorite, t.endsAt, t.reason, u.email)
             from RoomMember m join Room r on r.id = m.roomId join User u on u.id = m.userId
                 left join RoomTimeOut t on t.roomId = m.roomId and t.userId = m.userId
             where u.code = :person and r.code = :room

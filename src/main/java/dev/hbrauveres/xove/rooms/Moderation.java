@@ -4,6 +4,8 @@ import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.events.XoveEvent;
 import dev.hbrauveres.xove.inside.Chat;
 import dev.hbrauveres.xove.inside.LiveRooms;
+import dev.hbrauveres.xove.stream.StreamKind;
+import dev.hbrauveres.xove.stream.WhoIsIn;
 import dev.hbrauveres.xove.user.Codes;
 import dev.hbrauveres.xove.user.ImageAddress;
 import dev.hbrauveres.xove.user.NameRules;
@@ -11,14 +13,22 @@ import dev.hbrauveres.xove.user.User;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
- * What a room's owner and moderators do about someone in it: disconnect, time out, ban (workspace #104,
- * ADR-0164). Each holds the room first, as every change to who is in it does, so two at once take turns. A
- * reason is for its person, and for the owner and the moderators: it's never logged, nor sent through Kafka.
+ * What a room's owner and moderators do about someone in it (workspace #104, #381, ADR-0164): mute, stop what they
+ * share, disconnect, time out, ban. A time-out and a ban are kept: each holds the room first, as every change to who
+ * is in it does, so two at once take turns. The others change only what goes on now, and hold nothing. None of them
+ * ever turns anything on. A reason is for its person, and for the owner and the moderators: it's never logged, nor
+ * sent through Kafka.
  */
 @Service
 public class Moderation {
@@ -28,6 +38,8 @@ public class Moderation {
     static final Duration LONGEST = Duration.ofDays(366);
     /** For the way here, and a clock that isn't quite right: "1 minute from now" is less by the time it arrives. */
     static final Duration LEEWAY = Duration.ofSeconds(30);
+    /** As many as a room holds. */
+    static final int MOST_AT_ONCE = 20;
 
     /** Who did it. */
     public record By(String code, String name) {
@@ -70,10 +82,69 @@ public class Moderation {
     }
 
     /** Out of the room now. Still a member: they may come back. Not being in it is fine. */
-    @Transactional
     void disconnect(User me, String code, String person) {
-        RoomService.Acted on = rooms.actingOn(me, code, person, RoomAction.DISCONNECT);
-        RoomService.onceSaved(() -> live.disconnected(on.room().getCode(), on.person()));
+        RoomService.Acted on = rooms.actingInside(me, code, person, RoomAction.DISCONNECT);
+        live.disconnected(on.room().getCode(), on.person());
+    }
+
+    /** Who is out of the room, and whom I may not put out. Who had just left is in neither. */
+    record Disconnected(List<String> disconnected, List<String> refused) {
+    }
+
+    Disconnected disconnect(User me, String code, List<String> people) {
+        few(people, "people");
+        RoomService.Chosen chosen = rooms.actingInside(me, code, people, RoomAction.DISCONNECT);
+        return new Disconnected(live.disconnected(chosen.room(), chosen.allowed()), chosen.refused());
+    }
+
+    /** Off, until they turn it on again. Off already is fine. */
+    void turnOffMicrophone(User me, String code, String person) {
+        RoomService.Acted on = seated(me, code, person);
+        live.turnOffMicrophone(on.room().getCode(), on.person());
+    }
+
+    /** The sound of their screen, until they turn it on again. None is fine. */
+    void muteScreen(User me, String code, String person) {
+        RoomService.Acted on = seated(me, code, person);
+        live.muteScreen(on.room().getCode(), on.person());
+    }
+
+    private RoomService.Acted seated(User me, String code, String person) {
+        RoomService.Acted on = rooms.actingInside(me, code, person, RoomAction.MUTE);
+        if (!live.isInside(on.room().getCode(), on.person())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "They aren't in the room now.");
+        }
+        return on;
+    }
+
+    /** Someone's screen or camera; {@code kind} null for both. */
+    record Which(String code, String kind) {
+    }
+
+    /** What ended, and whose I may not stop. What had just ended is in neither. */
+    record Stopped(List<WhoIsIn.Share> stopped, List<String> refused) {
+    }
+
+    /** @throws NameRules.RuleBroken for a list or a kind that can't be */
+    Stopped stopStreams(User me, String code, List<Which> which) {
+        few(which, "streams");
+        Map<String, Set<StreamKind>> kinds = new LinkedHashMap<>();
+        for (Which one : which) {
+            Set<StreamKind> these = one.kind() == null ? EnumSet.allOf(StreamKind.class)
+                    : EnumSet.of(StreamKind.of(one.kind())
+                            .orElseThrow(() -> new NameRules.RuleBroken("A stream is a screen or a camera.")));
+            Codes.read(one.code()).ifPresent(person ->
+                    kinds.computeIfAbsent(person, p -> EnumSet.noneOf(StreamKind.class)).addAll(these));
+        }
+        RoomService.Chosen chosen = rooms.actingInside(me, code, kinds.keySet(), RoomAction.STOP_STREAMS);
+        kinds.keySet().retainAll(chosen.allowed());
+        return new Stopped(live.stopStreams(chosen.room(), kinds), chosen.refused());
+    }
+
+    private static void few(List<?> chosen, String what) {
+        if (chosen == null || chosen.isEmpty() || chosen.size() > MOST_AT_ONCE || chosen.contains(null)) {
+            throw new NameRules.RuleBroken("Choose 1 to " + MOST_AT_ONCE + " " + what + ".");
+        }
     }
 
     /**
@@ -96,6 +167,7 @@ public class Moderation {
             ends.at(on.room().getCode(), on.person(), until);
         });
         events.publish(new XoveEvent.TimeOutChanged(on.room().getCode(), on.person()));
+        rooms.tellBansChanged(on.room());
     }
 
     /** Before its time. With none there, nothing happens. */
@@ -121,6 +193,7 @@ public class Moderation {
                     NameRules.reason(reason)));
             rooms.forgetAsk(room, on.member().getUserId());
             rooms.takeOut(room, on.member(), on.person());
+            rooms.tellBansChanged(room);
         }
         if (messages) {
             String theirs = Codes.read(person).orElseThrow();
@@ -134,7 +207,10 @@ public class Moderation {
     void unban(User me, String code, String person) {
         Room room = rooms.held(me, code, RoomAction.BAN);
         Codes.read(person).flatMap(rooms::person).map(p -> new RoomMember.Key(room.getId(), p.getId()))
-                .flatMap(bans::findById).ifPresent(bans::delete);
+                .flatMap(bans::findById).ifPresent(ban -> {
+                    bans.delete(ban);
+                    rooms.tellBansChanged(room);
+                });
     }
 
     @Transactional(readOnly = true)

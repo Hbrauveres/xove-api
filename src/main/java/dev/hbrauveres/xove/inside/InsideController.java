@@ -145,7 +145,7 @@ public class InsideController {
     @ApiResponse(responseCode = "400", description = "An unknown kind, a missing connection or track, or settings that don't fit the kind")
     @ApiResponse(responseCode = "403", description = "I'm timed out in it: until says when it ends, and reason why")
     @ApiResponse(responseCode = "404", description = "Not a room of mine")
-    @ApiResponse(responseCode = "409", description = "Every stream place is taken (reason: full), or no seat")
+    @ApiResponse(responseCode = "409", description = "Every stream place is taken (reason: full), a moderator stopped this very track (reason: stopped), or no seat")
     @PostMapping("/streams")
     public StreamsView start(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
                              @RequestBody(required = false) StartRequest request) {

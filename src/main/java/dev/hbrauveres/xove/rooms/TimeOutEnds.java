@@ -17,7 +17,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * A time-out that ends by itself: LiveKit is told then that its person may send again, and its row goes. Each
+ * A time-out that ends by itself: LiveKit is told then that its person may send again, its row goes,
+ * and who looks after the room is told. Each
  * is waited for on its own, and all of them again when the API starts. How things are is read only then, so one
  * that was replaced or ended meanwhile does no harm.
  */
@@ -29,7 +30,7 @@ class TimeOutEnds {
     private static final Duration AGAIN = Duration.ofMinutes(1);
 
     private final RoomTimeOutRepository timeOuts;
-    private final RoomRepository rooms;
+    private final RoomService rooms;
     private final Sanctions sanctions;
     private final LiveRooms live;
     private final TaskScheduler scheduler;
@@ -42,7 +43,7 @@ class TimeOutEnds {
     /** By room and person. */
     private final Map<String, Waiting> waiting = new HashMap<>();
 
-    TimeOutEnds(RoomTimeOutRepository timeOuts, RoomRepository rooms, Sanctions sanctions, LiveRooms live,
+    TimeOutEnds(RoomTimeOutRepository timeOuts, RoomService rooms, Sanctions sanctions, LiveRooms live,
                 @Qualifier("eventsScheduler") TaskScheduler scheduler, TransactionTemplate saving, Clock clock) {
         this.timeOuts = timeOuts;
         this.rooms = rooms;
@@ -101,8 +102,8 @@ class TimeOutEnds {
     private TimeOut forgetUnlessItLasts(String room, String person) {
         return rooms.hold(room).map(held -> {
             TimeOut lasts = sanctions.timeOut(room, person).orElse(null);
-            if (lasts == null) {
-                timeOuts.forget(held.getId(), person);
+            if (lasts == null && timeOuts.forget(held.getId(), person) > 0) {
+                rooms.tellBansChanged(held);
             }
             return lasts;
         }).orElse(null);

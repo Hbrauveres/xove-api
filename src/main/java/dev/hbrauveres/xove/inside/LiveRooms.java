@@ -6,6 +6,7 @@ import dev.hbrauveres.xove.events.LastMove;
 import dev.hbrauveres.xove.events.OneRoomEvents;
 import dev.hbrauveres.xove.events.Program;
 import dev.hbrauveres.xove.events.RoomPresence;
+import dev.hbrauveres.xove.events.XoveEvent;
 import dev.hbrauveres.xove.livekit.MaySend;
 import dev.hbrauveres.xove.livekit.VideoRooms;
 import dev.hbrauveres.xove.room.NoSeatOfferException;
@@ -17,6 +18,7 @@ import dev.hbrauveres.xove.rooms.Voice;
 import dev.hbrauveres.xove.stream.InsideRoom;
 import dev.hbrauveres.xove.stream.OutsideView;
 import dev.hbrauveres.xove.stream.RoomViews;
+import dev.hbrauveres.xove.stream.StreamKind;
 import dev.hbrauveres.xove.stream.Streams;
 import dev.hbrauveres.xove.stream.Watching;
 import dev.hbrauveres.xove.stream.WhoIsIn;
@@ -212,16 +214,60 @@ public class LiveRooms implements RoomPresence {
      * hear that it wasn't their choice. Not being in it is fine.
      */
     public void disconnected(String room, String person) {
+        disconnected(room, List.of(person));
+    }
+
+    /**
+     * The same for several people, in one step: none of them is offered the seat of another.
+     *
+     * @return those who were in it, or in its queue
+     */
+    public List<String> disconnected(String room, List<String> people) {
+        List<String> out = new ArrayList<>();
         find(room).ifPresent(inside -> {
             synchronized (this) {
-                if (inside.seats().standing(person) != null) {
-                    moves.disconnected(person);
-                }
-                putOut(inside, person);
+                people.stream().filter(person -> inside.seats().standing(person) != null).forEach(out::add);
+                out.forEach(moves::disconnected);
+                people.forEach(person -> putOut(inside, person));
             }
+        });
+        people.forEach(person -> video.takeOut(room, person, () -> isInside(room, person)));
+        find(room).ifPresent(inside -> inside.changed().run());
+        return out;
+    }
+
+    /**
+     * These streams end, by someone who may stop them: LiveKit cuts what they send, and only each one's person is
+     * told that it wasn't their choice. They may share again.
+     *
+     * @return those that were live
+     */
+    public List<WhoIsIn.Share> stopStreams(String room, Map<String, Set<StreamKind>> chosen) {
+        List<WhoIsIn.Share> stopped = new ArrayList<>();
+        find(room).ifPresent(inside -> {
+            chosen.forEach((person, kinds) -> {
+                List<StreamKind> ended = kinds.stream().sorted()
+                        .filter(kind -> inside.streams().stopByModerator(person, kind)).toList();
+                if (!ended.isEmpty()) {
+                    video.cut(room, person, ended, () -> maySend(room, person));
+                }
+                ended.forEach(kind -> stopped.add(new WhoIsIn.Share(person, kind.id())));
+            });
             inside.changed().run();
         });
-        video.takeOut(room, person, () -> isInside(room, person));
+        return stopped;
+    }
+
+    /** Their microphone is off, until they turn it on again. Their apps are told if it was on. */
+    public void turnOffMicrophone(String room, String person) {
+        video.muteMicrophone(room, person,
+                () -> publisher.publishNow(new XoveEvent.MicrophoneOff(person, room)));
+    }
+
+    /** The same with the sound of their screen. */
+    public void muteScreen(String room, String person) {
+        video.muteScreen(room, person,
+                () -> publisher.publishNow(new XoveEvent.StreamMuted(person, room, StreamKind.SCREEN.id())));
     }
 
     /** Timed out in this room, and it's saved: LiveKit cuts what they send, and their streams end. Their seat stays. */
