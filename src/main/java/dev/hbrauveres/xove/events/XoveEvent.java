@@ -10,6 +10,7 @@ import dev.hbrauveres.xove.room.SeatStatus;
 import dev.hbrauveres.xove.rooms.Ban;
 import dev.hbrauveres.xove.rooms.RoomView;
 import dev.hbrauveres.xove.rooms.TimeOut;
+import dev.hbrauveres.xove.stream.StoppedBy;
 import dev.hbrauveres.xove.stream.StreamSettings;
 import dev.hbrauveres.xove.stream.WhoIsIn;
 import dev.hbrauveres.xove.user.UserStatus;
@@ -64,21 +65,23 @@ public sealed interface XoveEvent {
 
     /**
      * That person's stream of that kind ended. {@code byModerator}, only in the rooms people create: someone who
-     * may stop it did. Only its person is told that, and not who.
+     * may stop it did; or {@code byAdmin}, in its place: one of Xovê's admins. Only its person is told that, and
+     * not who.
      */
     @Name("stream.ended")
-    record StreamEnded(String code, String kind, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean byModerator)
-            implements XoveEvent {
+    record StreamEnded(String code, String kind, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean byModerator,
+                       @JsonInclude(JsonInclude.Include.NON_NULL) Boolean byAdmin) implements XoveEvent {
         public StreamEnded(String code, String kind) {
-            this(code, kind, null);
+            this(code, kind, null, null);
         }
 
-        StreamEnded toldToItsPerson() {
-            return new StreamEnded(code, kind, true);
+        StreamEnded toldToItsPerson(StoppedBy who) {
+            return new StreamEnded(code, kind, who == StoppedBy.MODERATOR ? true : null,
+                    who == StoppedBy.ADMIN ? true : null);
         }
 
         public Audience audience() {
-            return (byModerator == null ? Audience.members() : Audience.person(code)).on(Program.WEB);
+            return (byModerator == null && byAdmin == null ? Audience.members() : Audience.person(code)).on(Program.WEB);
         }
     }
 
@@ -144,19 +147,22 @@ public sealed interface XoveEvent {
      * until a time, or {@code out} (no seat and no place: their page asks again). In the rooms people
      * create, {@code moved} says when they last went into or out of one, and {@code by} which of their apps
      * asked for it: with less than an app already knows, it's old news. {@code disconnected}, only on an
-     * {@code out}: someone who may put them out of the room, which isn't a reason to go in again at once.
+     * {@code out}: someone who may put them out of the room, which isn't a reason to go in again at once;
+     * {@code byAdmin}, beside it: one of Xovê's admins did.
      */
     @Name("seat.updated")
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record SeatUpdated(@JsonIgnore String code, String status, Integer place, Instant until, Long seconds,
-                       Long moved, String by, Boolean disconnected) implements XoveEvent {
+                       Long moved, String by, Boolean disconnected, Boolean byAdmin) implements XoveEvent {
         public static SeatUpdated of(String code, SeatStatus seat, LastMove last) {
             Long moved = last == null ? null : last.at();
             String by = last == null ? null : last.by();
             return seat == null
                     ? new SeatUpdated(code, "out", null, null, null, moved, by,
-                            last != null && last.disconnected() ? true : null)
-                    : new SeatUpdated(code, seat.status(), seat.place(), seat.until(), seat.seconds(), moved, by, null);
+                            last != null && last.disconnected() ? true : null,
+                            last != null && last.byAdmin() ? true : null)
+                    : new SeatUpdated(code, seat.status(), seat.place(), seat.until(), seat.seconds(), moved, by, null,
+                            null);
         }
         public Audience audience() { return Audience.person(code).on(Program.WEB); }
     }
@@ -218,17 +224,31 @@ public sealed interface XoveEvent {
      * This room changed for these people. One event however many they are, and it doesn't say how the
      * room is: the hub reads that when it hears it, so a tab is never told something older than what it
      * was told before. Each of their tabs then gets {@link RoomUpdated} or {@link RoomGone}, and
-     * {@link MembersChanged} when who is in it, or a role, changed.
+     * {@link MembersChanged} when who is in it, or a role, changed. {@code byAdmin}: one of Xovê's admins handed
+     * it over, or deleted it; else null.
      */
     @Internal
     @Name("room.changed")
-    record RoomChanged(String room, List<String> people, boolean members) implements XoveEvent {
+    record RoomChanged(String room, List<String> people, boolean members,
+                       @JsonInclude(JsonInclude.Include.NON_NULL) Boolean byAdmin) implements XoveEvent {
+        public RoomChanged(String room, List<String> people, boolean members) {
+            this(room, people, members, null);
+        }
+
         public Audience audience() { return Audience.nobody(); }
     }
 
-    /** A room I'm in, as I see it now: I made it, came into it, or something of it changed. */
+    /**
+     * A room I'm in, as I see it now: I made it, came into it, or something of it changed. {@code byAdmin}: one of
+     * Xovê's admins handed it over.
+     */
     @Name("room.updated")
-    record RoomUpdated(@JsonIgnore String person, RoomView room) implements XoveEvent {
+    record RoomUpdated(@JsonIgnore String person, RoomView room,
+                       @JsonInclude(JsonInclude.Include.NON_NULL) Boolean byAdmin) implements XoveEvent {
+        public RoomUpdated(String person, RoomView room) {
+            this(person, room, null);
+        }
+
         public Audience audience() { return Audience.person(person).on(Program.APP); }
     }
 
@@ -275,11 +295,13 @@ public sealed interface XoveEvent {
 
     /**
      * I'm no longer in this room: I left, was taken out, or it was deleted; or I was banned, and then
-     * {@code banned} is there. Made by the hub, so its reason never goes through Kafka.
+     * {@code banned} is there. {@code byAdmin}: one of Xovê's admins deleted it. Made by the hub, so its reason
+     * never goes through Kafka.
      */
     @Name("room.gone")
     record RoomGone(@JsonIgnore String person, String code,
-                    @JsonInclude(JsonInclude.Include.NON_NULL) Ban banned) implements XoveEvent {
+                    @JsonInclude(JsonInclude.Include.NON_NULL) Ban banned,
+                    @JsonInclude(JsonInclude.Include.NON_NULL) Boolean byAdmin) implements XoveEvent {
         public Audience audience() { return Audience.person(person).on(Program.APP); }
     }
 

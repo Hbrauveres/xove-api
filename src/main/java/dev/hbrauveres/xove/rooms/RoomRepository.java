@@ -19,13 +19,14 @@ interface RoomRepository extends JpaRepository<Room, UUID> {
     Optional<Voice> voiceOf(String code);
 
     /** A room with its owner and its restriction, which may be over, or not there: its fields are then null. */
-    record ForAdmins(Room room, String owner, String ownerName, int ownerPicture, Restriction.Kind kind, Instant until) {
+    record ForAdmins(Room room, String owner, String ownerName, int ownerPicture, Restriction.Kind kind, Instant until,
+                     String reason) {
     }
 
     /** Every room, the newest first. */
     @Query("""
             select new dev.hbrauveres.xove.rooms.RoomRepository$ForAdmins(
-                r, u.code, u.name, u.pictureVersion, x.kind, x.endsAt)
+                r, u.code, u.name, u.pictureVersion, x.kind, x.endsAt, x.reason)
             from Room r join RoomMember m on m.roomId = r.id and m.role = dev.hbrauveres.xove.rooms.Role.OWNER
                 join User u on u.id = m.userId
                 left join RoomRestriction x on x.roomId = r.id

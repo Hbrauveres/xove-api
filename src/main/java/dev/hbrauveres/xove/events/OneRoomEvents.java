@@ -83,9 +83,10 @@ public class OneRoomEvents extends RoomEvents {
                 .forEach(stoppedSharing);
         whoWasLive(now);
         before.changesTo(now).forEach(event -> {
-            if (event instanceof XoveEvent.StreamEnded ended && streams.takeStopped(ended.code(), ended.kind())) {
+            if (event instanceof XoveEvent.StreamEnded ended) {
                 // First, so that its person's apps know why before they hear it with everyone.
-                publisher.publishNow(new XoveEvent.InRoom(room, ended.toldToItsPerson()));
+                streams.takeStopped(ended.code(), ended.kind()).ifPresent(by ->
+                        publisher.publishNow(new XoveEvent.InRoom(room, ended.toldToItsPerson(by))));
             }
             publisher.publishNow(new XoveEvent.InRoom(room, event));
         });

@@ -43,11 +43,14 @@ public class AdminRoomsController {
             @Schema(description = "1 to 200 characters: the room's members see it") String reason) {
     }
 
+    record NextOwner(@Schema(description = "The code of who the list says comes next") String to) {
+    }
+
     record Counted(int count) {
     }
 
     @Operation(summary = "Every room, the newest first",
-            description = "Admins. How many people and streams are in each now, never who or what. A restriction has no reason here.")
+            description = "Admins. How many people and streams are in each now, never who or what. next is who would own it without its owner.")
     @ApiResponse(responseCode = "200", description = "OK")
     @GetMapping
     public List<AdminRooms.AdminRoomView> all(@AuthenticationPrincipal OidcUser google) {
@@ -82,6 +85,28 @@ public class AdminRoomsController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void lift(@AuthenticationPrincipal OidcUser google, @PathVariable String room) {
         rooms.lift(currentUser.member(google), room);
+    }
+
+    @Operation(summary = "Hand a room over to who comes next in it",
+            description = "Admins. The moderator who has been in it the longest, or else the member; its owner becomes a "
+                    + "member, and their invites are revoked. Everyone in it is told that an admin did it, never who.")
+    @ApiResponse(responseCode = "204", description = "Handed over")
+    @ApiResponse(responseCode = "404", description = "No such room")
+    @ApiResponse(responseCode = "409", description = "Someone else comes next by now, or nobody: read the list again")
+    @PostMapping("/{room}/transfer")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void transfer(@AuthenticationPrincipal OidcUser google, @PathVariable String room, @RequestBody NextOwner next) {
+        rooms.transfer(currentUser.member(google), room, next.to());
+    }
+
+    @Operation(summary = "Delete any room, with everything in it",
+            description = "Admins. As its owner does; everyone in it is told that an admin did it, never who.")
+    @ApiResponse(responseCode = "204", description = "Deleted")
+    @ApiResponse(responseCode = "404", description = "No such room")
+    @DeleteMapping("/{room}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteAnyRoom(@AuthenticationPrincipal OidcUser google, @PathVariable String room) {
+        rooms.delete(currentUser.member(google), room);
     }
 
     @Operation(summary = "Stop every stream in a room; people may share again",

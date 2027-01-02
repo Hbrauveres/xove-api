@@ -84,7 +84,7 @@ public class Moderation {
     /** Out of the room now. Still a member: they may come back. Not being in it is fine. */
     void disconnect(User me, String code, String person) {
         RoomService.Acted on = rooms.actingInside(me, code, person, RoomAction.DISCONNECT);
-        live.disconnected(on.room().getCode(), on.person());
+        live.disconnected(on.room().getCode(), List.of(on.person()), on.byAdmin() ? Set.of(on.person()) : Set.of());
     }
 
     /** Who is out of the room, and whom I may not put out. Who had just left is in neither. */
@@ -94,7 +94,7 @@ public class Moderation {
     Disconnected disconnect(User me, String code, List<String> people) {
         few(people, "people");
         RoomService.Chosen chosen = rooms.actingInside(me, code, people, RoomAction.DISCONNECT);
-        return new Disconnected(live.disconnected(chosen.room(), chosen.allowed()), chosen.refused());
+        return new Disconnected(live.disconnected(chosen.room(), chosen.allowed(), chosen.byAdmin()), chosen.refused());
     }
 
     /** Off, until they turn it on again. Off already is fine. */
@@ -138,7 +138,7 @@ public class Moderation {
         }
         RoomService.Chosen chosen = rooms.actingInside(me, code, kinds.keySet(), RoomAction.STOP_STREAMS);
         kinds.keySet().retainAll(chosen.allowed());
-        return new Stopped(live.stopStreams(chosen.room(), kinds), chosen.refused());
+        return new Stopped(live.stopStreams(chosen.room(), kinds, chosen.byAdmin()), chosen.refused());
     }
 
     private static void few(List<?> chosen, String what) {

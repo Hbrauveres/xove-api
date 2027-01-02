@@ -153,9 +153,9 @@ public class EventHub implements EventSink, SmartLifecycle {
             }
             var room = snapshots.room(person, change.room());
             tell(theirs, room.isPresent()
-                    ? new XoveEvent.RoomUpdated(person, room.get())
+                    ? new XoveEvent.RoomUpdated(person, room.get(), change.byAdmin())
                     : new XoveEvent.RoomGone(person, change.room(),
-                            snapshots.ban(person, change.room()).orElse(null)));
+                            snapshots.ban(person, change.room()).orElse(null), change.byAdmin()));
             if (change.members() && room.isPresent()) {
                 tell(theirs, new XoveEvent.MembersChanged(person, change.room()));
             }

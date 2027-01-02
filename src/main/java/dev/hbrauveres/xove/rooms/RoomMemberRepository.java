@@ -39,6 +39,22 @@ interface RoomMemberRepository extends JpaRepository<RoomMember, RoomMember.Key>
             """)
     List<Row> of(UUID room);
 
+    /** Someone in a room, whichever it is. */
+    record InRoom(UUID room, UUID userId, String code, String name, int pictureVersion, Role role, Instant since) {
+        Row row() {
+            return new Row(userId, code, name, pictureVersion, role, false, since);
+        }
+    }
+
+    /** Who is in every room, in the order of {@link #of}. */
+    @Query("""
+            select new dev.hbrauveres.xove.rooms.RoomMemberRepository$InRoom(
+                m.roomId, u.id, u.code, u.name, u.pictureVersion, m.role, m.since)
+            from RoomMember m join User u on u.id = m.userId
+            order by m.since, u.code
+            """)
+    List<InRoom> ofEachRoom();
+
     /** The rooms this person is in, the longest first. */
     @Query("""
             select new dev.hbrauveres.xove.rooms.RoomMemberRepository$Mine(r, m.role, m.favorite, t.endsAt, t.reason, u.email,

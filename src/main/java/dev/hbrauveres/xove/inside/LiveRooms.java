@@ -20,6 +20,7 @@ import dev.hbrauveres.xove.rooms.Voice;
 import dev.hbrauveres.xove.stream.InsideRoom;
 import dev.hbrauveres.xove.stream.OutsideView;
 import dev.hbrauveres.xove.stream.RoomViews;
+import dev.hbrauveres.xove.stream.StoppedBy;
 import dev.hbrauveres.xove.stream.StreamKind;
 import dev.hbrauveres.xove.stream.Streams;
 import dev.hbrauveres.xove.stream.WasLive;
@@ -225,37 +226,32 @@ public class LiveRooms implements RoomPresence {
     }
 
     /**
-     * Put out of this room by who may: out of its video too, and still a member, who may come back. Their apps
-     * hear that it wasn't their choice. Not being in it is fine.
-     */
-    public void disconnected(String room, String person) {
-        disconnected(room, List.of(person));
-    }
-
-    /**
-     * The same for several people, in one step: none of them is offered the seat of another.
+     * Put out of this room by who may: out of its video too, and still members, who may come back. Their apps
+     * hear that it wasn't their choice. Not being in it is fine. All in one step: none of them is offered the seat
+     * of another.
      *
+     * @param byAdmin those of them it's done to as an admin of Xovê, and not as who looks after the room
      * @return those who were in it, or in its queue
      */
-    public List<String> disconnected(String room, List<String> people) {
-        List<String> out = disconnected(room, people::contains);
+    public List<String> disconnected(String room, List<String> people, Set<String> byAdmin) {
+        List<String> out = disconnected(room, people::contains, byAdmin::contains);
         // Also who only had its video open, as after an API restart.
         people.stream().filter(person -> !out.contains(person))
                 .forEach(person -> video.takeOut(room, person, () -> isInside(room, person)));
         return out;
     }
 
-    /** The same for everyone in it and in its queue, but {@code who}, who asks for it. */
+    /** The same for everyone in it and in its queue, but {@code who}, the admin of Xovê who asks for it. */
     public List<String> disconnectEveryone(String room, String who) {
-        return disconnected(room, person -> !person.equals(who));
+        return disconnected(room, person -> !person.equals(who), person -> true);
     }
 
-    private List<String> disconnected(String room, Predicate<String> whom) {
+    private List<String> disconnected(String room, Predicate<String> whom, Predicate<String> byAdmin) {
         List<String> out = new ArrayList<>();
         find(room).ifPresent(inside -> {
             synchronized (this) {
                 inside.seats().standings().keySet().stream().filter(whom).forEach(out::add);
-                out.forEach(moves::disconnected);
+                out.forEach(person -> moves.disconnected(person, byAdmin.test(person)));
                 out.forEach(person -> putOut(inside, person));
             }
             out.forEach(person -> video.takeOut(room, person, () -> isInside(room, person)));
@@ -270,13 +266,14 @@ public class LiveRooms implements RoomPresence {
      */
     public void restricted(String room, Restriction.Kind kind) {
         if (kind == Restriction.Kind.CLOSED) {
-            disconnected(room, person -> true);
+            disconnected(room, person -> true, person -> true);
             closeVideoWhileClosed(room);
             return;
         }
         find(room).ifPresent(inside -> {
             if (kind == Restriction.Kind.SHARING) {
-                inside.streams().endOf(person -> true);
+                inside.streams().all().forEach(stream ->
+                        inside.streams().stopBy(StoppedBy.ADMIN, stream.code(), stream.kind()));
             }
             inside.seats().arrivals().keySet().forEach(person -> permit(room, person));
             inside.changed().run();
@@ -297,14 +294,16 @@ public class LiveRooms implements RoomPresence {
      * These streams end, by someone who may stop them: LiveKit cuts what they send, and only each one's person is
      * told that it wasn't their choice. They may share again.
      *
+     * @param byAdmin those whose streams are stopped as an admin of Xovê, and not as who looks after the room
      * @return those that were live
      */
-    public List<WhoIsIn.Share> stopStreams(String room, Map<String, Set<StreamKind>> chosen) {
+    public List<WhoIsIn.Share> stopStreams(String room, Map<String, Set<StreamKind>> chosen, Set<String> byAdmin) {
         List<WhoIsIn.Share> stopped = new ArrayList<>();
         find(room).ifPresent(inside -> {
             chosen.forEach((person, kinds) -> {
+                StoppedBy who = byAdmin.contains(person) ? StoppedBy.ADMIN : StoppedBy.MODERATOR;
                 List<StreamKind> ended = kinds.stream().sorted()
-                        .filter(kind -> inside.streams().stopByModerator(person, kind)).toList();
+                        .filter(kind -> inside.streams().stopBy(who, person, kind)).toList();
                 if (!ended.isEmpty()) {
                     video.cut(room, person, ended, () -> maySend(room, person));
                 }
@@ -315,12 +314,12 @@ public class LiveRooms implements RoomPresence {
         return stopped;
     }
 
-    /** The same with every stream in it, but those of {@code who}, who asks for it. */
+    /** The same with every stream in it, but those of {@code who}, the admin of Xovê who asks for it. */
     public List<WhoIsIn.Share> stopEveryStream(String room, String who) {
         Map<String, Set<StreamKind>> all = new HashMap<>();
         find(room).ifPresent(inside -> inside.streams().all().stream().filter(stream -> !stream.code().equals(who))
                 .forEach(stream -> all.computeIfAbsent(stream.code(), p -> new HashSet<>()).add(stream.kind())));
-        return stopStreams(room, all);
+        return stopStreams(room, all, all.keySet());
     }
 
     /** Their microphone is off, until they turn it on again. Their apps are told if it was on. */
