@@ -46,6 +46,7 @@ class RoomEventsFlowTest {
     }
 
     @Autowired CapturedEvents captured;
+    @Autowired EventPublisher publisher;
     @Autowired KafkaListenerEndpointRegistry listeners;
     @Autowired RoomEvents room;
     @Autowired RoomSeats seats;
@@ -60,7 +61,10 @@ class RoomEventsFlowTest {
         ContainerTestUtils.waitForAssignment(listeners.getListenerContainer("xove-events"), 1);
         seats.clear();
         room.changed();
-        await().atMost(KAFKA).until(() -> !captured.ofType("seats.updated").isEmpty() || captured.all().isEmpty());
+        // Everything before this one, an earlier test's too, has arrived once it does.
+        String mark = "MARK" + suffix();
+        publisher.publish(new XoveEvent.StreamEnded(mark, "screen"));
+        await().atMost(KAFKA).until(() -> captured.ofType("stream.ended").stream().anyMatch(e -> e.data().contains(mark)));
         captured.clear();
     }
 
