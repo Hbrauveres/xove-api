@@ -69,6 +69,7 @@ public class SnapshotFactory implements Snapshots {
                     MeResponse.from(user, admin, false),
                     admin ? new Snapshot.Admin(access.pendingRequests(user), access.members(user)) : null,
                     member ? myRooms.mine(user) : null,
+                    member ? sanctions.bansNotShown(user.getId()) : null,
                     member ? whereabouts.inside() : null,
                     whereabouts.last() == null ? 0 : whereabouts.last().at(),
                     whereabouts.last() == null ? null : whereabouts.last().by(),

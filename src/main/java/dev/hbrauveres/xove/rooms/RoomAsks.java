@@ -1,5 +1,6 @@
 package dev.hbrauveres.xove.rooms;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.events.XoveEvent;
 import dev.hbrauveres.xove.user.Codes;
@@ -32,8 +33,10 @@ public class RoomAsks {
      * @param room    the room's code, only when I'm in it already
      * @param waiting whether I asked and nobody answered yet
      * @param again   when I can ask again, after being turned away; else null
+     * @param restriction what the whole room can't do for now, never with why; else it isn't there
      */
-    public record Door(String name, String picture, String room, boolean waiting, Instant again) {
+    public record Door(String name, String picture, String room, boolean waiting, Instant again,
+                       @JsonInclude(JsonInclude.Include.NON_NULL) Restriction restriction) {
     }
 
     private final RoomAskRepository asks;
@@ -77,7 +80,7 @@ public class RoomAsks {
         }
         return new Door(room.getName(), room.pictureAt(picture),
                 mine ? room.getCode() : null, ask.filter(RoomAsk::isWaiting).isPresent(),
-                ask.map(a -> a.again(clock.instant())).orElse(null));
+                ask.map(a -> a.again(clock.instant())).orElse(null), rooms.restrictionFromOutside(room));
     }
 
     @Transactional
@@ -99,6 +102,7 @@ public class RoomAsks {
         if (door.again() != null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You can ask again a day after the last answer.");
         }
+        rooms.mustTakePeople(room, false);
         asks.saveAndFlush(new RoomAsk(room.getId(), person.getId(), words, clock.instant()));
         String picture = ImageAddress.of(person.getCode(), "picture", person.getPictureVersion());
         rooms.lookingAfter(room).forEach(one -> events.publish(new XoveEvent.RoomAsked(one, room.getCode(),
@@ -118,6 +122,7 @@ public class RoomAsks {
         User asker = rooms.heldMember(someone(person));
         Room room = rooms.held(me, code, RoomAction.INVITE);
         waiting(room, asker);
+        rooms.mustTakePeople(room, true);
         // It also forgets what they asked.
         rooms.comesIn(room, asker);
         answer(room, asker, true);

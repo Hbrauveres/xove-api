@@ -52,6 +52,7 @@ public class RoomInvitesController {
     @ApiResponse(responseCode = "400", description = "Not one of the times it can last")
     @ApiResponse(responseCode = "403", description = "My role doesn't allow it")
     @ApiResponse(responseCode = "404", description = "Not a room of mine")
+    @ApiResponse(responseCode = "423", description = "The room isn't taking new people, or is closed: restriction says until when, and why")
     @PostMapping("/invites")
     @ResponseStatus(HttpStatus.CREATED)
     public RoomInvites.InviteView invite(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
@@ -84,6 +85,7 @@ public class RoomInvitesController {
     @ApiResponse(responseCode = "403", description = "My role doesn't allow it")
     @ApiResponse(responseCode = "404", description = "Not a room of mine")
     @ApiResponse(responseCode = "409", description = "It was already answered")
+    @ApiResponse(responseCode = "423", description = "The room isn't taking new people, or is closed: restriction says until when, and why")
     @PostMapping("/asks/{person}/let-in")
     public List<RoomAsks.AskView> letIn(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
                                         @PathVariable String person) {

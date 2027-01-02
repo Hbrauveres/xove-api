@@ -28,6 +28,7 @@ erDiagram
   users ||--o{ room_asks : "asks"
   rooms ||--o{ room_bans : "who can't come back"
   rooms ||--o{ room_time_outs : "who can't write, speak or share"
+  rooms ||--o| room_restrictions : "what the whole room can't do"
   users ||--o{ room_bans : "banned; banned others (made_by)"
   users ||--o{ room_time_outs : "timed out; timed others out (made_by)"
   spring_session ||--o{ spring_session_attributes : "holds"
@@ -184,6 +185,15 @@ erDiagram
     uuid made_by FK "or null"
     timestamptz made_at
     varchar reason "up to 200 characters, or null"
+    timestamptz seen_at "when their app showed it, or null"
+  }
+  room_restrictions {
+    uuid room_id PK, FK
+    text kind "SHARING, PEOPLE or CLOSED"
+    uuid made_by FK "or null"
+    timestamptz made_at
+    timestamptz ends_at "or null, until it's lifted"
+    varchar reason "up to 200 characters"
   }
   room_time_outs {
     uuid room_id PK, FK
@@ -235,8 +245,9 @@ erDiagram
 | `person_achievements` | What each person earned (`Achievement`), and when. It stays, whatever the counts do | `V16` |
 | `room_invites` | Ways into a room, each for one person. What became of one is read from its dates and people, never kept apart | `V11` |
 | `room_asks` | Who asked to join a room by its fixed link. Let in, theirs is deleted; turned away, it stays, and asking again a day later writes over it | `V11` |
-| `room_bans` | Who can't come back into a room. Unbanning deletes the row | `V14` |
+| `room_bans` | Who can't come back into a room, and when their app showed them that. Unbanning deletes the row | `V14`, `V18` |
 | `room_time_outs` | Who can't write, speak or share in a room, and until when. It follows the person and not their membership, so leaving and coming back doesn't end it. The row goes when it ends | `V14` |
+| `room_restrictions` | What an admin of Xovê keeps a whole room from, one thing at a time, and until when. It's over at its end by the clock, and then the row goes | `V17` |
 | `spring_session`, `spring_session_attributes` | Server-side sessions, in [Spring Session JDBC](https://docs.spring.io/spring-session/reference/)'s official schema | `V2` |
 | `app_sign_ins` | The one-time codes that hand a sign-in from the browser to the desktop app ([Security](security.md#signing-in-to-the-desktop-app)). A row goes with its first use; the ones that ran out go when the next is made | `V8` |
 
@@ -264,6 +275,7 @@ The code checks these too, but the database is the last word, even with two requ
 | **When someone was live goes with them as they leave the room**, or with the room | `room_lives (room_id, user_id)` references `room_members`, `on delete cascade` |
 | What someone did goes with them, and the days in a room as they leave it | `person_counts`, `person_runs` and `person_achievements`: `user_id`, `on delete cascade`; `person_room_days (room_id, user_id)` references `room_members`, `on delete cascade`. Taken out of Xovê, the code deletes all four |
 | A room's and a person's bans and time-outs go with them; those they made stay, with nobody's name | `room_bans` and `room_time_outs`: `room_id` and `user_id` `on delete cascade`, `made_by` `on delete set null` |
+| A room's restriction goes with it, and stays when the admin who made it goes | `room_restrictions`: `room_id` `on delete cascade`, `made_by` `on delete set null` |
 | A user's requests go with them | `access_requests.user_id … on delete cascade` |
 | **One code per person, and only letters of the alphabet** | `users.code` is `unique`, with a `check` on `^[0-9A-HJKMNP-TV-Z]{8}$` |
 | One account per network, `https` links only | `profile_accounts`' key is `(user_id, network)`; a `check` on `url` |

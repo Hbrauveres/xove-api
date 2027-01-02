@@ -65,6 +65,15 @@ public class RoomCalls {
         return mvc.perform(body == null ? call : call.contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
+    /** Under /api/admin, with the role a session of Xovê's admins carries: whether they're one still is the API's to check. */
+    public ResultActions admin(User me, String method, String path, String body) throws Exception {
+        var call = MockMvcRequestBuilders.request(org.springframework.http.HttpMethod.valueOf(method), "/api/admin" + path)
+                .with(oidcLogin().idToken(t -> t.subject(me.getGoogleSubject()))
+                        .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN")))
+                .with(csrf());
+        return mvc.perform(body == null ? call : call.contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
     /** As Cloudflare passes it on: from this address. */
     public ResultActions from(String address, User me, String path) throws Exception {
         return mvc.perform(MockMvcRequestBuilders.get(path).with(as(me)).header("CF-Connecting-IP", address));

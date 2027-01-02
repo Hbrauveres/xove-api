@@ -119,7 +119,7 @@ class RoomStateTest {
         RoomState now = RoomState.read(seats, streams, watching, people);
 
         assertThat(before.changesTo(now)).filteredOn(e -> e instanceof XoveEvent.SeatUpdated)
-                .singleElement().isEqualTo(new XoveEvent.SeatUpdated(ANA, "out", null, null, null, null, null, null));
+                .singleElement().isEqualTo(new XoveEvent.SeatUpdated(ANA, "out", null, null, null, null, null, null, null));
     }
 
     @Test

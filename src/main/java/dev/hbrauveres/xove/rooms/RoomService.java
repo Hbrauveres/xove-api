@@ -15,9 +15,11 @@ import dev.hbrauveres.xove.user.UserStatus;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -52,12 +54,14 @@ public class RoomService {
     private final EventPublisher events;
     private final Sanctions sanctions;
     private final XoveProperties properties;
+    private final Restrictions restrictions;
     private final Earned earned;
 
     RoomService(RoomRepository rooms, RoomMemberRepository members, RoomPictureRepository pictures,
                 RoomInviteRepository invites, RoomAskRepository asks, UserRepository users, LiveRooms live, Codes codes, Clock clock, EventPublisher events,
-                Sanctions sanctions, XoveProperties properties, Earned earned) {
+                Sanctions sanctions, XoveProperties properties, Restrictions restrictions, Earned earned) {
         this.earned = earned;
+        this.restrictions = restrictions;
         this.properties = properties;
         this.sanctions = sanctions;
         this.rooms = rooms;
@@ -81,7 +85,8 @@ public class RoomService {
         Map<UUID, Integer> waiting = lookedAfter.isEmpty() ? Map.of() : asks.howManyWaitIn(lookedAfter).stream()
                 .collect(Collectors.toMap(RoomAskRepository.Waiting::room, w -> (int) w.people()));
         return mine.stream().map(m -> viewOf(m.room(), m.role(), m.favorite(),
-                waiting.getOrDefault(m.room().getId(), 0), m.timeOut(clock.instant()), isAdmin(me))).toList();
+                waiting.getOrDefault(m.room().getId(), 0), m.timeOut(clock.instant()), isAdmin(me),
+                m.restriction(clock.instant()))).toList();
     }
 
     /**
@@ -117,8 +122,8 @@ public class RoomService {
     /** One room, as this person sees it now; empty when they aren't in it. */
     @Transactional(readOnly = true)
     public Optional<RoomView> seenBy(String person, String room) {
-        return members.roomOf(person, room).map(m -> viewOf(m.room(), m.role(), m.favorite(),
-                m.timeOut(clock.instant()), properties.isAdmin(m.email())));
+        return members.roomOf(person, room).map(m -> viewOf(m.room(), m.role(), m.favorite(), waitingIn(m.room(), m.role()),
+                m.timeOut(clock.instant()), properties.isAdmin(m.email()), m.restriction(clock.instant())));
     }
 
     /** The room's code, or 404 for someone who isn't a member of it. */
@@ -266,7 +271,55 @@ public class RoomService {
 
     @Transactional
     void delete(User me, String code) {
-        delete(holding(me, code, RoomAction.DELETE).room);
+        delete(holding(me, code, RoomAction.DELETE).room, null);
+    }
+
+    /** With the room held, by one of Xovê's admins: everyone in it is told so. */
+    void deleteByAdmin(Room room) {
+        delete(room, true);
+    }
+
+    /**
+     * With the room held, by one of Xovê's admins: it goes to whoever comes next, and its owner becomes a member.
+     *
+     * @param to who the admin was told comes next
+     */
+    void giveToNextByAdmin(Room room, String to) {
+        List<RoomMemberRepository.Row> all = members.of(room.getId());
+        RoomMemberRepository.Row next = next(all)
+                .filter(row -> Codes.read(to).filter(row.code()::equals).isPresent())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "They don't come next in this room any more."));
+        all.stream().filter(row -> row.role() == Role.OWNER).map(row -> new RoomMember.Key(room.getId(), row.userId()))
+                .flatMap(key -> members.findById(key).stream()).forEach(owner -> {
+                    owner.become(Role.MEMBER);
+                    noInvitesUnless(Role.MEMBER, room, owner.getUserId());
+                });
+        members.flush();
+        becomesOwner(room, next);
+        tell(room, peopleIn(room), true, true);
+    }
+
+    /** Who would own the room without its owner: the moderator who has been in it the longest, or else the member. */
+    private static Optional<RoomMemberRepository.Row> next(List<RoomMemberRepository.Row> theLongestFirst) {
+        return theLongestFirst.stream().filter(row -> row.role() != Role.OWNER)
+                // In the order of the roles; those of one role stay in the order they came.
+                .min(Comparator.comparing(RoomMemberRepository.Row::role));
+    }
+
+    /** The same for every room that has someone else in it, by its id, asking the database once. */
+    Map<UUID, RoomMemberRepository.Row> nextOfEach() {
+        Map<UUID, RoomMemberRepository.Row> each = new HashMap<>();
+        members.ofEachRoom().stream().collect(Collectors.groupingBy(RoomMemberRepository.InRoom::room,
+                        Collectors.mapping(RoomMemberRepository.InRoom::row, Collectors.toList())))
+                .forEach((room, all) -> next(all).ifPresent(row -> each.put(room, row)));
+        return each;
+    }
+
+    /** With no owner in the room: one at a time. */
+    private void becomesOwner(Room room, RoomMemberRepository.Row next) {
+        members.findById(new RoomMember.Key(room.getId(), next.userId())).orElseThrow().become(Role.OWNER);
+        members.flush();
+        endTimeOut(room, next.userId(), next.code());
     }
 
     /**
@@ -293,21 +346,14 @@ public class RoomService {
                 takeOut(room, member, gone.getCode());
                 return;
             }
-            members.of(room.getId()).stream().filter(row -> row.role() != Role.OWNER)
-                    // In the order of the roles; those of one role stay in the order they came.
-                    .min(Comparator.comparing(RoomMemberRepository.Row::role))
-                    .flatMap(row -> members.findById(new RoomMember.Key(room.getId(), row.userId())))
-                    .ifPresentOrElse(next -> {
-                        noInvitesUnless(null, room, gone.getId());
-                        members.delete(member);
-                        members.flush();
-                        next.become(Role.OWNER);
-                        members.flush();
-                        users.findById(next.getUserId())
-                                .ifPresent(owner -> endTimeOut(room, owner.getId(), owner.getCode()));
-                        tell(room, and(peopleIn(room), gone.getCode()), true);
-                        onceSaved(() -> live.noLongerMember(room.getCode(), gone.getCode()));
-                    }, () -> delete(room));
+            next(members.of(room.getId())).ifPresentOrElse(next -> {
+                noInvitesUnless(null, room, gone.getId());
+                members.delete(member);
+                members.flush();
+                becomesOwner(room, next);
+                tell(room, and(peopleIn(room), gone.getCode()), true);
+                onceSaved(() -> live.noLongerMember(room.getCode(), gone.getCode()));
+            }, () -> delete(room, null));
         });
     }
 
@@ -385,6 +431,7 @@ public class RoomService {
             // Each way in says it better before; this one is for a way that forgot to ask.
             throw new ResponseStatusException(HttpStatus.CONFLICT, "They're banned from this room.");
         }
+        mustTakePeople(room, false);
         forgetAsk(room, person);
         members.saveAndFlush(new RoomMember(room.getId(), person.getId(), Role.MEMBER, clock.instant()));
         earned.cameIntoARoom(person.getId());
@@ -415,8 +462,12 @@ public class RoomService {
 
     // For moderation.
 
-    /** Someone in a room that's held, on whom I may do what I asked to. */
-    record Acted(Room room, RoomMember member, String person) {
+    /**
+     * Someone in a room that's held, on whom I may do what I asked to.
+     *
+     * @param byAdmin I may as an admin of Xovê, and not by my role in the room
+     */
+    record Acted(Room room, RoomMember member, String person, boolean byAdmin) {
     }
 
     /** 403 for a role that isn't enough, for oneself and for someone my role may not act on. */
@@ -439,11 +490,11 @@ public class RoomService {
         if (!action.allowedOn(inside.me.getRole(), inside.admin, other.getRole())) {
             throw notAllowed();
         }
-        return new Acted(inside.room, other, theirs);
+        return new Acted(inside.room, other, theirs, !action.allowedOn(inside.me.getRole(), false, other.getRole()));
     }
 
-    /** Of the people I chose in a room, those I may do it to and those I may not: me, and who my role says. */
-    record Chosen(String room, List<String> allowed, List<String> refused) {
+    /** Of the people I chose in a room, those I may do it to and those I may not: me, and who my role says. {@code byAdmin} as in {@link Acted}. */
+    record Chosen(String room, List<String> allowed, List<String> refused, Set<String> byAdmin) {
     }
 
     /** Each on their own. Who isn't a member of the room, or no longer is, is in neither. */
@@ -455,7 +506,27 @@ public class RoomService {
         Map<Boolean, List<String>> may = people.stream().flatMap(person -> Codes.read(person).stream()).distinct()
                 .filter(roles::containsKey).collect(Collectors.partitioningBy(person -> !person.equals(me.getCode())
                         && action.allowedOn(inside.me.getRole(), inside.admin, roles.get(person))));
-        return new Chosen(inside.room.getCode(), may.get(true), may.get(false));
+        return new Chosen(inside.room.getCode(), may.get(true), may.get(false), may.get(true).stream()
+                .filter(person -> !action.allowedOn(inside.me.getRole(), false, roles.get(person))).collect(Collectors.toSet()));
+    }
+
+    /** With the room held: nobody new comes into it, and nothing that would bring them is made, while it's restricted from it. */
+    void mustTakePeople(Room room, boolean member) {
+        restrictions.mustTakePeople(room, member);
+    }
+
+    boolean takesPeople(Room room) {
+        return restrictions.of(room.getCode()).filter(now -> !now.kind().letsPeopleJoin()).isEmpty();
+    }
+
+    /** What someone who isn't in the room reads of its restriction, or null. */
+    Restriction restrictionFromOutside(Room room) {
+        return restrictions.of(room.getCode()).map(Restriction::withoutReason).orElse(null);
+    }
+
+    /** Its members hear it as it is now: with its restriction, or without. */
+    void tellRestricted(Room room) {
+        tell(room, peopleIn(room), false);
     }
 
     /** Who looks after the room reads again who is banned and timed out. */
@@ -467,9 +538,14 @@ public class RoomService {
     void endTimeOut(Room room, UUID user, String person) {
         if (sanctions.endTimeOut(room.getId(), user)) {
             onceSaved(() -> live.permit(room.getCode(), person));
-            events.publish(new XoveEvent.TimeOutChanged(room.getCode(), person));
-            tellBansChanged(room);
+            tellTimeOutOver(room, person);
         }
+    }
+
+    /** Ended early or at its time: its person hears that there's none, and who looks after the room too. */
+    void tellTimeOutOver(Room room, String person) {
+        events.publish(new XoveEvent.TimeOutChanged(room.getCode(), person));
+        tellBansChanged(room);
     }
 
     void takeOut(Room room, RoomMember member, String person) {
@@ -480,8 +556,8 @@ public class RoomService {
         onceSaved(() -> live.noLongerMember(room.getCode(), person));
     }
 
-    private void delete(Room room) {
-        tell(room, peopleIn(room), false);
+    private void delete(Room room, Boolean byAdmin) {
+        tell(room, peopleIn(room), false, byAdmin);
         // Whoever waits to be let in never will be.
         asks.waiting(room.getId()).forEach(one ->
                 events.publish(new XoveEvent.RoomAnswered(one.code(), room.getCode(), room.getName(), false)));
@@ -501,7 +577,12 @@ public class RoomService {
      * role, changed.
      */
     private void tell(Room room, List<String> people, boolean who) {
-        events.publish(new XoveEvent.RoomChanged(room.getCode(), people, who));
+        tell(room, people, who, null);
+    }
+
+    /** {@code byAdmin}: one of Xovê's admins did it, which they're told; else null. */
+    private void tell(Room room, List<String> people, boolean who, Boolean byAdmin) {
+        events.publish(new XoveEvent.RoomChanged(room.getCode(), people, who, byAdmin));
     }
 
     private List<String> peopleIn(Room room) {
@@ -530,12 +611,17 @@ public class RoomService {
     }
 
     private RoomView viewOf(Room room, Role role, boolean favorite, TimeOut mine, boolean admin) {
-        return viewOf(room, role, favorite, RoomAction.INVITE.allowedTo(role) ? asks.howManyWait(room.getId()) : 0, mine,
-                admin);
+        return viewOf(room, role, favorite, waitingIn(room, role), mine, admin,
+                restrictions.of(room.getCode()).orElse(null));
     }
 
-    private RoomView viewOf(Room room, Role role, boolean favorite, int waiting, TimeOut mine, boolean admin) {
-        return RoomView.of(room, role, favorite, waiting, live.outside(room.getCode()), mine, admin);
+    private int waitingIn(Room room, Role role) {
+        return RoomAction.INVITE.allowedTo(role) ? asks.howManyWait(room.getId()) : 0;
+    }
+
+    private RoomView viewOf(Room room, Role role, boolean favorite, int waiting, TimeOut mine, boolean admin,
+                            Restriction restriction) {
+        return RoomView.of(room, role, favorite, waiting, live.outside(room.getCode()), mine, admin, restriction);
     }
 
     /** What goes on inside a room is in memory, which no transaction takes back: only once it's saved. */

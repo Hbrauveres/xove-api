@@ -84,7 +84,7 @@ public class Moderation {
     /** Out of the room now. Still a member: they may come back. Not being in it is fine. */
     void disconnect(User me, String code, String person) {
         RoomService.Acted on = rooms.actingInside(me, code, person, RoomAction.DISCONNECT);
-        live.disconnected(on.room().getCode(), on.person());
+        live.disconnected(on.room().getCode(), List.of(on.person()), on.byAdmin() ? Set.of(on.person()) : Set.of());
     }
 
     /** Who is out of the room, and whom I may not put out. Who had just left is in neither. */
@@ -94,7 +94,7 @@ public class Moderation {
     Disconnected disconnect(User me, String code, List<String> people) {
         few(people, "people");
         RoomService.Chosen chosen = rooms.actingInside(me, code, people, RoomAction.DISCONNECT);
-        return new Disconnected(live.disconnected(chosen.room(), chosen.allowed()), chosen.refused());
+        return new Disconnected(live.disconnected(chosen.room(), chosen.allowed(), chosen.byAdmin()), chosen.refused());
     }
 
     /** Off, until they turn it on again. Off already is fine. */
@@ -138,7 +138,7 @@ public class Moderation {
         }
         RoomService.Chosen chosen = rooms.actingInside(me, code, kinds.keySet(), RoomAction.STOP_STREAMS);
         kinds.keySet().retainAll(chosen.allowed());
-        return new Stopped(live.stopStreams(chosen.room(), kinds), chosen.refused());
+        return new Stopped(live.stopStreams(chosen.room(), kinds, chosen.byAdmin()), chosen.refused());
     }
 
     private static void few(List<?> chosen, String what) {
@@ -156,18 +156,21 @@ public class Moderation {
     void timeOut(User me, String code, String person, Instant until, String reason) {
         RoomService.Acted on = rooms.actingOn(me, code, person, RoomAction.TIME_OUT);
         Instant now = clock.instant();
-        if (until == null || until.isBefore(now.plus(SHORTEST).minus(LEEWAY))
-                || until.isAfter(now.plus(LONGEST).plus(LEEWAY))) {
+        if (until == null || !mayLastUntil(until, now)) {
             throw new NameRules.RuleBroken("A time-out lasts from 1 minute to 1 year.");
         }
         timeOuts.saveAndFlush(new RoomTimeOut(on.room().getId(), on.member().getUserId(), me.getId(), now, until,
                 NameRules.reason(reason)));
         RoomService.onceSaved(() -> {
-            live.timedOut(on.room().getCode(), on.person());
+            live.maySendLess(on.room().getCode(), on.person());
             ends.at(on.room().getCode(), on.person(), until);
         });
         events.publish(new XoveEvent.TimeOutChanged(on.room().getCode(), on.person()));
         rooms.tellBansChanged(on.room());
+    }
+
+    static boolean mayLastUntil(Instant until, Instant now) {
+        return !until.isBefore(now.plus(SHORTEST).minus(LEEWAY)) && !until.isAfter(now.plus(LONGEST).plus(LEEWAY));
     }
 
     /** Before its time. With none there, nothing happens. */

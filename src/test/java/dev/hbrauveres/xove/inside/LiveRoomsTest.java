@@ -20,6 +20,8 @@ import dev.hbrauveres.xove.events.XoveEvent;
 import dev.hbrauveres.xove.livekit.MaySend;
 import dev.hbrauveres.xove.livekit.VideoRooms;
 import dev.hbrauveres.xove.room.RoomSeats;
+import dev.hbrauveres.xove.rooms.Restriction;
+import dev.hbrauveres.xove.rooms.Restrictions;
 import dev.hbrauveres.xove.rooms.RoomVoices;
 import dev.hbrauveres.xove.rooms.Sanctions;
 import dev.hbrauveres.xove.rooms.TimeOut;
@@ -64,6 +66,7 @@ class LiveRoomsTest {
     final VideoRooms video = mock(VideoRooms.class);
     final RoomVoices voices = mock(RoomVoices.class);
     final Sanctions sanctions = mock(Sanctions.class);
+    final Restrictions restrictions = mock(Restrictions.class);
     final PeopleDirectory people = new PeopleDirectory();
     LiveRooms rooms;
 
@@ -73,10 +76,70 @@ class LiveRoomsTest {
         doAnswer(call -> told.add(call.getArgument(0))).when(publisher).publishNow(any());
         XoveProperties settings = new XoveProperties(null, new XoveProperties.Room(2, null, null, null), null);
         rooms = new LiveRooms(settings, clock, people, publisher, mock(TaskScheduler.class), video,
-                new RoomViews(Streams.of(settings.room(), clock), new RoomSeats(2, clock), new Watching(), people), voices, sanctions);
+                new RoomViews(Streams.of(settings.room(), clock), new RoomSeats(2, clock), new Watching(), people), voices, sanctions,
+                restrictions);
         for (String person : List.of(ANA, BIA, CAU)) {
             rooms.connected(person);
         }
+    }
+
+    @Test
+    void aRestrictionSaysWhatMayBeSentWhateverTheRoomsVoice() {
+        go(ANA, SOFA);
+        when(voices.of(SOFA)).thenReturn(Voice.EVERYONE);
+        List<String> withSharing = restricted(Restriction.Kind.SHARING);
+        List<String> withPeople = restricted(Restriction.Kind.PEOPLE);
+        List<String> withClosed = restricted(Restriction.Kind.CLOSED);
+        when(voices.of(SOFA)).thenReturn(Voice.STREAMS);
+
+        assertThat(withSharing).containsExactly("microphone");
+        assertThat(withPeople).containsExactlyElementsOf(MaySend.EVERYTHING.sources());
+        assertThat(withClosed).isEmpty();
+        assertThat(restricted(Restriction.Kind.SHARING)).as("nobody streams, so nobody speaks").isEmpty();
+    }
+
+    @Test
+    void liftedOnlyTheRightToSendComesBackAndNothingStarts() {
+        go(ANA, SOFA);
+        go(BIA, SOFA);
+
+        rooms.restricted(SOFA, null);
+
+        verify(video).permit(eq(SOFA), eq(ANA), any());
+        verify(video).permit(eq(SOFA), eq(BIA), any());
+        assertThat(rooms.find(SOFA).orElseThrow().streams().all()).isEmpty();
+    }
+
+    @Test
+    void closedEveryoneIsOutAndNobodyIsOfferedASeat() {
+        go(ANA, SOFA);
+        go(BIA, SOFA);
+        go(CAU, SOFA);
+
+        rooms.restricted(SOFA, Restriction.Kind.CLOSED);
+
+        assertThat(rooms.find(SOFA).orElseThrow().seats().standings()).isEmpty();
+        verify(video).close(eq(SOFA), any());
+    }
+
+    @Test
+    void everyoneButWhoAsksIsPutOutAndStopped() {
+        go(ANA, SOFA);
+        go(BIA, SOFA);
+        go(CAU, SOFA);
+        share(ANA, SOFA);
+        share(BIA, SOFA);
+
+        assertThat(rooms.stopEveryStream(SOFA, ANA)).containsExactly(screen(BIA));
+        assertThat(rooms.disconnectEveryone(SOFA, ANA)).containsExactlyInAnyOrder(BIA, CAU);
+
+        assertThat(rooms.isInside(SOFA, ANA)).isTrue();
+        assertThat(rooms.outside(SOFA).streams()).containsExactly(screen(ANA));
+    }
+
+    private List<String> restricted(Restriction.Kind kind) {
+        when(restrictions.of(SOFA)).thenReturn(Optional.of(new Restriction(kind, null, null)));
+        return rooms.maySend(SOFA, ANA).sources();
     }
 
     @Test
@@ -415,7 +478,7 @@ class LiveRoomsTest {
         share(ANA, SOFA);
         told.clear();
 
-        rooms.disconnected(SOFA, ANA);
+        rooms.disconnected(SOFA, List.of(ANA), Set.of());
 
         assertThat(rooms.whereIs(ANA)).isEmpty();
         assertThat(rooms.find(SOFA).orElseThrow().streams().all()).isEmpty();
@@ -439,7 +502,7 @@ class LiveRoomsTest {
         go(BIA, SOFA);
         go(CAU, SOFA);
 
-        rooms.disconnected(SOFA, CAU);
+        rooms.disconnected(SOFA, List.of(CAU), Set.of());
 
         assertThat(rooms.whereIs(CAU)).isEmpty();
         assertThat(seatsToldTo(CAU).getLast().disconnected()).isTrue();
@@ -450,7 +513,7 @@ class LiveRoomsTest {
         go(ANA, SOFA);
         go(ANA, GAMES);
 
-        rooms.disconnected(SOFA, ANA);
+        rooms.disconnected(SOFA, List.of(ANA), Set.of());
 
         assertThat(rooms.isInside(GAMES, ANA)).isTrue();
         rooms.exit(GAMES, ANA, null);
@@ -461,7 +524,7 @@ class LiveRoomsTest {
     void goingInAskedBeforeBeingPutOutAndRepeatedAfterDoesNothing() {
         Move move = new Move("the-app-0", 1, clock.millis());
         rooms.enter(SOFA, ANA, null, move).tell();
-        rooms.disconnected(SOFA, ANA);
+        rooms.disconnected(SOFA, List.of(ANA), Set.of());
 
         assertThatThrownBy(() -> rooms.enter(SOFA, ANA, null, move)).isInstanceOf(OutdatedMoveException.class);
     }
@@ -475,7 +538,7 @@ class LiveRoomsTest {
         go(CAU, SOFA);
         told.clear();
 
-        assertThat(rooms.disconnected(SOFA, List.of(ANA, "DAV1D004", BIA, "N0B0DY05"))).containsExactly(ANA, "DAV1D004", BIA);
+        assertThat(rooms.disconnected(SOFA, List.of(ANA, "DAV1D004", BIA, "N0B0DY05"), Set.of())).containsExactly(ANA, "DAV1D004", BIA);
 
         assertThat(seatsToldTo(BIA)).extracting(XoveEvent.SeatUpdated::status).containsExactly("out");
         assertThat(seatsToldTo(ANA)).singleElement().extracting(XoveEvent.SeatUpdated::disconnected).isEqualTo(true);
@@ -489,7 +552,7 @@ class LiveRoomsTest {
         share(ANA, SOFA);
         told.clear();
 
-        assertThat(rooms.stopStreams(SOFA, Map.of(ANA, Set.of(StreamKind.SCREEN, StreamKind.CAMERA), BIA, Set.of(StreamKind.SCREEN))))
+        assertThat(rooms.stopStreams(SOFA, Map.of(ANA, Set.of(StreamKind.SCREEN, StreamKind.CAMERA), BIA, Set.of(StreamKind.SCREEN)), Set.of()))
                 .as("only what was live").containsExactly(screen(ANA));
 
         List<XoveEvent> ended = told.stream().filter(event -> event.type().equals("stream.ended")).toList();
@@ -518,7 +581,7 @@ class LiveRoomsTest {
         share(ANA, SOFA);
         share(BIA, SOFA);
 
-        rooms.timedOut(SOFA, ANA);
+        rooms.maySendLess(SOFA, ANA);
 
         assertThat(rooms.isInside(SOFA, ANA)).isTrue();
         assertThat(rooms.find(SOFA).orElseThrow().streams().all()).extracting(stream -> stream.code()).containsExactly(BIA);

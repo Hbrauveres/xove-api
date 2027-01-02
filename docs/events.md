@@ -24,9 +24,10 @@ A page opens it once and keeps it; when it drops, the browser opens it again and
 - **Inside a room, the events are today's room's**, with one more field, `room`: `stream.updated`, `stream.ended`, `seats.updated`, `watch.updated`, `watch.cleared`, `person.arrived` and `person.left`, only to those with a seat in it; `seat.updated`, only to its person, with `moved` and `by` as in the snapshot once I moved: with a smaller `moved` than the app already knows, it's old news. Going into the room I'm already in says it again, with the new `moved`. A seat given or lost comes as a fresh snapshot.
 - **From outside, a member hears `room.now`**: who is in (`here`: each one's `code`, `name` and `picture`, the first to arrive first), how many they are (`people`), whether someone is live, and each stream (`streams`: its person's `code` and its `kind`, the oldest first). It says all of it every time, as each room in `rooms` does. Its `version` grows whenever `GET /api/rooms/{room}/outside` would answer something else (who is in it, a stream, its cover, the queue): an app that shows the room from outside asks again then. After a new snapshot it asks again too, as the versions start over with the API. Nobody else hears anything of the room.
 - **`room.gone` is also being out of it**, whatever I had there.
+- **A ban is told once**: `bans` in the snapshot has each one that no app has shown me yet, the oldest first, as `{ code, room: { name, picture }, reason }`. An app that showed one, from there or from `room.gone`, says so (`PUT /api/me/bans/{room}/shown`), and it isn't in the next snapshot.
 - **The chat is heard from the moment I have a seat, and never again:** `message.sent` goes to the open apps of those with a seat in the room right then, the sender's too. It isn't in any snapshot, so what was said before I came in, or while my stream was down, is gone. `message.reacted` and `message.deleted` go the same way: an app ignores them for a message it doesn't have. So does `person.typing`, to everyone but who writes: it has no end of its own, so an app takes the person away when their message comes, when they leave, or a few seconds after the last one. An app that sent a `mark` with its message ([API](api.md#the-chat)) gets it back in the event, and so knows its own; nobody else gets the mark.
 - **Put out by someone:** `seat.updated` with `out` and `disconnected: true` comes first, then the snapshot. An app that goes back in by itself after losing its seat shouldn't after this one.
-- **Stopped by someone:** my own `stream.ended` comes with `byModerator: true` first, and then as everyone gets it. Nobody else is told that a moderator did it, and nobody is told who.
+- **Stopped by someone:** my own `stream.ended` comes with `byModerator: true` first, or `byAdmin: true` in its place, and then as everyone gets it. Nobody else is told that a moderator did it, and nobody is told who.
 - **Being here counts apart:** an open app keeps a seat in the rooms, an open page one in today's room. Together they're the 5 a person may have.
 
 ## Every event
@@ -35,9 +36,9 @@ The audience says who hears it: **members**, **members not admins**, the **seate
 
 | Event | Audience | Data | Says |
 | --- | --- | --- | --- |
-| `snapshot` | the stream's person | the web's: `me`, `seat`, `room`, `admin`; the app's: `me`, `admin`, `rooms`, `inside`, `moved`, `by`, `started` | Everything they may see now; first on every stream |
+| `snapshot` | the stream's person | the web's: `me`, `seat`, `room`, `admin`; the app's: `me`, `admin`, `rooms`, `bans`, `inside`, `moved`, `by`, `started` | Everything they may see now; first on every stream |
 | `stream.updated` | members (web) | `kind`, `code`, `name`, `picture`, `since`, `settings` | This stream is live, with these settings |
-| `stream.ended` | members (web) | `code`, `kind`; on the app's, to its person, `byModerator` when a moderator stopped it | This stream ended |
+| `stream.ended` | members (web) | `code`, `kind`; on the app's, to its person, `byModerator` when a moderator stopped it, or `byAdmin` when an admin of Xovê did | This stream ended |
 | `seats.updated` | members (web) | `total`, `taken`, `waiting` | How full the room is |
 | `watch.updated` | seated | `code`, `sharerCode`, `kind` | This person watches that stream |
 | `watch.cleared` | seated | `code` | This person watches nothing |
@@ -47,14 +48,14 @@ The audience says who hears it: **members**, **members not admins**, the **seate
 | `profile.changed` | members not admins; admins | `profile` | This member's profile, as each reads it (admins also see hidden names) |
 | `comments.changed` | members | `code` | The comments on this person's profile changed (added, deleted, turned off or on): read them again |
 | `comment.added` | person (the profile's owner) | `code`, `by`, `name`, `picture`, `at`, `reply` | Someone (`by`) left a comment, or a reply, on my profile: for my bell. Not sent for my own |
-| `seat.updated` | person (web) | `status`, `place`, `until`, `seconds`; on the app's, `disconnected` when someone put me out | Where I stand: `in`, `waiting` (with `place`), `offered` (until then) or `out` |
+| `seat.updated` | person (web) | `status`, `place`, `until`, `seconds`; on the app's, `disconnected` when someone put me out, and `byAdmin` beside it when that was an admin of Xovê | Where I stand: `in`, `waiting` (with `place`), `offered` (until then) or `out` |
 | `access.updated` | person | `status` | My access: `PENDING`, `MEMBER`, `DECLINED` or `NONE` |
 | `access.requested` | admins | `request` | Someone asks for access |
 | `access.decided` | admins | `code` | Their request was approved or declined |
 | `member.added` | admins | `member` | Someone became a member |
-| `room.updated` | each person in the room (app) | `room` | A room I'm in, as `GET /api/rooms` answers: I made it, came into it, or its name, description, picture, asking, voice, my role or how many wait to be let in changed. Also my own favorite and my time-out (`timeOut`, while it lasts), told only to me |
-| `room.gone` | the person (app) | `code`; when I was banned also `banned` (`reason`, or null in it) | I'm no longer in this room: I left, was taken out or banned, or it was deleted |
-| `time-out.updated` | the person (app) | `room`, `until`, `reason` | I can't write, speak or share in this room until then, and why (or null). Ended early, both are null. Nothing comes when it runs out by itself: `until` said it |
+| `room.updated` | each person in the room (app) | `room`; `byAdmin` when an admin of Xovê handed it over | A room I'm in, as `GET /api/rooms` answers: I made it, came into it, or its name, description, picture, asking, voice, my role or how many wait to be let in changed, or the whole room was restricted or no longer is (`restriction`, while it lasts). Also my own favorite and my time-out (`timeOut`, while it lasts), told only to me |
+| `room.gone` | the person (app) | `code`; when I was banned also `banned` (`reason`, or null in it); `byAdmin` when an admin of Xovê deleted it | I'm no longer in this room: I left, was taken out or banned, or it was deleted |
+| `time-out.updated` | the person (app) | `room`, `until`, `reason` | I can't write, speak or share in this room until then, and why (or null). Both are null once it's over, ended early or by itself |
 | `microphone.off` | the person (app) | `room` | A moderator turned off my microphone in this room. I may turn it on again |
 | `stream.muted` | the person (app) | `room`, `kind` (always `screen`) | A moderator turned off the sound of my stream in this room. I may turn it on again |
 | `bans.updated` | the room's owner and each moderator (app) | `room` | Someone was banned, unbanned or timed out in this room, or a time-out ended, also by itself: read `GET /api/rooms/{room}/bans` again |

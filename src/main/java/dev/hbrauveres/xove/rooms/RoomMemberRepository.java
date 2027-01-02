@@ -15,11 +15,17 @@ interface RoomMemberRepository extends JpaRepository<RoomMember, RoomMember.Key>
     }
 
     /** A room someone is in, with what it is to them; {@code email}: theirs, which says whether they're an admin. */
-    record Mine(Room room, Role role, boolean favorite, Instant timeOutUntil, String timeOutReason, String email) {
+    record Mine(Room room, Role role, boolean favorite, Instant timeOutUntil, String timeOutReason, String email,
+                Restriction.Kind restricted, Instant restrictedUntil, String restrictedReason) {
 
         /** Mine there, or null. */
         TimeOut timeOut(Instant now) {
             return TimeOut.lasting(timeOutUntil, timeOutReason, now);
+        }
+
+        /** The room's, or null. */
+        Restriction restriction(Instant now) {
+            return Restriction.lasting(restricted, restrictedUntil, restrictedReason, now);
         }
     }
 
@@ -33,11 +39,29 @@ interface RoomMemberRepository extends JpaRepository<RoomMember, RoomMember.Key>
             """)
     List<Row> of(UUID room);
 
+    /** Someone in a room, whichever it is. */
+    record InRoom(UUID room, UUID userId, String code, String name, int pictureVersion, Role role, Instant since) {
+        Row row() {
+            return new Row(userId, code, name, pictureVersion, role, false, since);
+        }
+    }
+
+    /** Who is in every room, in the order of {@link #of}. */
+    @Query("""
+            select new dev.hbrauveres.xove.rooms.RoomMemberRepository$InRoom(
+                m.roomId, u.id, u.code, u.name, u.pictureVersion, m.role, m.since)
+            from RoomMember m join User u on u.id = m.userId
+            order by m.since, u.code
+            """)
+    List<InRoom> ofEachRoom();
+
     /** The rooms this person is in, the longest first. */
     @Query("""
-            select new dev.hbrauveres.xove.rooms.RoomMemberRepository$Mine(r, m.role, m.favorite, t.endsAt, t.reason, u.email)
+            select new dev.hbrauveres.xove.rooms.RoomMemberRepository$Mine(r, m.role, m.favorite, t.endsAt, t.reason, u.email,
+                x.kind, x.endsAt, x.reason)
             from RoomMember m join Room r on r.id = m.roomId join User u on u.id = m.userId
                 left join RoomTimeOut t on t.roomId = m.roomId and t.userId = m.userId
+                left join RoomRestriction x on x.roomId = m.roomId
             where m.userId = :user
             order by m.since, r.code
             """)
@@ -58,9 +82,11 @@ interface RoomMemberRepository extends JpaRepository<RoomMember, RoomMember.Key>
 
     /** One of this person's rooms, both by their codes. */
     @Query("""
-            select new dev.hbrauveres.xove.rooms.RoomMemberRepository$Mine(r, m.role, m.favorite, t.endsAt, t.reason, u.email)
+            select new dev.hbrauveres.xove.rooms.RoomMemberRepository$Mine(r, m.role, m.favorite, t.endsAt, t.reason, u.email,
+                x.kind, x.endsAt, x.reason)
             from RoomMember m join Room r on r.id = m.roomId join User u on u.id = m.userId
                 left join RoomTimeOut t on t.roomId = m.roomId and t.userId = m.userId
+                left join RoomRestriction x on x.roomId = m.roomId
             where u.code = :person and r.code = :room
             """)
     Optional<Mine> roomOf(String person, String room);

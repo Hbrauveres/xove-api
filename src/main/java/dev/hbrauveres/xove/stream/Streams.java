@@ -4,10 +4,13 @@ import dev.hbrauveres.xove.config.XoveProperties;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -37,7 +40,7 @@ public class Streams {
     /** The tracks a moderator stopped, the oldest first: none of them is registered again. */
     private final Set<String> stoppedTracks = new LinkedHashSet<>();
     /** Whose stream of which kind a moderator stopped, until its person is told. */
-    private final Set<String> toldStopped = new HashSet<>();
+    private final Map<String, StoppedBy> toldStopped = new HashMap<>();
 
     /** A room's streams, with as many places and the qualities the settings say (specs 0191, 0386). */
     public static Streams of(XoveProperties.Room settings, Clock clock) {
@@ -131,7 +134,7 @@ public class Streams {
      *
      * @return whether it was live
      */
-    public synchronized boolean stopByModerator(String code, StreamKind kind) {
+    public synchronized boolean stopBy(StoppedBy who, String code, StreamKind kind) {
         int theirs = indexOf(code, kind);
         if (theirs < 0) {
             return false;
@@ -140,13 +143,13 @@ public class Streams {
             stoppedTracks.remove(stoppedTracks.iterator().next());
         }
         stoppedTracks.add(streams.remove(theirs).connection().trackSid());
-        toldStopped.add(keyOf(code, kind.id()));
+        toldStopped.put(keyOf(code, kind.id()), who);
         return true;
     }
 
-    /** Whether it was a moderator who ended this stream: true once for each, for whoever tells its person. */
-    public synchronized boolean takeStopped(String code, String kind) {
-        return toldStopped.remove(keyOf(code, kind));
+    /** Who ended this stream, when it wasn't its person: said once for each, to whoever tells them. */
+    public synchronized Optional<StoppedBy> takeStopped(String code, String kind) {
+        return Optional.ofNullable(toldStopped.remove(keyOf(code, kind)));
     }
 
     private static String keyOf(String code, String kind) {

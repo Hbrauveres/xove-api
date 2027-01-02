@@ -105,14 +105,14 @@ class StreamsTest {
         streams.start(ANA, SCREEN, ANA_SCREEN, StreamSettings.defaultFor(SCREEN));
         streams.start(ANA, CAMERA, ANA_CAMERA, StreamSettings.defaultFor(CAMERA));
 
-        assertThat(streams.stopByModerator(ANA, SCREEN)).isTrue();
-        assertThat(streams.stopByModerator(ANA, SCREEN)).as("again").isFalse();
+        assertThat(streams.stopBy(StoppedBy.MODERATOR, ANA, SCREEN)).isTrue();
+        assertThat(streams.stopBy(StoppedBy.MODERATOR, ANA, SCREEN)).as("again").isFalse();
 
         assertThat(streams.all()).extracting(Stream::kind).containsExactly(CAMERA);
         assertThatThrownBy(() -> streams.start(ANA, SCREEN, ANA_SCREEN, StreamSettings.defaultFor(SCREEN)))
                 .isInstanceOf(StreamStoppedException.class);
-        assertThat(streams.takeStopped(ANA, "screen")).isTrue();
-        assertThat(streams.takeStopped(ANA, "screen")).as("told once").isFalse();
+        assertThat(streams.takeStopped(ANA, "screen")).contains(StoppedBy.MODERATOR);
+        assertThat(streams.takeStopped(ANA, "screen")).as("told once").isEmpty();
         streams.start(ANA, SCREEN, new SharingConnection("PA_ana", "TR_another"), StreamSettings.defaultFor(SCREEN));
         assertThat(streams.all()).hasSize(2);
     }
