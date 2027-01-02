@@ -24,7 +24,9 @@ A page opens it once and keeps it; when it drops, the browser opens it again and
 - **Inside a room, the events are today's room's**, with one more field, `room`: `stream.updated`, `stream.ended`, `seats.updated`, `watch.updated`, `watch.cleared`, `person.arrived` and `person.left`, only to those with a seat in it; `seat.updated`, only to its person, with `moved` and `by` as in the snapshot once I moved: with a smaller `moved` than the app already knows, it's old news. Going into the room I'm already in says it again, with the new `moved`. A seat given or lost comes as a fresh snapshot.
 - **From outside, a member hears `room.now`**: who is in (`here`: each one's `code`, `name` and `picture`, the first to arrive first), how many they are (`people`), whether someone is live, and each stream (`streams`: its person's `code` and its `kind`, the oldest first). It says all of it every time, as each room in `rooms` does. Its `version` grows whenever `GET /api/rooms/{room}/outside` would answer something else (who is in it, a stream, its cover, the queue): an app that shows the room from outside asks again then. After a new snapshot it asks again too, as the versions start over with the API. Nobody else hears anything of the room.
 - **`room.gone` is also being out of it**, whatever I had there.
-- **The chat is heard from the moment I have a seat, and never again:** `message.sent` goes to the open apps of those with a seat in the room right then, the sender's too. It isn't in any snapshot, so what was said before I came in, or while my stream was down, is gone. An app that sent a `mark` with its message ([API](api.md#the-chat)) gets it back in the event, and so knows its own; nobody else gets the mark.
+- **The chat is heard from the moment I have a seat, and never again:** `message.sent` goes to the open apps of those with a seat in the room right then, the sender's too. It isn't in any snapshot, so what was said before I came in, or while my stream was down, is gone. `message.reacted` and `message.deleted` go the same way: an app ignores them for a message it doesn't have. So does `person.typing`, to everyone but who writes: it has no end of its own, so an app takes the person away when their message comes, when they leave, or a few seconds after the last one. An app that sent a `mark` with its message ([API](api.md#the-chat)) gets it back in the event, and so knows its own; nobody else gets the mark.
+- **Put out by someone:** `seat.updated` with `out` and `disconnected: true` comes first, then the snapshot. An app that goes back in by itself after losing its seat shouldn't after this one.
+- **Stopped by someone:** my own `stream.ended` comes with `byModerator: true` first, and then as everyone gets it. Nobody else is told that a moderator did it, and nobody is told who.
 - **Being here counts apart:** an open app keeps a seat in the rooms, an open page one in today's room. Together they're the 5 a person may have.
 
 ## Every event
@@ -35,7 +37,7 @@ The audience says who hears it: **members**, **members not admins**, the **seate
 | --- | --- | --- | --- |
 | `snapshot` | the stream's person | the web's: `me`, `seat`, `room`, `admin`; the app's: `me`, `admin`, `rooms`, `inside`, `moved`, `by`, `started` | Everything they may see now; first on every stream |
 | `stream.updated` | members (web) | `kind`, `code`, `name`, `picture`, `since`, `settings` | This stream is live, with these settings |
-| `stream.ended` | members (web) | `code`, `kind` | This stream ended |
+| `stream.ended` | members (web) | `code`, `kind`; on the app's, to its person, `byModerator` when a moderator stopped it | This stream ended |
 | `seats.updated` | members (web) | `total`, `taken`, `waiting` | How full the room is |
 | `watch.updated` | seated | `code`, `sharerCode`, `kind` | This person watches that stream |
 | `watch.cleared` | seated | `code` | This person watches nothing |
@@ -45,18 +47,26 @@ The audience says who hears it: **members**, **members not admins**, the **seate
 | `profile.changed` | members not admins; admins | `profile` | This member's profile, as each reads it (admins also see hidden names) |
 | `comments.changed` | members | `code` | The comments on this person's profile changed (added, deleted, turned off or on): read them again |
 | `comment.added` | person (the profile's owner) | `code`, `by`, `name`, `picture`, `at`, `reply` | Someone (`by`) left a comment, or a reply, on my profile: for my bell. Not sent for my own |
-| `seat.updated` | person (web) | `status`, `place`, `until`, `seconds` | Where I stand: `in`, `waiting` (with `place`), `offered` (until then) or `out` |
+| `seat.updated` | person (web) | `status`, `place`, `until`, `seconds`; on the app's, `disconnected` when someone put me out | Where I stand: `in`, `waiting` (with `place`), `offered` (until then) or `out` |
 | `access.updated` | person | `status` | My access: `PENDING`, `MEMBER`, `DECLINED` or `NONE` |
 | `access.requested` | admins | `request` | Someone asks for access |
 | `access.decided` | admins | `code` | Their request was approved or declined |
 | `member.added` | admins | `member` | Someone became a member |
-| `room.updated` | each person in the room (app) | `room` | A room I'm in, as `GET /api/rooms` answers: I made it, came into it, or its name, description, picture, asking, voice, my role or how many wait to be let in changed. Also my own favorite, told only to me |
-| `room.gone` | the person (app) | `code` | I'm no longer in this room: I left, was taken out, or it was deleted |
-| `message.sent` | each person with a seat in the room right then (app) | `room`, `message`, `code`, `name`, `picture`, `text`, `at`; to the sender also `mark`, when their app sent one | Someone (`code`) wrote this to everyone in the room. `message` is the message's own code |
+| `room.updated` | each person in the room (app) | `room` | A room I'm in, as `GET /api/rooms` answers: I made it, came into it, or its name, description, picture, asking, voice, my role or how many wait to be let in changed. Also my own favorite and my time-out (`timeOut`, while it lasts), told only to me |
+| `room.gone` | the person (app) | `code`; when I was banned also `banned` (`reason`, or null in it) | I'm no longer in this room: I left, was taken out or banned, or it was deleted |
+| `time-out.updated` | the person (app) | `room`, `until`, `reason` | I can't write, speak or share in this room until then, and why (or null). Ended early, both are null. Nothing comes when it runs out by itself: `until` said it |
+| `microphone.off` | the person (app) | `room` | A moderator turned off my microphone in this room. I may turn it on again |
+| `stream.muted` | the person (app) | `room`, `kind` (always `screen`) | A moderator turned off the sound of my stream in this room. I may turn it on again |
+| `bans.updated` | the room's owner and each moderator (app) | `room` | Someone was banned, unbanned or timed out in this room, or a time-out ended, also by itself: read `GET /api/rooms/{room}/bans` again |
+| `message.sent` | each person with a seat in the room right then (app) | `room`, `message`, `code`, `name`, `picture`, `text`, `at`; to the sender also `mark`, when their app sent one; for an answer, `answers` (`message`, `code`, `name`, `text`) | Someone (`code`) wrote this to everyone in the room. `message` is the message's own code; `answers` is the message it answers, with its first 200 characters in one line |
+| `message.reacted` | as `message.sent` (app) | `room`, `message`, `reactions` (each `emoji` with its `people`: `code`, `name`) | All the reactions this message has now, in the order each kind first came, and each one's people in the order they came. Empty when the last one went |
+| `message.deleted` | as `message.sent` (app) | `room`, `message` | This message was deleted: its words go, also where an answer repeats them |
+| `person.typing` | each other person with a seat in the room right then (app) | `room`, `code`, `name`, `on` | This person is writing in the room's chat, or stopped. Said again while they write; a message of theirs comes without it |
 | `still.wanted` | who shares it (app) | `room`, `kind`, `seconds` | Someone looks at this live stream of mine from outside: send [a still](api.md#the-stills-of-live-streams) now and then one every 10 to 15 seconds, for so many seconds from now. 0: stop. An app that isn't sending that stream ignores it. It doesn't say who looks |
 | `room.asked` | the room's owner and each moderator (app) | `code`, `name`, `asker` (`code`, `name`, `picture`) | Someone asks to join a room I look after |
 | `room.answered` | who asked (app) | `code`, `name`, `in` | The answer: whether I'm in that room now. Also a no when the room is deleted |
 | `room.now` | the room's members (app) | `code`, `people`, `live`, `version`, `here`, `streams` | How many people are in this room of mine and who, whether someone is live and with what, and that how it looks from outside changed |
+| `earlier.changed` | the room's members (app) | `code` | Someone stopped being live in this room: what `GET /api/earlier` answers is another. It doesn't say what, since each member sees it only from when they came in |
 | `members.changed` | each person in the room (app) | `code` | Who is in it, or a role, changed: read its members again. Always after `room.updated` |
 | `member.removed` | admins | `code` | A member was removed |
 
@@ -75,10 +85,12 @@ a change (a request, LiveKit, a deadline, a stream closing)
 - **Events are classes.** Each is a record in `XoveEvent`, named with `@Name` and with its `audience()`.
 - **The room's events come from a comparison.** Whatever changes the room calls `RoomEvents.changed()`: it reads the room again, compares it with what it last published (`RoomState`), and publishes only the differences. A change nobody told it about still goes out at the next one.
 - **A room people created is told by its change, not its contents.** `RoomChanged` says which room and whom to tell, once per change however many people are in it. When it comes back from Kafka, `EventHub` reads the room for each of them (`Snapshots.room`) and sends `room.updated`, or `room.gone`. So two changes at the same moment can arrive in any order, and each app still ends with the room as it is. It never leaves the API itself (`@Internal`).
+- **A microphone or a sound turned off by a moderator is told once LiveKit did it**, and only when it was on.
+- **A time-out is told the same way**, by `TimeOutChanged`, and why someone was banned is read only as `room.gone` is made. So a reason never goes through Kafka, which would keep it for that hour.
 - **Each room people create has its own** `RoomEvents` (`OneRoomEvents`): the same comparison, sent as `InRoom`, which adds the room and names who may hear it.
 - **Deadlines run out on time.** A kept seat, an offer or a seat never used ends at its time: `RoomEvents` schedules the next one and publishes what changed then. Nothing runs on an interval.
 - **Kafka**, one per environment, carries them: topic `xove.events`, 1 partition (one order), kept 1 hour, created by the API at start. Each running copy of the API reads it with a group of its own, from the newest event, and **forwards only its own copy's events**: the room lives in each copy's memory, and during a deploy two copies run for a moment.
-- **A chat message never goes through Kafka**, which would keep its text for that hour: `EventPublisher.passOn` hands it straight to this copy's `EventHub`, once for each person with a seat then. `Chat` does it on one thread of its own, so everyone gets the messages in the same order.
+- **A chat message never goes through Kafka**, nor do its reactions, its deletion or who is writing: Kafka would keep them for that hour. `EventPublisher.passOn` hands each straight to this copy's `EventHub`, once for each person with a seat then. `Chat` does it on one thread of its own, in the order the changes were made, which is one at a time in each room: everyone gets a message first, then its reactions, and nothing of it after its deletion.
 - **A still never is in an event**, nor in Kafka: only `still.wanted` is, which says how long to send for. It's told again while someone looks, so one that's lost makes a sharer stop early, never go on.
 - **A lost event** (Kafka didn't take it) sends every open stream a fresh snapshot. With Kafka out of reach, a send gives up after 2 seconds (`max.block.ms`), so the action that made the change still answers.
 - **At a stop**, the API closes every stream; the pages open them again on the copy that serves.

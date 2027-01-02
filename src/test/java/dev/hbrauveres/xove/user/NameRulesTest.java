@@ -112,6 +112,15 @@ class NameRulesTest {
     }
 
     @Test
+    void aReasonIsOneOptionalLineOf200Characters() {
+        assertThat(NameRules.reason("  spoilers,\n\n again\u202E <3 ")).isEqualTo("spoilers, again <3");
+        assertThat(NameRules.reason(null)).isNull();
+        assertThat(NameRules.reason(" \u200B\n")).isNull();
+        assertThat(NameRules.reason("👩‍💻".repeat(200))).isNotEmpty();
+        assertThatThrownBy(() -> NameRules.reason("x".repeat(201))).hasMessage("A reason holds up to 200 characters.");
+    }
+
+    @Test
     void aMessageHolds500CharactersIn10Lines() {
         assertThat(NameRules.message("👩‍💻".repeat(500))).isNotEmpty();
         assertThatThrownBy(() -> NameRules.message("x".repeat(501))).hasMessage("A message holds up to 500 characters.");

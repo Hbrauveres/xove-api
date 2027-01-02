@@ -57,18 +57,25 @@ public class RoomAsks {
     @Transactional(readOnly = true)
     RoomPicture picture(User me, String code) {
         Room room = Codes.read(code).flatMap(rooms::room).orElseThrow(UnknownCode::room);
-        doorOf(room, me);
+        // Someone banned from it is told which room it is.
+        if (!rooms.isBanned(room, me)) {
+            doorOf(room, me);
+        }
         return rooms.pictureOf(room);
     }
 
     private Door doorOf(Room room, User me) {
         boolean mine = rooms.isIn(room, me);
+        String picture = "/api/doors/" + room.getCode() + "/picture";
+        if (!mine) {
+            rooms.mustNotBeBanned(room, me, picture);
+        }
         var ask = asks.findById(new RoomMember.Key(room.getId(), me.getId()));
         // Asking may be turned off while someone waits: they still see that they do.
         if (!mine && !room.isAsking() && ask.filter(RoomAsk::isWaiting).isEmpty()) {
             throw UnknownCode.room();
         }
-        return new Door(room.getName(), room.pictureAt("/api/doors/" + room.getCode() + "/picture"),
+        return new Door(room.getName(), room.pictureAt(picture),
                 mine ? room.getCode() : null, ask.filter(RoomAsk::isWaiting).isPresent(),
                 ask.map(a -> a.again(clock.instant())).orElse(null));
     }

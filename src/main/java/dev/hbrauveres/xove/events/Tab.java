@@ -131,6 +131,10 @@ final class Tab {
             return false;
         }
         if (changesWhatItSees(event)) {
+            // The snapshot that comes next says they're out, and not that someone put them out.
+            if (json.readTree(event.data()).path("disconnected").asBoolean(false)) {
+                write(event.type(), event.data());
+            }
             return true;
         }
         write(event.type(), event.data());

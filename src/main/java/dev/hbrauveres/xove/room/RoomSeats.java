@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 /**
@@ -44,6 +45,7 @@ public class RoomSeats {
 
     private final int capacity;
     private final Clock clock;
+    private final Runnable emptied;
     /** By user id. */
     private final Map<String, Seat> seats = new HashMap<>();
     /** In order: the first is next. */
@@ -52,11 +54,20 @@ public class RoomSeats {
     private final Set<String> here = new HashSet<>();
 
     public RoomSeats(int capacity, Clock clock) {
+        this(capacity, clock, () -> { });
+    }
+
+    /**
+     * @param emptied told the moment the last seat is given up, with this object's lock held: it may ask
+     *                nothing of the room, nor wait
+     */
+    public RoomSeats(int capacity, Clock clock, Runnable emptied) {
         if (capacity < 1) {
             throw new IllegalArgumentException("The room needs at least one seat");
         }
         this.capacity = capacity;
         this.clock = clock;
+        this.emptied = emptied;
     }
 
     /** Asks to be in the room, or polls the queue. Also brings back someone away, in time. */
@@ -129,7 +140,9 @@ public class RoomSeats {
     /** Out of the room: gives up a seat, a place in the queue or an offer. Having none is fine. */
     public synchronized void leave(String code) {
         Instant now = tidy();
-        seats.remove(code);
+        if (seats.remove(code) != null) {
+            tellIfEmpty();
+        }
         queue.removeIf(w -> w.code.equals(code));
         makeOffers(now);
     }
@@ -209,6 +222,21 @@ public class RoomSeats {
     }
 
     /**
+     * Does this while they have a seat for sure: nobody's seat is given or given up meanwhile.
+     *
+     * @param work quick, and it never answers null
+     * @return its answer; empty, and nothing done, without a seat
+     */
+    public synchronized <T> Optional<T> whileSeated(String code, Supplier<T> work) {
+        return isSeated(code) ? Optional.of(work.get()) : Optional.empty();
+    }
+
+    /** Does this while nobody's seat changes, for someone who needs none. */
+    public synchronized void whileHeld(Runnable work) {
+        work.run();
+    }
+
+    /**
      * When this person's seat will be given up, if they're away or haven't joined LiveKit yet;
      * empty while they're connected, or without a seat.
      */
@@ -243,8 +271,10 @@ public class RoomSeats {
     /** Drops what ran out, moves the unanswered offers to the end, and offers the free seats. */
     private Instant tidy() {
         Instant now = clock.instant();
-        seats.values().removeIf(seat -> (seat.until != null && !now.isBefore(seat.until))
-                || (seat.awayUntil != null && !now.isBefore(seat.awayUntil)));
+        if (seats.values().removeIf(seat -> (seat.until != null && !now.isBefore(seat.until))
+                || (seat.awayUntil != null && !now.isBefore(seat.awayUntil)))) {
+            tellIfEmpty();
+        }
         queue.removeIf(w -> w.awayUntil != null && !now.isBefore(w.awayUntil));
         List<Waiting> unanswered = queue.stream()
                 .filter(w -> w.offerUntil != null && !now.isBefore(w.offerUntil))
@@ -256,6 +286,12 @@ public class RoomSeats {
         }
         makeOffers(now);
         return now;
+    }
+
+    private void tellIfEmpty() {
+        if (seats.isEmpty()) {
+            emptied.run();
+        }
     }
 
     private void makeOffers(Instant now) {

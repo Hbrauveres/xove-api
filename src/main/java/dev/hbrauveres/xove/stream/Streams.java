@@ -4,9 +4,12 @@ import dev.hbrauveres.xove.config.XoveProperties;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -30,6 +33,12 @@ public class Streams {
     private final StreamQualities qualities;
     private final Clock clock;
     private final List<Stream> streams = new ArrayList<>();
+    /** How many stopped tracks are remembered. */
+    private static final int MOST_STOPPED = 100;
+    /** The tracks a moderator stopped, the oldest first: none of them is registered again. */
+    private final Set<String> stoppedTracks = new LinkedHashSet<>();
+    /** Whose stream of which kind a moderator stopped, until its person is told. */
+    private final Set<String> toldStopped = new HashSet<>();
 
     /** A room's streams, with as many places and the qualities the settings say (specs 0191, 0386). */
     public static Streams of(XoveProperties.Room settings, Clock clock) {
@@ -60,6 +69,7 @@ public class Streams {
     /**
      * @throws IllegalArgumentException when the connection is incomplete or the settings don't fit the kind
      * @throws StreamsFullException     when all the places are taken by others
+     * @throws StreamStoppedException   when a moderator stopped this very track
      */
     public synchronized Stream start(String code, StreamKind kind,
                                      SharingConnection connection, StreamSettings settings) {
@@ -71,6 +81,9 @@ public class Streams {
         if (settings == null || !settings.isValidFor(kind)) {
             throw new IllegalArgumentException(StreamSettings.invalidFor(kind));
         }
+        if (stoppedTracks.contains(connection.trackSid())) {
+            throw new StreamStoppedException();
+        }
         settings = qualities.fit(kind, settings);
         int mine = indexOf(code, kind);
         if (mine >= 0) {
@@ -81,6 +94,7 @@ public class Streams {
         if (streams.size() >= places) {
             throw new StreamsFullException(places);
         }
+        toldStopped.remove(keyOf(code, kind.id()));
         Stream stream = new Stream(code, kind, connection, settings, clock.instant(), null, null);
         streams.add(stream);
         return stream;
@@ -140,6 +154,34 @@ public class Streams {
         streams.removeIf(s -> s.isOf(code, kind));
     }
 
+    /**
+     * The same, by someone who may stop theirs. A request of its app that was on its way doesn't bring it back;
+     * sharing again does.
+     *
+     * @return whether it was live
+     */
+    public synchronized boolean stopByModerator(String code, StreamKind kind) {
+        int theirs = indexOf(code, kind);
+        if (theirs < 0) {
+            return false;
+        }
+        if (stoppedTracks.size() >= MOST_STOPPED) {
+            stoppedTracks.remove(stoppedTracks.iterator().next());
+        }
+        stoppedTracks.add(streams.remove(theirs).connection().trackSid());
+        toldStopped.add(keyOf(code, kind.id()));
+        return true;
+    }
+
+    /** Whether it was a moderator who ended this stream: true once for each, for whoever tells its person. */
+    public synchronized boolean takeStopped(String code, String kind) {
+        return toldStopped.remove(keyOf(code, kind));
+    }
+
+    private static String keyOf(String code, String kind) {
+        return code + ":" + kind;
+    }
+
     /** Ends every stream of the people this says are out. */
     public synchronized void endOf(Predicate<String> out) {
         streams.removeIf(s -> out.test(s.code()));
@@ -176,5 +218,7 @@ public class Streams {
     /** Ends every stream. Only for tests, which share one list across a Spring context. */
     synchronized void clear() {
         streams.clear();
+        stoppedTracks.clear();
+        toldStopped.clear();
     }
 }

@@ -31,8 +31,6 @@ public class LiveKitTokens {
      */
     static final List<String> PUBLISH_SOURCES = List.of("screen_share", "screen_share_audio", "camera", "microphone");
 
-    private static final String MICROPHONE = "microphone";
-
     private final LiveKitProperties properties;
     private final Clock clock;
 
@@ -50,18 +48,18 @@ public class LiveKitTokens {
      * @param name     what other people see
      */
     public String create(String identity, String name) {
-        return create(identity, name, properties.room(), properties.tokenTtl(), true);
+        return create(identity, name, properties.room(), properties.tokenTtl(), MaySend.EVERYTHING);
     }
 
-    /** The same, for another room, and to connect within {@code ttl}; a microphone only if they {@code maySpeak}. */
-    public String create(String identity, String name, String room, Duration ttl, boolean maySpeak) {
+    /** The same, for another room, to connect within {@code ttl}, and to send only what they {@code may}. */
+    public String create(String identity, String name, String room, Duration ttl, MaySend may) {
 
         Map<String, Object> video = Map.of(
                 "room", room,
                 "roomJoin", true,
                 "canSubscribe", true,
-                "canPublish", true,
-                "canPublishSources", sources(maySpeak),
+                "canPublish", may.anything(),
+                "canPublishSources", may.sources(),
                 "canPublishData", false,
                 "canUpdateOwnMetadata", false);
 
@@ -72,17 +70,13 @@ public class LiveKitTokens {
      * What {@link #create} lets someone do, as LiveKit's API takes it for someone already connected. It
      * replaces everything they had, so it says all of it.
      */
-    static Map<String, Object> permission(boolean maySpeak) {
+    static Map<String, Object> permission(MaySend may) {
         return Map.of(
                 "canSubscribe", true,
-                "canPublish", true,
-                "canPublishSources", sources(maySpeak).stream().map(source -> source.toUpperCase(Locale.ROOT)).toList(),
+                "canPublish", may.anything(),
+                "canPublishSources", may.sources().stream().map(source -> source.toUpperCase(Locale.ROOT)).toList(),
                 "canPublishData", false,
                 "canUpdateMetadata", false);
-    }
-
-    private static List<String> sources(boolean maySpeak) {
-        return PUBLISH_SOURCES.stream().filter(source -> maySpeak || !source.equals(MICROPHONE)).toList();
     }
 
     /** For the API's own calls about one room: who is in it and what they may send, or closing it. */

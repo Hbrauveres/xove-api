@@ -10,6 +10,7 @@ import dev.hbrauveres.xove.inside.InsideController;
 import dev.hbrauveres.xove.inside.StillsController;
 import dev.hbrauveres.xove.profile.TestImages;
 import dev.hbrauveres.xove.user.User;
+import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -57,6 +58,18 @@ class RoomsAccessTest {
                 new Address("DELETE /{room}/members/{person}", null, 200, 403, 403),
                 new Address("POST /{room}/owner", "{\"code\":\"{person}\"}", 200, 403, 403),
                 new Address("POST /{room}/leave", null, 409, 204, 204),
+                // On a member (workspace #104).
+                new Address("POST /{room}/members/{person}/disconnect", null, 204, 204, 403),
+                new Address("PUT /{room}/members/{person}/time-out", "{\"until\":\"{soon}\"}", 204, 204, 403),
+                new Address("DELETE /{room}/members/{person}/time-out", null, 204, 204, 403),
+                new Address("PUT /{room}/bans/{person}", "{}", 204, 204, 403),
+                new Address("DELETE /{room}/bans/{person}", null, 204, 204, 403),
+                new Address("GET /{room}/bans", null, 200, 200, 403),
+                // On a member who isn't in it now (workspace #381).
+                new Address("POST /{room}/members/{person}/microphone/off", null, 409, 409, 403),
+                new Address("POST /{room}/members/{person}/streams/screen/mute", null, 409, 409, 403),
+                new Address("POST /{room}/streams/stop", "{\"streams\":[{\"code\":\"{person}\"}]}", 200, 200, 403),
+                new Address("POST /{room}/disconnect", "{\"codes\":[\"{person}\"]}", 200, 200, 403),
                 // Being in it (workspace spec 0448): the same for every role. Nobody went in here, but into a seat.
                 new Address("POST /{room}/enter", null, 200, 200, 200),
                 new Address("POST /{room}/exit", null, 204, 204, 204),
@@ -69,6 +82,9 @@ class RoomsAccessTest {
                 new Address("GET /{room}/streams/{kind}/still", null, 404, 404, 404),
                 new Address(STILL, null, 409, 409, 409),
                 new Address("POST /{room}/messages", "{\"text\":\"oi\"}", 409, 409, 409),
+                new Address("PUT /{room}/messages/{message}/reactions", "{\"emoji\":\"👍\",\"on\":true}", 409, 409, 409),
+                new Address("DELETE /{room}/messages/{message}", null, 409, 409, 409),
+                new Address("PUT /{room}/typing", "{\"on\":true}", 409, 409, 409),
                 new Address("GET /{room}/outside", null, 200, 200, 200),
                 new Address("PUT /{room}/watching", "{}", 409, 409, 409));
     }
@@ -147,7 +163,8 @@ class RoomsAccessTest {
     @Test
     void everyAddressIsHere() {
         TreeSet<String> inCode = addresses.getHandlerMethods().entrySet().stream()
-                .filter(e -> Set.of(RoomsController.class, InsideController.class, StillsController.class, ChatController.class).contains(e.getValue().getBeanType()))
+                .filter(e -> Set.of(RoomsController.class, InsideController.class, StillsController.class, ChatController.class,
+                        ModerationController.class).contains(e.getValue().getBeanType()))
                 .flatMap(e -> e.getKey().getPatternValues().stream()
                         .map(path -> e.getKey().getMethodsCondition().getMethods().iterator().next() + " "
                                 + path.substring("/api/rooms".length())))
@@ -186,6 +203,8 @@ class RoomsAccessTest {
     }
 
     private static String filled(String text, Setting s) {
-        return text == null ? null : text.replace("{room}", s.room).replace("{person}", s.person.getCode()).replace("{kind}", "screen");
+        return text == null ? null : text.replace("{room}", s.room).replace("{person}", s.person.getCode()).replace("{kind}", "screen")
+                .replace("{soon}", Instant.now().plusSeconds(3600).toString())
+                .replace("{message}", "N0MSG001");
     }
 }

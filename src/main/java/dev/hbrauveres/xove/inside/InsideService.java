@@ -3,6 +3,7 @@ package dev.hbrauveres.xove.inside;
 import dev.hbrauveres.xove.livekit.LiveKitAccess;
 import dev.hbrauveres.xove.livekit.VideoRooms;
 import dev.hbrauveres.xove.rooms.RoomService;
+import dev.hbrauveres.xove.rooms.Sanctions;
 import dev.hbrauveres.xove.stream.InsideRoom;
 import dev.hbrauveres.xove.stream.OutsideView;
 import dev.hbrauveres.xove.user.PeopleDirectory;
@@ -19,8 +20,11 @@ class InsideService {
     private final LiveRooms live;
     private final PeopleDirectory people;
     private final VideoRooms video;
+    private final Sanctions sanctions;
 
-    InsideService(RoomService rooms, LiveRooms live, PeopleDirectory people, VideoRooms video) {
+    InsideService(RoomService rooms, LiveRooms live, PeopleDirectory people, VideoRooms video,
+                  Sanctions sanctions) {
+        this.sanctions = sanctions;
         this.rooms = rooms;
         this.live = live;
         this.people = people;
@@ -67,6 +71,29 @@ class InsideService {
         return room;
     }
 
+    /**
+     * Refuses who is timed out in this room: asked before whatever they'd send to it, written or shared.
+     *
+     * @throws TimedOutException with until when, and why
+     */
+    void mustNotBeTimedOut(User me, String room) {
+        sanctions.timeOut(room, me.getCode()).ifPresent(timeOut -> {
+            throw new TimedOutException(timeOut);
+        });
+    }
+
+    /** What goes on in a room I'm in, for someone who may share there. */
+    InsideRoom toShareIn(User me, String code) {
+        InsideRoom room = insideOf(me, code);
+        mustNotBeTimedOut(me, rooms.mustBeIn(me, code));
+        return room;
+    }
+
+    /** Whether my role lets me act on someone of this room. */
+    boolean mayActOn(User me, String room, String person) {
+        return rooms.mayActOn(me, room, person);
+    }
+
     /** What goes on in a room I'm a member of and that I went into. */
     InsideRoom insideOf(User me, String code) {
         return live.find(rooms.mustBeIn(me, code)).orElseThrow(InsideService::noSeat);
@@ -77,15 +104,23 @@ class InsideService {
         if (!video.isConfigured()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Video isn't set up on this server yet.");
         }
-        return video.pass(room, me.getCode(), me.getName(), live.maySpeak(room, me.getCode()));
+        return video.pass(room, me.getCode(), me.getName(), live.maySend(room, me.getCode()));
     }
 
     /** After my screen or camera started there. */
     void startedSharing(User me, String code) {
-        live.startedSharing(rooms.mustBeIn(me, code), me.getCode());
+        String room = rooms.mustBeIn(me, code);
+        try {
+            // Again: a time-out saved since it was asked may have ended their streams just before this one started.
+            mustNotBeTimedOut(me, room);
+        } catch (TimedOutException timedOut) {
+            live.timedOut(room, me.getCode());
+            throw timedOut;
+        }
+        live.startedSharing(room, me.getCode());
     }
 
-    private static ResponseStatusException noSeat() {
+    static ResponseStatusException noSeat() {
         return new ResponseStatusException(HttpStatus.CONFLICT, "Enter the room first.");
     }
 }

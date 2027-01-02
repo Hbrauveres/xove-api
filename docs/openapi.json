@@ -588,6 +588,54 @@
         "tags" : [ "coming-in-controller" ]
       }
     },
+    "/api/earlier" : {
+      "get" : {
+        "description" : "Members. 30 at a time, of the last 14 days, and of each room only since I came into it. Ask again when earlier.changed or members.changed comes.",
+        "operationId" : "earlier",
+        "parameters" : [ {
+          "description" : "The next of the page before; left out, the first page",
+          "in" : "query",
+          "name" : "before",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EarlierView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "before isn't written as next was"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Not allowed: problem details for a member call from a non-member; Spring's error body for an admin call"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Who was live and who joined lately in my rooms, the newest first",
+        "tags" : [ "earlier-controller" ]
+      }
+    },
     "/api/events" : {
       "get" : {
         "description" : "Signed in. The contract: docs/events.md.",
@@ -1180,6 +1228,116 @@
           "session" : [ ]
         } ],
         "summary" : "My profile, with the renames I have left",
+        "tags" : [ "profile-controller" ]
+      },
+      "patch" : {
+        "description" : "Members. What's left out of profile stays as it is; an empty about or list of accounts removes it. picture and banner are each a new file (the part of the same name, PNG or JPEG, up to 5 MB) with its crop, one of my originals with its crop, or remove. bannerLook counts after banner. Refused, field says where: name, about, accounts, picture, banner or bannerLook.",
+        "operationId" : "saveAll",
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "type" : "object",
+                "properties" : {
+                  "banner" : {
+                    "type" : "string",
+                    "format" : "binary"
+                  },
+                  "picture" : {
+                    "type" : "string",
+                    "format" : "binary"
+                  },
+                  "profile" : {
+                    "$ref" : "#/components/schemas/ProfileChange"
+                  }
+                },
+                "required" : [ "profile" ]
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MyProfileView"
+                }
+              }
+            },
+            "description" : "All of it is saved"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "A crop, a banner's look, or a picture or banner sent in more than one way"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not one of my originals"
+          },
+          "413" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "A file over 5 MB, or too large in pixels"
+          },
+          "415" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a PNG or JPEG image"
+          },
+          "422" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "A rule broken; the detail says which"
+          },
+          "429" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "A 4th rename within 30 minutes; retryAt says when"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Save everything that changed in my profile at once, or nothing",
         "tags" : [ "profile-controller" ]
       },
       "put" : {
@@ -1944,6 +2102,56 @@
         "tags" : [ "comment-controller" ]
       }
     },
+    "/api/people/{code}/rooms" : {
+      "get" : {
+        "description" : "Members. Only rooms I'm in too, in the order of my own; with my own code, all of mine. Nothing says whether they have others.",
+        "operationId" : "shared",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "code",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/SharedRoom"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Not allowed: problem details for a member call from a non-member; Spring's error body for an admin call"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "No one has this code"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "The rooms I share with someone, with their role in each",
+        "tags" : [ "shared-rooms-controller" ]
+      }
+    },
     "/api/people/{code}/{kind}" : {
       "get" : {
         "description" : "Members. Cached for good: a new image has a new address.",
@@ -2589,6 +2797,246 @@
         } ],
         "summary" : "Turn someone away: they can ask again after a day",
         "tags" : [ "room-invites-controller" ]
+      }
+    },
+    "/api/rooms/{room}/bans" : {
+      "get" : {
+        "description" : "Its owner and moderators.",
+        "operationId" : "bans",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SanctionsView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SanctionsView"
+                }
+              }
+            },
+            "description" : "My role doesn't allow it"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Who is banned from a room, and which of its members are timed out, the newest first",
+        "tags" : [ "moderation-controller" ]
+      }
+    },
+    "/api/rooms/{room}/bans/{person}" : {
+      "delete" : {
+        "description" : "Its owner and moderators. They aren't a member again by it.",
+        "operationId" : "unban",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "person",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Not banned"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "My role doesn't allow it"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Unban someone: they may come in again, as anyone; not being banned is fine",
+        "tags" : [ "moderation-controller" ]
+      },
+      "put" : {
+        "description" : "Its owner anyone, its moderators its members. Someone banned already stays as they are.",
+        "operationId" : "ban",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "person",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/NewBan"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "Banned"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "My role doesn't allow it on them, or that's me"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine, or they aren't a member of it"
+          },
+          "422" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "A reason that can't be; the detail says why"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Ban someone: out of the room and its members, and no way back in until unbanned",
+        "tags" : [ "moderation-controller" ]
+      }
+    },
+    "/api/rooms/{room}/disconnect" : {
+      "post" : {
+        "description" : "The same people may. Each is checked alone: whom I can't put out, me too, is in refused, and the rest are out. Who had just left is in neither.",
+        "operationId" : "disconnectSeveral",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/People"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Disconnected"
+                }
+              }
+            },
+            "description" : "Who is out now, and whom I can't put out"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Disconnected"
+                }
+              }
+            },
+            "description" : "My role doesn't allow it on anyone"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          },
+          "422" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not 1 to 20 people"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Put several people out of a room now, as one by one",
+        "tags" : [ "moderation-controller" ]
       }
     },
     "/api/rooms/{room}/enter" : {
@@ -3242,9 +3690,282 @@
         "tags" : [ "rooms-controller" ]
       }
     },
+    "/api/rooms/{room}/members/{person}/disconnect" : {
+      "post" : {
+        "description" : "Its owner anyone, its moderators its members, an admin of Xovê who is a member of it anyone. They're still a member and may come back. Not being in it is fine.",
+        "operationId" : "disconnect",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "person",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Out"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "My role doesn't allow it on them, or that's me"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine, or they aren't a member of it"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Put someone out of a room now: their seat or place, and their streams",
+        "tags" : [ "moderation-controller" ]
+      }
+    },
+    "/api/rooms/{room}/members/{person}/microphone/off" : {
+      "post" : {
+        "description" : "Its owner anyone's, its moderators its members'. Off already is fine.",
+        "operationId" : "turnOffMicrophone",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "person",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Off"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "My role doesn't allow it on them, or that's me"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine, or they aren't a member of it"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "They have no seat in it now"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Turn off someone's microphone; they may turn it on again",
+        "tags" : [ "moderation-controller" ]
+      }
+    },
+    "/api/rooms/{room}/members/{person}/streams/screen/mute" : {
+      "post" : {
+        "description" : "Its owner anyone's, its moderators its members'. No sound, or no screen, is fine.",
+        "operationId" : "muteScreen",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "person",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Without sound"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "My role doesn't allow it on them, or that's me"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine, or they aren't a member of it"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "They have no seat in it now"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Turn off the sound of someone's screen; they may turn it on again",
+        "tags" : [ "moderation-controller" ]
+      }
+    },
+    "/api/rooms/{room}/members/{person}/time-out" : {
+      "delete" : {
+        "description" : "Its owner anyone's, its moderators its members'.",
+        "operationId" : "endTimeOut",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "person",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Ended"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "My role doesn't allow it on them, or that's me"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine, or they aren't a member of it"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "End someone's time-out now; none there is fine",
+        "tags" : [ "moderation-controller" ]
+      },
+      "put" : {
+        "description" : "Its owner anyone, its moderators its members. It counts at once, and replaces one already there.",
+        "operationId" : "timeOut",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "person",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/NewTimeOut"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "Timed out"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "My role doesn't allow it on them, or that's me"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine, or they aren't a member of it"
+          },
+          "422" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "A time or a reason that can't be; the detail says which"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Time someone out: they stay in the room, and can't write, speak or share until then",
+        "tags" : [ "moderation-controller" ]
+      }
+    },
     "/api/rooms/{room}/messages" : {
       "post" : {
-        "description" : "With a seat in it. Whoever has a seat there now, me too, gets it as message.sent (GET /api/events?for=app). It's kept nowhere. 5 in 5 seconds for each person.",
+        "description" : "With a seat in it. Whoever has a seat there now, me too, gets it as message.sent (GET /api/events?for=app). No app can read it later. 5 in 5 seconds for each person.",
         "operationId" : "say",
         "parameters" : [ {
           "in" : "path",
@@ -3289,7 +4010,14 @@
             "description" : "Not signed in (no body)"
           },
           "403" : {
-            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Receipt"
+                }
+              }
+            },
+            "description" : "I'm timed out in it: until says when it ends, and reason why"
           },
           "404" : {
             "content" : {
@@ -3319,7 +4047,7 @@
                 }
               }
             },
-            "description" : "A rule broken; the detail says which"
+            "description" : "A rule broken, or what it answers is gone; the detail says which"
           },
           "429" : {
             "content" : {
@@ -3336,6 +4064,160 @@
           "session" : [ ]
         } ],
         "summary" : "Write to everyone in a room",
+        "tags" : [ "chat-controller" ]
+      }
+    },
+    "/api/rooms/{room}/messages/{message}" : {
+      "delete" : {
+        "description" : "With a seat in its room: mine; anyone's for its owner; a Member's for a Moderator. Everyone there is told with message.deleted.",
+        "operationId" : "deleteMessage",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "message",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Deleted, or already so"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or my role doesn't allow it"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine, or a message no longer known"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "No seat in it"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Delete a message",
+        "tags" : [ "chat-controller" ]
+      }
+    },
+    "/api/rooms/{room}/messages/{message}/reactions" : {
+      "put" : {
+        "description" : "With a seat in its room. Everyone there gets all its reactions as message.reacted. Up to 20 different ones on a message. 20 times in 10 seconds for each person.",
+        "operationId" : "react",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "message",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MyReaction"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "Done, or already so"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "It doesn't say whether to add it or take it away"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "I'm timed out in it: until says when it ends, and reason why"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine, or a message that's deleted or no longer known"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "No seat in it"
+          },
+          "422" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not one emoji, or too many different ones; the detail says which"
+          },
+          "429" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Too many at once: Retry-After and retryAt say when again"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Add or take away my reaction to a message",
         "tags" : [ "chat-controller" ]
       }
     },
@@ -3715,7 +4597,14 @@
             "description" : "Not signed in (no body)"
           },
           "403" : {
-            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StreamsView"
+                }
+              }
+            },
+            "description" : "I'm timed out in it: until says when it ends, and reason why"
           },
           "404" : {
             "content" : {
@@ -3735,7 +4624,7 @@
                 }
               }
             },
-            "description" : "Every stream place is taken (reason: full), or no seat"
+            "description" : "Every stream place is taken (reason: full), a moderator stopped this very track (reason: stopped), or no seat"
           }
         },
         "security" : [ {
@@ -3743,6 +4632,80 @@
         } ],
         "summary" : "Start my screen or camera in a room",
         "tags" : [ "inside-controller" ]
+      }
+    },
+    "/api/rooms/{room}/streams/stop" : {
+      "post" : {
+        "description" : "Its owner anyone's, its moderators its members', an admin of Xovê who is a member of it anyone's. Each is checked alone: whose I can't stop, mine too, is in refused. What had just ended is in neither.",
+        "operationId" : "stopStreams",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Chosen"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Stopped"
+                }
+              }
+            },
+            "description" : "What ended, and whose I can't stop"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Stopped"
+                }
+              }
+            },
+            "description" : "My role doesn't allow it on anyone"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          },
+          "422" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not 1 to 20, or an unknown kind"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Stop people's streams now; they may share again",
+        "tags" : [ "moderation-controller" ]
       }
     },
     "/api/rooms/{room}/streams/{kind}/cover" : {
@@ -4191,9 +5154,89 @@
         "tags" : [ "inside-controller" ]
       }
     },
+    "/api/rooms/{room}/typing" : {
+      "put" : {
+        "description" : "With a seat in it. Everyone else there is told with person.typing, each time. Sending a message needs no false after it. 10 times in 10 seconds for each person.",
+        "operationId" : "typing",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Typing"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "Done"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "It doesn't say which"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "I'm timed out in it: until says when it ends, and reason why"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "No seat in it"
+          },
+          "429" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Too many at once: Retry-After and retryAt say when again"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Say that I'm writing in a room, or stopped",
+        "tags" : [ "chat-controller" ]
+      }
+    },
     "/api/rooms/{room}/video" : {
       "post" : {
-        "description" : "With a seat in it. It allows a microphone only if I may speak now.",
+        "description" : "With a seat in it. It allows a microphone only if I may speak now, and nothing of mine while I'm timed out.",
         "operationId" : "video",
         "parameters" : [ {
           "in" : "path",
@@ -4647,6 +5690,30 @@
           }
         }
       },
+      "BanView" : {
+        "type" : "object",
+        "properties" : {
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "by" : {
+            "$ref" : "#/components/schemas/By"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "picture" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          }
+        }
+      },
       "BannerColour" : {
         "type" : "object",
         "properties" : {
@@ -4692,6 +5759,29 @@
           },
           "shows" : {
             "type" : "string"
+          }
+        }
+      },
+      "By" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Chosen" : {
+        "type" : "object",
+        "properties" : {
+          "streams" : {
+            "type" : "array",
+            "description" : "1 to 20: each a person's code, and screen or camera; without a kind, both",
+            "items" : {
+              "$ref" : "#/components/schemas/Which"
+            }
           }
         }
       },
@@ -4778,6 +5868,23 @@
           }
         }
       },
+      "Disconnected" : {
+        "type" : "object",
+        "properties" : {
+          "disconnected" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "refused" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
       "Door" : {
         "type" : "object",
         "properties" : {
@@ -4799,6 +5906,20 @@
           }
         }
       },
+      "EarlierView" : {
+        "type" : "object",
+        "properties" : {
+          "entries" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Entry"
+            }
+          },
+          "next" : {
+            "type" : "string"
+          }
+        }
+      },
       "EnterRequest" : {
         "type" : "object",
         "properties" : {
@@ -4814,6 +5935,36 @@
           "participantSid" : {
             "type" : "string",
             "description" : "From an app already in the room's video: confirms its seat after an API restart"
+          }
+        }
+      },
+      "Entry" : {
+        "type" : "object",
+        "properties" : {
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "from" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "When they went live; null for joined"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "picture" : {
+            "type" : "string"
+          },
+          "room" : {
+            "type" : "string"
+          },
+          "what" : {
+            "type" : "string",
+            "enum" : [ "live", "joined" ]
           }
         }
       },
@@ -4865,6 +6016,20 @@
         "properties" : {
           "name" : {
             "type" : "string"
+          }
+        }
+      },
+      "Image" : {
+        "type" : "object",
+        "properties" : {
+          "crop" : {
+            "$ref" : "#/components/schemas/ImageCrop"
+          },
+          "original" : {
+            "type" : "string"
+          },
+          "remove" : {
+            "type" : "boolean"
           }
         }
       },
@@ -5089,6 +6254,19 @@
           }
         }
       },
+      "MyReaction" : {
+        "type" : "object",
+        "properties" : {
+          "emoji" : {
+            "type" : "string",
+            "description" : "Exactly one emoji"
+          },
+          "on" : {
+            "type" : "boolean",
+            "description" : "true adds it, false takes it away"
+          }
+        }
+      },
       "NewAccessRequest" : {
         "type" : "object",
         "properties" : {
@@ -5100,6 +6278,19 @@
             "type" : "string",
             "description" : "Optional, for the admins",
             "maxLength" : 500
+          }
+        }
+      },
+      "NewBan" : {
+        "type" : "object",
+        "properties" : {
+          "messages" : {
+            "type" : "boolean",
+            "description" : "Also delete what they wrote in the chat, as far back as the API remembers"
+          },
+          "reason" : {
+            "type" : "string",
+            "description" : "Optional, up to 200 characters: shown to them"
           }
         }
       },
@@ -5135,6 +6326,10 @@
       "NewMessage" : {
         "type" : "object",
         "properties" : {
+          "answers" : {
+            "type" : "string",
+            "description" : "Optional: the code of the message this one answers"
+          },
           "mark" : {
             "type" : "string",
             "description" : "Optional: my app's own random word for this message, 8 to 43 letters, digits, - or _. My apps get it back with the message; sent again within a minute, it's the same message"
@@ -5153,6 +6348,20 @@
           },
           "name" : {
             "type" : "string"
+          }
+        }
+      },
+      "NewTimeOut" : {
+        "type" : "object",
+        "properties" : {
+          "reason" : {
+            "type" : "string",
+            "description" : "Optional, up to 200 characters: shown to them"
+          },
+          "until" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "From 1 minute to 1 year ahead"
           }
         }
       },
@@ -5190,6 +6399,18 @@
           "waiting" : {
             "type" : "integer",
             "format" : "int32"
+          }
+        }
+      },
+      "People" : {
+        "type" : "object",
+        "properties" : {
+          "codes" : {
+            "type" : "array",
+            "description" : "1 to 20 people's codes",
+            "items" : {
+              "type" : "string"
+            }
           }
         }
       },
@@ -5266,6 +6487,32 @@
           }
         }
       },
+      "ProfileChange" : {
+        "type" : "object",
+        "properties" : {
+          "about" : {
+            "type" : "string"
+          },
+          "accounts" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AccountView"
+            }
+          },
+          "banner" : {
+            "$ref" : "#/components/schemas/Image"
+          },
+          "bannerLook" : {
+            "$ref" : "#/components/schemas/BannerLook"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "picture" : {
+            "$ref" : "#/components/schemas/Image"
+          }
+        }
+      },
       "ProfileUpdate" : {
         "type" : "object",
         "properties" : {
@@ -5294,6 +6541,9 @@
             "items" : {
               "$ref" : "#/components/schemas/AccountView"
             }
+          },
+          "admin" : {
+            "type" : "boolean"
           },
           "banner" : {
             "type" : "string"
@@ -5426,6 +6676,9 @@
       "RoomView" : {
         "type" : "object",
         "properties" : {
+          "admin" : {
+            "type" : "boolean"
+          },
           "asking" : {
             "type" : "boolean"
           },
@@ -5471,9 +6724,29 @@
               "$ref" : "#/components/schemas/Share"
             }
           },
+          "timeOut" : {
+            "$ref" : "#/components/schemas/TimeOut"
+          },
           "voice" : {
             "type" : "string",
             "enum" : [ "everyone", "streams", "nobody" ]
+          }
+        }
+      },
+      "SanctionsView" : {
+        "type" : "object",
+        "properties" : {
+          "bans" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BanView"
+            }
+          },
+          "timeOuts" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TimeOutView"
+            }
           }
         }
       },
@@ -5538,6 +6811,24 @@
           }
         }
       },
+      "SharedRoom" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "picture" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "OWNER", "MODERATOR", "MEMBER" ]
+          }
+        }
+      },
       "SseEmitter" : {
         "type" : "object",
         "properties" : {
@@ -5574,6 +6865,23 @@
           }
         },
         "required" : [ "kind", "participantSid", "trackSid" ]
+      },
+      "Stopped" : {
+        "type" : "object",
+        "properties" : {
+          "refused" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "stopped" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Share"
+            }
+          }
+        }
       },
       "StreamSettings" : {
         "type" : "object",
@@ -5627,6 +6935,55 @@
           }
         }
       },
+      "TimeOut" : {
+        "type" : "object",
+        "properties" : {
+          "reason" : {
+            "type" : "string"
+          },
+          "until" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "TimeOutView" : {
+        "type" : "object",
+        "properties" : {
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "by" : {
+            "$ref" : "#/components/schemas/By"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "picture" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "until" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "Typing" : {
+        "type" : "object",
+        "properties" : {
+          "on" : {
+            "type" : "boolean",
+            "description" : "true while I write, again every few seconds; false when I stop without sending"
+          }
+        }
+      },
       "WatchRequest" : {
         "type" : "object",
         "properties" : {
@@ -5653,6 +7010,17 @@
             "type" : "boolean"
           },
           "sharerCode" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Which" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "kind" : {
             "type" : "string"
           }
         }

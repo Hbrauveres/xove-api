@@ -1,10 +1,14 @@
 package dev.hbrauveres.xove.livekit;
 
+import static dev.hbrauveres.xove.livekit.MaySend.EVERYTHING;
+import static dev.hbrauveres.xove.livekit.MaySend.NOTHING;
+import static dev.hbrauveres.xove.livekit.MaySend.NO_MICROPHONE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpServer;
+import dev.hbrauveres.xove.stream.StreamKind;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -15,9 +19,12 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** What the API asks of LiveKit, against a small server that answers as told (workspace spec 0448). */
@@ -33,6 +40,8 @@ class VideoRoomsTest {
     volatile int answer = 200;
     /** Closed, the server doesn't answer. */
     volatile CountDownLatch hold = new CountDownLatch(0);
+    /** What GetParticipant answers. */
+    volatile String participant = "{}";
     HttpServer server;
     VideoRooms video;
 
@@ -45,7 +54,12 @@ class VideoRoomsTest {
             answer = 200;
             waitFor(hold);
             calls.add(new Call(exchange.getRequestURI().getPath(), body, exchange.getRequestHeaders().getFirst("Authorization")));
-            exchange.sendResponseHeaders(now, -1);
+            if (now == 200 && exchange.getRequestURI().getPath().endsWith("GetParticipant")) {
+                exchange.sendResponseHeaders(200, 0);
+                exchange.getResponseBody().write(participant.getBytes(StandardCharsets.UTF_8));
+            } else {
+                exchange.sendResponseHeaders(now, -1);
+            }
             exchange.close();
         });
         server.start();
@@ -116,8 +130,9 @@ class VideoRoomsTest {
 
     @Test
     void saysWhatSomeoneMaySend() {
-        video.permitNow(ROOM, ANA, () -> true);
-        video.permitNow(ROOM, ANA, () -> false);
+        video.permitNow(ROOM, ANA, () -> EVERYTHING);
+        video.permitNow(ROOM, ANA, () -> NO_MICROPHONE);
+        video.permitNow(ROOM, ANA, () -> NOTHING);
 
         assertThat(calls).extracting(Call::path).containsOnly("/twirp/livekit.RoomService/UpdateParticipant");
         assertThat(calls).extracting(call -> JsonMapper.shared().readTree(call.body())).containsExactly(
@@ -128,18 +143,22 @@ class VideoRoomsTest {
                 JsonMapper.shared().readTree("""
                         {"room":"test-S0FA0001","identity":"ANA00001","permission":{"canSubscribe":true,
                          "canPublish":true,"canPublishData":false,"canUpdateMetadata":false,
-                         "canPublishSources":["SCREEN_SHARE","SCREEN_SHARE_AUDIO","CAMERA"]}}"""));
+                         "canPublishSources":["SCREEN_SHARE","SCREEN_SHARE_AUDIO","CAMERA"]}}"""),
+                JsonMapper.shared().readTree("""
+                        {"room":"test-S0FA0001","identity":"ANA00001","permission":{"canSubscribe":true,
+                         "canPublish":false,"canPublishData":false,"canUpdateMetadata":false,
+                         "canPublishSources":[]}}"""));
     }
 
     /** Whatever the order of the changes, what LiveKit hears last is how things are; and not once for each. */
     @Test
     void manyChangesWhileLiveKitIsBusyAreToldOnceAsTheyAreInTheEnd() {
-        AtomicBoolean maySpeak = new AtomicBoolean(true);
+        AtomicReference<MaySend> may = new AtomicReference<>(EVERYTHING);
         hold = new CountDownLatch(1);
         video.close(ROOM);
         for (int i = 0; i < 20; i++) {
-            maySpeak.set(i % 2 == 0);
-            video.permit(ROOM, ANA, maySpeak::get);
+            may.set(i % 2 == 0 ? EVERYTHING : NO_MICROPHONE);
+            video.permit(ROOM, ANA, may::get);
         }
         hold.countDown();
         video.close(ROOM);
@@ -151,9 +170,9 @@ class VideoRoomsTest {
 
     @Test
     void aFailureSaysAgainHowThingsAreByThen() {
-        AtomicBoolean maySpeak = new AtomicBoolean(true);
+        AtomicReference<MaySend> may = new AtomicReference<>(EVERYTHING);
         answer = 500;
-        video.permit(ROOM, ANA, () -> maySpeak.getAndSet(false));
+        video.permit(ROOM, ANA, () -> may.getAndSet(NO_MICROPHONE));
 
         await().until(() -> calls.size() == 2);
         assertThat(calls.getFirst().body()).contains("MICROPHONE");
@@ -167,7 +186,7 @@ class VideoRoomsTest {
             if (!asked.getAndSet(true)) {
                 throw new IllegalStateException("the database is away");
             }
-            return false;
+            return NO_MICROPHONE;
         });
 
         await().until(() -> calls.size() == 1);
@@ -178,11 +197,109 @@ class VideoRoomsTest {
     void aLiveKitThatDoesntAnswerIsWaitedForOnlySoLong() {
         hold = new CountDownLatch(1);
 
-        video.permitNow(ROOM, ANA, () -> true);
+        video.permitNow(ROOM, ANA, () -> EVERYTHING);
 
         assertThat(calls).as("came back before LiveKit answered").isEmpty();
         hold.countDown();
         await().until(() -> !calls.isEmpty());
+    }
+
+    /** LiveKit ends what someone may no longer send; then they may again, and nothing starts by itself. */
+    @Test
+    void cutsOnlyTheseStreamsAndThenGivesBackTheRightToSend() {
+        video.cut(ROOM, ANA, List.of(StreamKind.SCREEN), () -> EVERYTHING);
+
+        await().until(() -> calls.size() == 2);
+        assertThat(sourcesOf(calls.getFirst())).containsExactly("CAMERA", "MICROPHONE");
+        assertThat(sourcesOf(calls.getLast())).containsExactly("SCREEN_SHARE", "SCREEN_SHARE_AUDIO", "CAMERA", "MICROPHONE");
+    }
+
+    @Test
+    void someoneCutWhileAnotherChangeWaitsIsntLeftWithoutTheRight() {
+        hold = new CountDownLatch(1);
+        video.close(ROOM);
+        video.permit(ROOM, ANA, () -> EVERYTHING);
+        video.cut(ROOM, ANA, List.of(StreamKind.CAMERA), () -> EVERYTHING);
+        hold.countDown();
+
+        await().until(() -> calls.size() == 4);
+        assertThat(sourcesOf(calls.get(2))).doesNotContain("CAMERA");
+        assertThat(sourcesOf(calls.get(3))).contains("CAMERA");
+    }
+
+    @Test
+    void whoMaySendNothingElseIsToldSoWhenCut() {
+        video.cut(ROOM, ANA, List.of(StreamKind.SCREEN, StreamKind.CAMERA), () -> NO_MICROPHONE);
+
+        await().until(() -> calls.size() == 2);
+        // LiveKit takes an empty list for everything.
+        assertThat(JsonMapper.shared().readTree(calls.getFirst().body()).get("permission").get("canPublish").asBoolean()).isFalse();
+    }
+
+    @Test
+    void turnsOffOnlyAMicrophoneThatIsOnAndNeverTurnsAnythingOn() {
+        participant = """
+                {"tracks":[{"sid":"TR_1","source":"SCREEN_SHARE_AUDIO","muted":false},{"sid":"TR_2","source":"MICROPHONE","muted":true},
+                 {"sid":"TR_3","source":"MICROPHONE","muted":false}]}""";
+        AtomicInteger told = new AtomicInteger();
+
+        video.muteMicrophone(ROOM, ANA, told::incrementAndGet);
+
+        await().until(() -> told.get() == 1);
+        assertThat(calls).extracting(Call::path).containsExactly("/twirp/livekit.RoomService/GetParticipant",
+                "/twirp/livekit.RoomService/MutePublishedTrack");
+        assertThat(JsonMapper.shared().readTree(calls.getLast().body())).isEqualTo(JsonMapper.shared().readTree("""
+                {"room":"test-S0FA0001","identity":"ANA00001","track_sid":"TR_3","muted":true}"""));
+    }
+
+    @Test
+    void turnsOffTheSoundOfAScreenAndNothingElse() {
+        participant = """
+                {"tracks":[{"sid":"TR_1","source":"SCREEN_SHARE_AUDIO"},{"sid":"TR_2","source":"MICROPHONE"},
+                 {"sid":"TR_3","source":"SCREEN_SHARE"}]}""";
+        AtomicInteger told = new AtomicInteger();
+
+        video.muteScreen(ROOM, ANA, told::incrementAndGet);
+
+        await().until(() -> told.get() == 1);
+        assertThat(calls).hasSize(2);
+        assertThat(calls.getLast().body()).contains("TR_1");
+    }
+
+    @Test
+    void whoHasNothingOnIsAskedForNothingAndHearsNothing() {
+        participant = "{\"tracks\":[{\"sid\":\"TR_2\",\"source\":\"MICROPHONE\",\"muted\":true}]}";
+        AtomicInteger told = new AtomicInteger();
+
+        video.muteMicrophone(ROOM, ANA, told::incrementAndGet);
+        answer = 200;
+        video.close(ROOM);
+        await().until(() -> calls.size() == 2);
+        // Not in the video at all.
+        answer = 404;
+        video.muteMicrophone(ROOM, ANA, told::incrementAndGet);
+        video.close(ROOM);
+
+        await().until(() -> calls.size() == 4);
+        assertThat(calls).extracting(Call::path).noneMatch(path -> path.endsWith("MutePublishedTrack"));
+        assertThat(told).hasValue(0);
+    }
+
+    @Test
+    void aMicrophoneLiveKitDidntTurnOffIsTriedAgain() {
+        participant = "{\"tracks\":[{\"sid\":\"TR_3\",\"source\":\"MICROPHONE\"}]}";
+        answer = 500;
+        AtomicInteger told = new AtomicInteger();
+
+        video.muteMicrophone(ROOM, ANA, told::incrementAndGet);
+
+        await().until(() -> told.get() == 1);
+        assertThat(calls).hasSize(3);
+    }
+
+    private static List<String> sourcesOf(Call call) {
+        return JsonMapper.shared().readTree(call.body()).get("permission").get("canPublishSources").valueStream()
+                .map(JsonNode::asString).toList();
     }
 
     @Test
@@ -192,7 +309,7 @@ class VideoRoomsTest {
         VideoRooms off = new VideoRooms(none, new LiveKitTokens(none, Clock.systemUTC()), JsonMapper.shared());
 
         off.takeOut(ROOM, ANA, () -> asked.getAndSet(true));
-        off.permitNow(ROOM, ANA, () -> asked.getAndSet(true));
+        off.permitNow(ROOM, ANA, () -> asked.getAndSet(true) ? EVERYTHING : NOTHING);
         off.stop();
 
         assertThat(asked).isFalse();

@@ -6,16 +6,21 @@ import dev.hbrauveres.xove.events.LastMove;
 import dev.hbrauveres.xove.events.OneRoomEvents;
 import dev.hbrauveres.xove.events.Program;
 import dev.hbrauveres.xove.events.RoomPresence;
+import dev.hbrauveres.xove.events.XoveEvent;
+import dev.hbrauveres.xove.livekit.MaySend;
 import dev.hbrauveres.xove.livekit.VideoRooms;
 import dev.hbrauveres.xove.room.NoSeatOfferException;
 import dev.hbrauveres.xove.room.RoomSeats;
 import dev.hbrauveres.xove.room.SeatStatus;
 import dev.hbrauveres.xove.rooms.RoomVoices;
+import dev.hbrauveres.xove.rooms.Sanctions;
 import dev.hbrauveres.xove.rooms.Voice;
 import dev.hbrauveres.xove.stream.InsideRoom;
 import dev.hbrauveres.xove.stream.OutsideView;
 import dev.hbrauveres.xove.stream.RoomViews;
+import dev.hbrauveres.xove.stream.StreamKind;
 import dev.hbrauveres.xove.stream.Streams;
+import dev.hbrauveres.xove.stream.WasLive;
 import dev.hbrauveres.xove.stream.Watching;
 import dev.hbrauveres.xove.stream.WhoIsIn;
 import dev.hbrauveres.xove.user.PeopleDirectory;
@@ -27,6 +32,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Component;
@@ -60,6 +67,7 @@ public class LiveRooms implements RoomPresence {
     private final VideoRooms video;
     private final RoomViews views;
     private final RoomVoices voices;
+    private final Sanctions sanctions;
 
     /** By code: the rooms someone went into since the API started. */
     private final Map<String, InsideRoom> rooms = new HashMap<>();
@@ -67,10 +75,12 @@ public class LiveRooms implements RoomPresence {
     private final Set<String> here = new HashSet<>();
     /** Which requests are too old to be done. */
     private final Moves moves;
+    private volatile WasLive wasLive = (room, person, since) -> { };
+    private volatile Consumer<String> emptied = room -> { };
 
     public LiveRooms(XoveProperties properties, Clock clock, PeopleDirectory people, EventPublisher publisher,
                      @Qualifier("eventsScheduler") TaskScheduler scheduler, VideoRooms video, RoomViews views,
-                     RoomVoices voices) {
+                     RoomVoices voices, Sanctions sanctions) {
         this.settings = properties.room();
         this.clock = clock;
         this.people = people;
@@ -79,7 +89,19 @@ public class LiveRooms implements RoomPresence {
         this.video = video;
         this.views = views;
         this.voices = voices;
+        this.sanctions = sanctions;
         this.moves = new Moves(clock);
+    }
+
+    /** Who keeps when people were live; until it's given, nobody does. */
+    @Autowired
+    void tellWhoWasLive(WasLive to) {
+        wasLive = to;
+    }
+
+    /** Told of each room the moment nobody has a seat in it, as {@link RoomSeats} says. */
+    void whenEmpty(Consumer<String> emptied) {
+        this.emptied = emptied;
     }
 
     /**
@@ -196,6 +218,81 @@ public class LiveRooms implements RoomPresence {
         video.takeOut(room, person, () -> isInside(room, person));
     }
 
+    /**
+     * Put out of this room by who may: out of its video too, and still a member, who may come back. Their apps
+     * hear that it wasn't their choice. Not being in it is fine.
+     */
+    public void disconnected(String room, String person) {
+        disconnected(room, List.of(person));
+    }
+
+    /**
+     * The same for several people, in one step: none of them is offered the seat of another.
+     *
+     * @return those who were in it, or in its queue
+     */
+    public List<String> disconnected(String room, List<String> people) {
+        List<String> out = new ArrayList<>();
+        find(room).ifPresent(inside -> {
+            synchronized (this) {
+                people.stream().filter(person -> inside.seats().standing(person) != null).forEach(out::add);
+                out.forEach(moves::disconnected);
+                people.forEach(person -> putOut(inside, person));
+            }
+        });
+        people.forEach(person -> video.takeOut(room, person, () -> isInside(room, person)));
+        find(room).ifPresent(inside -> inside.changed().run());
+        return out;
+    }
+
+    /**
+     * These streams end, by someone who may stop them: LiveKit cuts what they send, and only each one's person is
+     * told that it wasn't their choice. They may share again.
+     *
+     * @return those that were live
+     */
+    public List<WhoIsIn.Share> stopStreams(String room, Map<String, Set<StreamKind>> chosen) {
+        List<WhoIsIn.Share> stopped = new ArrayList<>();
+        find(room).ifPresent(inside -> {
+            chosen.forEach((person, kinds) -> {
+                List<StreamKind> ended = kinds.stream().sorted()
+                        .filter(kind -> inside.streams().stopByModerator(person, kind)).toList();
+                if (!ended.isEmpty()) {
+                    video.cut(room, person, ended, () -> maySend(room, person));
+                }
+                ended.forEach(kind -> stopped.add(new WhoIsIn.Share(person, kind.id())));
+            });
+            inside.changed().run();
+        });
+        return stopped;
+    }
+
+    /** Their microphone is off, until they turn it on again. Their apps are told if it was on. */
+    public void turnOffMicrophone(String room, String person) {
+        video.muteMicrophone(room, person,
+                () -> publisher.publishNow(new XoveEvent.MicrophoneOff(person, room)));
+    }
+
+    /** The same with the sound of their screen. */
+    public void muteScreen(String room, String person) {
+        video.muteScreen(room, person,
+                () -> publisher.publishNow(new XoveEvent.StreamMuted(person, room, StreamKind.SCREEN.id())));
+    }
+
+    /** Timed out in this room, and it's saved: LiveKit cuts what they send, and their streams end. Their seat stays. */
+    public void timedOut(String room, String person) {
+        permit(room, person);
+        find(room).ifPresent(inside -> {
+            inside.streams().endOf(person::equals);
+            inside.changed().run();
+        });
+    }
+
+    /** Can't come into this room in any way. Reads the database: never with a lock held. */
+    public boolean isBanned(String room, String person) {
+        return sanctions.ban(room, person).isPresent();
+    }
+
     /** The room was deleted: everyone is out. */
     public void close(String room) {
         InsideRoom gone;
@@ -222,7 +319,15 @@ public class LiveRooms implements RoomPresence {
         return find(room).filter(inside -> inside.seats().isSeated(person)).isPresent();
     }
 
-    /** By its owner's choice, and what they share now. Reads the database: never with a lock held. */
+    /** What LiveKit lets them send there now. Reads the database: never with a lock held. */
+    public MaySend maySend(String room, String person) {
+        if (sanctions.timeOut(room, person).isPresent()) {
+            return MaySend.NOTHING;
+        }
+        return maySpeak(room, person) ? MaySend.EVERYTHING : MaySend.NO_MICROPHONE;
+    }
+
+    /** By its owner's choice, and what they share now; a time-out is apart. Reads the database, as above. */
     public boolean maySpeak(String room, String person) {
         return switch (voices.of(room)) {
             case EVERYONE -> true;
@@ -232,13 +337,13 @@ public class LiveRooms implements RoomPresence {
         };
     }
 
-    /** What they may send now is told to LiveKit, which cuts a microphone that's no longer allowed. */
+    /** What they may send now is told to LiveKit, which cuts what's no longer allowed. */
     public void permit(String room, String person) {
-        video.permit(room, person, () -> maySpeak(room, person));
+        video.permit(room, person, () -> maySend(room, person));
     }
 
     public void permitSoon(String room, String person) {
-        video.permitSoon(room, person, () -> maySpeak(room, person));
+        video.permitSoon(room, person, () -> maySend(room, person));
     }
 
     /** The owner chose who speaks, and it's saved: it counts for everyone in the room. */
@@ -252,7 +357,7 @@ public class LiveRooms implements RoomPresence {
      */
     public void startedSharing(String room, String person) {
         if (voices.of(room) == Voice.STREAMS) {
-            video.permitNow(room, person, () -> maySpeak(room, person));
+            video.permitNow(room, person, () -> maySend(room, person));
         }
     }
 
@@ -344,12 +449,12 @@ public class LiveRooms implements RoomPresence {
     }
 
     private InsideRoom empty(String room) {
-        RoomSeats seats = new RoomSeats(settings.seats(), clock);
+        RoomSeats seats = new RoomSeats(settings.seats(), clock, () -> emptied.accept(room));
         Streams streams = Streams.of(settings, clock);
         Watching watching = new Watching();
         OneRoomEvents events = new OneRoomEvents(room, seats, streams, watching, people, publisher, scheduler,
                 this, moves::all, person -> video.takeOut(room, person, () -> isInside(room, person)),
-                person -> permit(room, person));
+                person -> permit(room, person), (code, person, since) -> wasLive.in(code, person, since));
         return new InsideRoom(seats, streams, watching, events::changed);
     }
 }
