@@ -79,6 +79,24 @@ A room's owner may do these to anyone in it, a moderator only to members, and no
   Banning someone banned already changes nothing: the first reason stays. With `messages: true`, everything of theirs that the chat still knows is deleted, and everyone in the room gets `message.deleted` for each; who bans needs no seat for it. Unbanned, they're a stranger to the room, who can come in as anyone.
 - **`reason`** is one line of up to 200 characters, or nothing. Only its person and the room's owner and moderators can read it.
 
+## A restricted room
+
+An admin of Xovê can restrict a whole room, one thing at a time: a new restriction replaces the one that's there. It lasts from 1 minute to 1 year, or until it's lifted (`until` null), and it needs a `reason`, 1 to 200 characters. What it refuses answers **423**:
+
+```json
+{ "status": 423, "detail": "This room is closed for now.", "restriction": { "kind": "closed", "until": "2027-01-02T21:00:00Z", "reason": "moving house" } }
+```
+
+| `kind` | At once | While it lasts |
+|---|---|---|
+| `sharing` | Every stream ends | Nobody shares a screen or a camera. Who may speak stays the room's own choice, so where only who shares speaks, nobody does |
+| `people` | Nothing | No invite is made or used, nobody asks to join or is let in. Its members go in as always, a request that waits keeps waiting, and it can be turned away |
+| `closed` | Everyone is out, the queue too, as when disconnected | Nobody goes in, and nobody new joins, as with `people` |
+
+- **The `reason` is for the room's members.** They find the whole restriction in the room (`GET /api/rooms`, `room.updated`) while it lasts. Someone who isn't one gets `kind` and `until`: in a 423, and with an invite or a room's link they open.
+- **Over or lifted, nothing starts by itself:** who shared starts again, who was out goes in again.
+- Someone let into Xovê who came with an invite to a room that takes nobody isn't in that room yet. The invite stays theirs, to use once it takes people again and until it ends.
+
 ## Earlier
 
 `GET /api/earlier` is who was live and who joined lately in my rooms, all together, the newest first:
@@ -128,6 +146,12 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `POST /api/admin/access-requests/{code}/decline` | Admins | Declines the person's request; they may ask again |
 | `GET /api/admin/members` | Admins | The members |
 | `DELETE /api/admin/members/{code}` | Admins | Removes a member (by their code) and ends all their sessions |
+| `GET /api/admin/rooms` | Admins | Every room, the newest first: `code`, `name`, `picture`, `owner` (`code`, `name`, `picture`), how many `people` and `streams` are in it now, when it was `created` and its `restriction` (`kind`, `until`), if any. Counts only: never who is inside, what they share, or a restriction's reason |
+| `GET /api/admin/rooms/{room}/picture` | Admins | Any room's picture |
+| `PUT /api/admin/rooms/{room}/restriction` | Admins | [Restricts the room](#a-restricted-room) now: `kind`, `until` (or null) and `reason` (204). 422 for a time or a reason that can't be |
+| `DELETE /api/admin/rooms/{room}/restriction` | Admins | Lifts it; none there is fine (204) |
+| `POST /api/admin/rooms/{room}/streams/stop` | Admins | Ends every stream in it but my own, and answers how many (`count`). They may share again |
+| `POST /api/admin/rooms/{room}/disconnect` | Admins | Puts out everyone in it and in its queue but me, and answers how many (`count`). They may come back |
 | `GET /api/people` | Members | `?q=`: finds members by a whole code, or by name from 2 characters (any case or accent, names that start with it first), 20 at most; 30 searches a minute, then 429 |
 | `GET /api/people/{code}` | Members | A member's profile by their code (any case, hyphen or not), with `joined` (the day the account was made) and, for one of Xovê's admins only, `admin: true`; admins also get the names a person hid |
 | `GET /api/people/{code}/rooms` | Members | The rooms I share with them, in the order of mine, each with its `code`, `name`, `picture` and their `role`; with my own code, all of mine. Only rooms I'm in: `[]` when we share none, whether they have others or not |
@@ -157,7 +181,7 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `POST /api/streams/{kind}/settings` | Its person | Changes my stream's quality and mode |
 | `POST /api/streams/{kind}/stop` | Members | Ends my stream of that kind |
 | `PUT /api/streams/watching` | Members | What's on my stage |
-| `GET /api/rooms` | Members | The rooms I'm in, with my role in each, whether it's a favorite of mine, whether people can ask to join, who may speak in it (`voice`: `everyone`, `streams` or `nobody`), how many people are in it now and who (`here`: `code`, `name`, `picture`), whether someone is live and each stream (`streams`: its person's `code`, and `kind`), its `description` (or null) and, for its owner and moderators, how many wait to be let in (`asks`). While I'm timed out in one, it also has `timeOut`: `until` and `reason` (or null). For an admin of Xovê it has `admin`: true |
+| `GET /api/rooms` | Members | The rooms I'm in, with my role in each, whether it's a favorite of mine, whether people can ask to join, who may speak in it (`voice`: `everyone`, `streams` or `nobody`), how many people are in it now and who (`here`: `code`, `name`, `picture`), whether someone is live and each stream (`streams`: its person's `code`, and `kind`), its `description` (or null) and, for its owner and moderators, how many wait to be let in (`asks`). While I'm timed out in one, it also has `timeOut`: `until` and `reason` (or null). For an admin of Xovê it has `admin`: true, and while it's [restricted](#a-restricted-room), `restriction`: `kind`, `until` (or null) and `reason` |
 | `GET /api/earlier` | Members | Who was live and who joined lately in my rooms ([Earlier](#earlier)); `before` asks for the next page |
 | `POST /api/rooms` | Members | Creates a room (201): `name`, by a person's name's rules, and `asking`. I'm its owner, and everyone may speak in it |
 | `PUT /api/rooms/{room}` | Its owner | Changes the `name`, the `description` (one line, up to 80 characters; an empty one removes it), whether people can ask to join (`asking`), or who may speak (`voice`); what's left out stays. Another `voice` counts at once for everyone inside ([who may speak](architecture.md#who-may-speak)). 400 for a `voice` that isn't one of the three |

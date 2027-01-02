@@ -117,7 +117,7 @@ public class LiveKitWebhookController {
         // An old pass, or a program of someone's own: without a seat, nobody stays in the video.
         if (!rooms.isInside(room, code)) {
             log.info("{} came into {}'s video without a seat", code, room);
-            if (rooms.isBanned(room, code)) {
+            if (rooms.isBanned(room, code) || rooms.isClosed(room)) {
                 // No seat is on its way to them.
                 video.takeOut(room, code, () -> rooms.isInside(room, code));
                 return;

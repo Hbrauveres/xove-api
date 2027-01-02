@@ -8,6 +8,8 @@ import dev.hbrauveres.xove.config.XoveProperties;
 import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.livekit.VideoRooms;
 import dev.hbrauveres.xove.room.RoomSeats;
+import dev.hbrauveres.xove.rooms.Restriction;
+import dev.hbrauveres.xove.rooms.Restrictions;
 import dev.hbrauveres.xove.rooms.RoomVoices;
 import dev.hbrauveres.xove.rooms.Sanctions;
 import dev.hbrauveres.xove.stream.RoomViews;
@@ -27,6 +29,7 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.scheduling.TaskScheduler;
 
@@ -53,7 +56,7 @@ class WasLiveTest {
         rooms = new LiveRooms(settings, clock, people, mock(EventPublisher.class), mock(TaskScheduler.class),
                 mock(VideoRooms.class),
                 new RoomViews(Streams.of(settings.room(), clock), new RoomSeats(4, clock), new Watching(), people),
-                mock(RoomVoices.class), mock(Sanctions.class));
+                mock(RoomVoices.class), mock(Sanctions.class), mock(Restrictions.class));
         rooms.tellWhoWasLive((room, person, since) -> told.add(new Told(room, person, since)));
         for (String person : List.of(ANA, BIA)) {
             rooms.connected(person);
@@ -111,7 +114,7 @@ class WasLiveTest {
                 "is disconnected", live -> live.disconnected(SOFA, ANA),
                 "is disconnected with others", live -> live.disconnected(SOFA, List.of(BIA, ANA)),
                 "is stopped by a moderator", live -> live.stopStreams(SOFA, Map.of(ANA, Set.of(StreamKind.SCREEN))),
-                "is timed out", live -> live.timedOut(SOFA, ANA));
+                "is timed out", live -> live.maySendLess(SOFA, ANA));
 
         ways.get(how).accept(rooms);
 
@@ -127,6 +130,27 @@ class WasLiveTest {
 
         rooms.stopStreams(SOFA, Map.of(ANA, Set.of(StreamKind.SCREEN, StreamKind.CAMERA)));
         assertThat(told).containsExactly(new Told(SOFA, ANA, start));
+    }
+
+    /** Each once, also when it's closed right after. */
+    @ParameterizedTest
+    @EnumSource(value = Restriction.Kind.class, names = {"SHARING", "CLOSED"})
+    void aRestrictionThatEndsStreamsTellsOfEveryoneWhoWasLive(Restriction.Kind kind) {
+        clock.advance(Duration.ofMinutes(1));
+        share(BIA, StreamKind.SCREEN);
+
+        rooms.restricted(SOFA, kind);
+        rooms.restricted(SOFA, Restriction.Kind.CLOSED);
+        rooms.restricted(SOFA, null);
+
+        assertThat(told).containsExactlyInAnyOrder(new Told(SOFA, ANA, start), new Told(SOFA, BIA, start.plusSeconds(60)));
+    }
+
+    @Test
+    void withNobodyNewWhoIsLiveStaysLive() {
+        rooms.restricted(SOFA, Restriction.Kind.PEOPLE);
+
+        assertThat(told).isEmpty();
     }
 
     private void share(String person, StreamKind kind) {

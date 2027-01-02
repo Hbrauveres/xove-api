@@ -61,6 +61,7 @@ class Room {
     String getDescription() { return description; }
     boolean isAsking() { return asking; }
     Voice getVoice() { return voice; }
+    Instant getCreatedAt() { return createdAt; }
 
     void rename(String name) {
         this.name = name;

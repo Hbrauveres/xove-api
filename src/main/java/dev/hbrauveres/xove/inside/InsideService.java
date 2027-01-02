@@ -3,6 +3,8 @@ package dev.hbrauveres.xove.inside;
 import dev.hbrauveres.xove.counting.Counting;
 import dev.hbrauveres.xove.livekit.LiveKitAccess;
 import dev.hbrauveres.xove.livekit.VideoRooms;
+import dev.hbrauveres.xove.rooms.RestrictedException;
+import dev.hbrauveres.xove.rooms.Restrictions;
 import dev.hbrauveres.xove.rooms.RoomService;
 import dev.hbrauveres.xove.rooms.Sanctions;
 import dev.hbrauveres.xove.stream.InsideRoom;
@@ -23,10 +25,12 @@ class InsideService {
     private final PeopleDirectory people;
     private final VideoRooms video;
     private final Sanctions sanctions;
+    private final Restrictions restrictions;
     private final Counting counting;
 
     InsideService(RoomService rooms, LiveRooms live, PeopleDirectory people, VideoRooms video,
-                  Sanctions sanctions, Counting counting) {
+                  Sanctions sanctions, Restrictions restrictions, Counting counting) {
+        this.restrictions = restrictions;
         this.sanctions = sanctions;
         this.counting = counting;
         this.rooms = rooms;
@@ -42,10 +46,14 @@ class InsideService {
         // With the room held: someone being taken out of it right now is refused, or put out after this.
         LiveRooms.Entered entered;
         try {
-            entered = rooms.whileIn(me, code, room -> live.enter(room, me.getCode(), participantSid, move));
-        } catch (ResponseStatusException notTheirs) {
+            entered = rooms.whileIn(me, code, room -> {
+                // The same for a room being closed: refused, or put out after this.
+                restrictions.mustNotBeClosed(room);
+                return live.enter(room, me.getCode(), participantSid, move);
+            });
+        } catch (ResponseStatusException | RestrictedException notNow) {
             live.refused(me.getCode(), move);
-            throw notTheirs;
+            throw notNow;
         }
         counting.isAt(me.getCode(), offset);
         entered.tell();
@@ -53,7 +61,10 @@ class InsideService {
     }
 
     LiveRooms.Entered accept(User me, String code, Move move) {
-        LiveRooms.Entered entered = live.accept(rooms.mustBeIn(me, code), me.getCode(), move);
+        String room = rooms.mustBeIn(me, code);
+        // Closed right after this, its queue is emptied: there's no offer, or they're put out with everyone.
+        restrictions.mustNotBeClosed(room);
+        LiveRooms.Entered entered = live.accept(room, me.getCode(), move);
         entered.tell();
         return entered;
     }
@@ -90,6 +101,7 @@ class InsideService {
 
     /** What goes on in a room I'm in, for someone who may share there. */
     InsideRoom toShareIn(User me, String code) {
+        restrictions.mustLetShare(rooms.mustBeIn(me, code));
         InsideRoom room = insideOf(me, code);
         mustNotBeTimedOut(me, rooms.mustBeIn(me, code));
         return room;
@@ -106,6 +118,7 @@ class InsideService {
     }
 
     LiveKitAccess videoOf(User me, String code) {
+        restrictions.mustNotBeClosed(rooms.mustBeIn(me, code));
         String room = seatedIn(me, code);
         if (!video.isConfigured()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Video isn't set up on this server yet.");
@@ -117,11 +130,13 @@ class InsideService {
     void startedSharing(User me, String code) {
         String room = rooms.mustBeIn(me, code);
         try {
-            // Again: a time-out saved since it was asked may have ended their streams just before this one started.
+            // Again: a time-out or a restriction saved since it was asked may have ended their streams just before
+            // this one started.
             mustNotBeTimedOut(me, room);
-        } catch (TimedOutException timedOut) {
-            live.timedOut(room, me.getCode());
-            throw timedOut;
+            restrictions.mustLetShare(room);
+        } catch (TimedOutException | RestrictedException notNow) {
+            live.maySendLess(room, me.getCode());
+            throw notNow;
         }
         live.startedSharing(room, me.getCode());
     }

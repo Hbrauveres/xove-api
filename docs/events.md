@@ -52,9 +52,9 @@ The audience says who hears it: **members**, **members not admins**, the **seate
 | `access.requested` | admins | `request` | Someone asks for access |
 | `access.decided` | admins | `code` | Their request was approved or declined |
 | `member.added` | admins | `member` | Someone became a member |
-| `room.updated` | each person in the room (app) | `room` | A room I'm in, as `GET /api/rooms` answers: I made it, came into it, or its name, description, picture, asking, voice, my role or how many wait to be let in changed. Also my own favorite and my time-out (`timeOut`, while it lasts), told only to me |
+| `room.updated` | each person in the room (app) | `room` | A room I'm in, as `GET /api/rooms` answers: I made it, came into it, or its name, description, picture, asking, voice, my role or how many wait to be let in changed, or the whole room was restricted or no longer is (`restriction`, while it lasts). Also my own favorite and my time-out (`timeOut`, while it lasts), told only to me |
 | `room.gone` | the person (app) | `code`; when I was banned also `banned` (`reason`, or null in it) | I'm no longer in this room: I left, was taken out or banned, or it was deleted |
-| `time-out.updated` | the person (app) | `room`, `until`, `reason` | I can't write, speak or share in this room until then, and why (or null). Ended early, both are null. Nothing comes when it runs out by itself: `until` said it |
+| `time-out.updated` | the person (app) | `room`, `until`, `reason` | I can't write, speak or share in this room until then, and why (or null). Both are null once it's over, ended early or by itself |
 | `microphone.off` | the person (app) | `room` | A moderator turned off my microphone in this room. I may turn it on again |
 | `stream.muted` | the person (app) | `room`, `kind` (always `screen`) | A moderator turned off the sound of my stream in this room. I may turn it on again |
 | `bans.updated` | the room's owner and each moderator (app) | `room` | Someone was banned, unbanned or timed out in this room, or a time-out ended, also by itself: read `GET /api/rooms/{room}/bans` again |
