@@ -130,7 +130,7 @@ class LiveRoomsTest {
         share(ANA, SOFA);
         share(BIA, SOFA);
 
-        assertThat(rooms.stopEveryStream(SOFA, ANA)).containsExactly(screen(BIA));
+        assertThat(rooms.stopEveryStream(SOFA, ANA)).containsExactly(new WhoIsIn.Share(BIA, "screen"));
         assertThat(rooms.disconnectEveryone(SOFA, ANA)).containsExactlyInAnyOrder(BIA, CAU);
 
         assertThat(rooms.isInside(SOFA, ANA)).isTrue();
