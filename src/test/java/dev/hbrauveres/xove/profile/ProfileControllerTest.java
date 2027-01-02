@@ -122,6 +122,7 @@ class ProfileControllerTest {
         userService.recordGoogleLogin("sub-stranger", "s@example.com", "Stranger", null);
 
         mvc.perform(get("/api/people/" + ana.getCode())).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/people/" + ana.getCode() + "/statistics")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/people/" + ana.getCode()).with(as("sub-stranger"))).andExpect(status().isForbidden());
     }
 

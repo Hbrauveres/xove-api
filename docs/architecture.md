@@ -52,7 +52,7 @@ One package per part of the domain, under `dev.hbrauveres.xove`. Each holds its 
 | `inside` | Being in one of the rooms people create: each room's own seats, streams and events, one room at a time, and the pass to its video | `LiveRooms` (all of them, in memory; who may speak), `InsideService` (who may), `InsideController` |
 | `livekit` | Tokens to join the video room, and LiveKit's webhooks | `LiveKitTokens`, `LiveKitController`, `VideoRooms` (each room's video: its pass, what someone may send, taking someone out), `MaySend`, `LiveKitWebhookVerifier`, `LiveKitWebhookController` |
 | `events` | The events: each page's event stream, its snapshot, publishing to and reading from Kafka, the room's comparison and deadlines ([Events](events.md)) | `XoveEvent`, `EventPublisher`, `EventListener`, `EventHub`, `EventsController`, `RoomEvents` |
-| `counting` | What each person did in the rooms people create, as totals only: hours streamed and watched, streams, messages, and what they earned. Nothing gives it out yet | `Counting` (plain Java: what's counted, and for whom), `Counts` (writes it down), `Count`, `Achievement` |
+| `counting` | What each person did in the rooms people create, as totals only: hours streamed and watched, streams, messages, and what they earned | `Counting` (plain Java: what's counted, and for whom), `Counts` (writes it down), `Earned` (what's earned by rooms, invites and comments), `Statistics` (gives it out, to whom may see it), `Count`, `Achievement` |
 | `config` | Security, the app's settings, and the page that opens the desktop app | `SecurityConfig`, `XoveProperties`, `AppPage` |
 | `inside`, its chat | What people in a room write to each other, passed on to who has a seat there and never saved; answers, reactions and deleting | `Chat`, `ChatController`, `SentLately` (how fast, and what came twice), `Remembered` (the last messages, a while), `Emoji` (what is exactly one) |
 
@@ -232,6 +232,8 @@ Sessions are in the database, so nobody is signed out.
 - **Streamed** is being live while someone else in the room watches; **watched** is having someone else's stream on. A screen with a camera, or ten people watching, count once. Someone whose program isn't connected counts nothing, and nobody is watched by them.
 - **A time in a row** goes on after up to 5 minutes without it, which aren't counted. Being live again within them is the same stream.
 - **Once a minute, and when the API stops, `Counts` adds it to the database,** each person's in one transaction. Without the database it waits in memory for the next minute. A restart loses nothing that was counted; a crash, up to the last minute. What isn't counted is the time the API was down.
+- **What the database has already isn't counted again:** rooms made, rooms someone is in, people who came in with their invites and profiles they commented on are read from their own tables. `Earned` looks at them right after each may have earned something, in the same transaction, and writes only that it was earned, so it stays when the count falls. What's from before someone was last let into Xovê doesn't count.
+- **A founder** had their account made within a month from the day of the first one. It's worked out each time (`Founders`), never written.
 - **Only added, never replaced,** so two copies can write at once while one takes over.
 - No step adds more than 2 minutes, whatever the clock does.
 - Today an app says one stream on each person's stage, so someone watching several side by side counts for the main one's sharer only.
