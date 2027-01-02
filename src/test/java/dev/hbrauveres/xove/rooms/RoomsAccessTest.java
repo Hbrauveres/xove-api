@@ -34,7 +34,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * Xovê (workspace ADR-0164). A new address fails here until it says who may use it.
  */
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, RoomPeople.class, RoomCalls.class})
+@Import(TestcontainersConfiguration.class)
 @Transactional
 class RoomsAccessTest {
 

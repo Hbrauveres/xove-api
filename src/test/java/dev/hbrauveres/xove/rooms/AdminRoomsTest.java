@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import dev.hbrauveres.xove.MutableClock;
+import dev.hbrauveres.xove.TestClock;
 import dev.hbrauveres.xove.TestcontainersConfiguration;
 import dev.hbrauveres.xove.access.AccessService;
 import dev.hbrauveres.xove.events.EventPublisher;
@@ -27,11 +28,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,8 +36,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 
 /** What Xovê's admins see of every room and restrict it from: who may, what may be asked, and who reads what (workspace #452). */
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, RoomPeople.class, RoomCalls.class})
-@TestPropertySource(properties = "xove.admin-emails=admin@example.com")
+@Import({TestcontainersConfiguration.class, TestClock.class})
 @Transactional
 class AdminRoomsTest {
 
@@ -60,15 +56,6 @@ class AdminRoomsTest {
                 new Address("DELETE /{room}/restriction", null, 204),
                 new Address("POST /{room}/streams/stop", null, 200),
                 new Address("POST /{room}/disconnect", null, 200));
-    }
-
-    @TestConfiguration
-    static class TimeInTheTestsHands {
-        @Bean
-        @Primary
-        MutableClock testClock() {
-            return new MutableClock(NOW);
-        }
     }
 
     @Autowired RoomPeople people;

@@ -37,7 +37,7 @@ import org.springframework.test.context.TestPropertySource;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(TestcontainersConfiguration.class)
-@TestPropertySource(properties = {"xove.admin-emails=admin@example.com", "xove.app-link=xove-test"})
+@TestPropertySource(properties = "xove.app-link=xove-test")
 class AppSignInFlowTest {
 
     static final PretendGoogle GOOGLE = new PretendGoogle();

@@ -31,7 +31,6 @@ import org.springframework.web.context.WebApplicationContext;
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
 @TestPropertySource(properties = {
-        "xove.admin-emails=admin@example.com",
         "xove.livekit.url=wss://rtc.example.com",
         "xove.livekit.api-key=APItest",
         "xove.livekit.api-secret=0123456789abcdef0123456789abcdef0123456789abcdef",

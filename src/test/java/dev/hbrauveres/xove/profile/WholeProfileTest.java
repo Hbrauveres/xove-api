@@ -19,6 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import dev.hbrauveres.xove.MutableClock;
+import dev.hbrauveres.xove.TestClock;
 import dev.hbrauveres.xove.TestcontainersConfiguration;
 import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.events.XoveEvent;
@@ -36,10 +37,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpMethod;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -55,7 +53,7 @@ import org.springframework.web.context.WebApplicationContext;
  * save leaves behind is what's being looked at. Each test has a person of its own.
  */
 @SpringBootTest
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TestClock.class})
 class WholeProfileTest {
 
     static final Instant NOW = Instant.parse("2027-01-02T20:00:00Z");
@@ -63,15 +61,6 @@ class WholeProfileTest {
     static final String WIDE = "\"crop\":{\"x\":0,\"y\":0,\"w\":1200,\"h\":400}";
     static final String COLOURS = "{\"shows\":\"colours\",\"colours\":{\"type\":\"bars\",\"colours\":"
             + "[{\"colour\":\"#112233\",\"strength\":50,\"x\":10,\"y\":20}]}}";
-
-    @TestConfiguration(proxyBeanMethods = false)
-    static class FixedClock {
-        @Bean
-        @Primary
-        MutableClock testClock() {
-            return new MutableClock(NOW);
-        }
-    }
 
     @Autowired WebApplicationContext context;
     @Autowired UserService userService;
@@ -81,8 +70,11 @@ class WholeProfileTest {
     MockMvc mvc;
     User ana;
 
+    @Autowired MutableClock clock;
+
     @BeforeEach
     void setUp() throws Exception {
+        clock.set(NOW);
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         ana = person(UserStatus.MEMBER);
         save("{\"about\":\"Before\",\"accounts\":[{\"network\":\"X\",\"handle\":\"ana\"}]}").andExpect(status().isOk());

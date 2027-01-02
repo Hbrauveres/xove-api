@@ -41,7 +41,7 @@ import org.springframework.web.context.WebApplicationContext;
  */
 @SpringBootTest
 @ExtendWith(OutputCaptureExtension.class)
-@Import({TestcontainersConfiguration.class, RoomPeople.class, RoomCalls.class})
+@Import(TestcontainersConfiguration.class)
 class ChatFlowTest {
 
     static final Duration SOON = Duration.ofSeconds(10);
