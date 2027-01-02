@@ -1,5 +1,6 @@
 package dev.hbrauveres.xove.rooms;
 
+import dev.hbrauveres.xove.counting.Earned;
 import dev.hbrauveres.xove.user.Codes;
 import dev.hbrauveres.xove.user.ImageAddress;
 import dev.hbrauveres.xove.user.User;
@@ -69,8 +70,10 @@ public class RoomInvites {
     private final RoomService rooms;
     private final Codes codes;
     private final Clock clock;
+    private final Earned earned;
 
-    RoomInvites(RoomInviteRepository invites, RoomService rooms, Codes codes, Clock clock) {
+    RoomInvites(RoomInviteRepository invites, RoomService rooms, Codes codes, Clock clock, Earned earned) {
+        this.earned = earned;
         this.invites = invites;
         this.rooms = rooms;
         this.codes = codes;
@@ -151,6 +154,7 @@ public class RoomInvites {
         RoomInvite it = usable(invite, person);
         it.use(person.getId(), clock.instant());
         invites.flush();
+        earned.inviteUsed(it.getMadeBy());
         return rooms.comesIn(room, person);
     }
 
@@ -175,6 +179,7 @@ public class RoomInvites {
                     }
                     it.use(person.getId(), clock.instant());
                     invites.flush();
+                    earned.inviteUsed(it.getMadeBy());
                     rooms.comesIn(room, person);
                 }));
     }

@@ -1,6 +1,7 @@
 package dev.hbrauveres.xove.user;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -28,6 +29,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.id = :id")
     Optional<User> hold(UUID id);
+
+    /** When the first account there is was made. */
+    @Query("select min(u.createdAt) from User u")
+    Optional<Instant> firstMadeAt();
 
     boolean existsByCode(String code);
 

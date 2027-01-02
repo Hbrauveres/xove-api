@@ -1,6 +1,7 @@
 package dev.hbrauveres.xove.rooms;
 
 import dev.hbrauveres.xove.config.XoveProperties;
+import dev.hbrauveres.xove.counting.Earned;
 import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.events.XoveEvent;
 import dev.hbrauveres.xove.inside.LiveRooms;
@@ -51,10 +52,12 @@ public class RoomService {
     private final EventPublisher events;
     private final Sanctions sanctions;
     private final XoveProperties properties;
+    private final Earned earned;
 
     RoomService(RoomRepository rooms, RoomMemberRepository members, RoomPictureRepository pictures,
                 RoomInviteRepository invites, RoomAskRepository asks, UserRepository users, LiveRooms live, Codes codes, Clock clock, EventPublisher events,
-                Sanctions sanctions, XoveProperties properties) {
+                Sanctions sanctions, XoveProperties properties, Earned earned) {
+        this.earned = earned;
         this.properties = properties;
         this.sanctions = sanctions;
         this.rooms = rooms;
@@ -88,11 +91,27 @@ public class RoomService {
      */
     @Transactional(readOnly = true)
     List<SharedRoom> sharedWith(User me, String typedCode) {
-        User person = Codes.read(typedCode).flatMap(users::findByCode).filter(u -> u.getStatus() == UserStatus.MEMBER)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, ProfileService.NO_ONE));
+        User person = someone(typedCode);
         return members.shared(me.getId(), person.getId()).stream()
                 .map(both -> new SharedRoom(both.room().getCode(), both.room().getName(), both.room().picture(), both.role()))
                 .toList();
+    }
+
+    /**
+     * This person, if it's me or someone who is in a room with me now; else empty.
+     *
+     * @throws ResponseStatusException 404 for a code that's no member's
+     */
+    @Transactional(readOnly = true)
+    public Optional<User> whoSharesARoom(User me, String typedCode) {
+        User person = someone(typedCode);
+        return person.getId().equals(me.getId()) || !members.shared(me.getId(), person.getId()).isEmpty()
+                ? Optional.of(person) : Optional.empty();
+    }
+
+    private User someone(String typedCode) {
+        return Codes.read(typedCode).flatMap(users::findByCode).filter(u -> u.getStatus() == UserStatus.MEMBER)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, ProfileService.NO_ONE));
     }
 
     /** One room, as this person sees it now; empty when they aren't in it. */
@@ -129,6 +148,8 @@ public class RoomService {
         heldMember(me);
         Room room = rooms.save(new Room(newCode(), NameRules.name(name), asking, clock.instant()));
         members.save(new RoomMember(room.getId(), me.getId(), Role.OWNER, clock.instant()));
+        members.flush();
+        earned.madeARoom(me.getId());
         tell(room, List.of(me.getCode()), false);
         return viewOf(room, Role.OWNER, false, null, isAdmin(me));
     }
@@ -207,6 +228,7 @@ public class RoomService {
         noInvitesUnless(role, inside.room, other.getUserId());
         members.flush();
         if (raised) {
+            earned.madeModerator(other.getUserId());
             endTimeOut(inside.room, other.getUserId(), Codes.read(person).orElseThrow());
         }
         tell(inside.room, peopleIn(inside.room), true);
@@ -365,6 +387,7 @@ public class RoomService {
         }
         forgetAsk(room, person);
         members.saveAndFlush(new RoomMember(room.getId(), person.getId(), Role.MEMBER, clock.instant()));
+        earned.cameIntoARoom(person.getId());
         tell(room, peopleIn(room), true);
         return viewOf(room, Role.MEMBER, false, sanctions.timeOut(room.getId(), person.getId()).orElse(null),
                 isAdmin(person));
