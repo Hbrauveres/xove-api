@@ -9,9 +9,12 @@ import org.springframework.context.annotation.Primary;
 @TestConfiguration(proxyBeanMethods = false)
 public class TestClock {
 
+    /** Long before any test's own time: some things count only once the API has been up for a while. */
+    private static final Instant STARTED = Instant.parse("2026-01-01T00:00:00Z");
+
     @Bean
     @Primary
     MutableClock testClock() {
-        return new MutableClock(Instant.parse("2027-01-02T20:00:00Z"));
+        return new MutableClock(STARTED);
     }
 }

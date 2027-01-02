@@ -53,8 +53,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Import({TestcontainersConfiguration.class, TestClock.class})
 class CountsTest {
 
-    static final Instant STARTED = Instant.parse("2027-01-02T19:00:00Z");
-    static final Instant NOW = STARTED.plus(Duration.ofHours(1));
+    static final Instant NOW = Instant.parse("2027-01-02T20:00:00Z");
 
     @Autowired MutableClock clock;
     @Autowired RoomPeople people;
