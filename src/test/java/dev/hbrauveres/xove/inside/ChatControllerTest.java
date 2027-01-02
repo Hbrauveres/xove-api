@@ -15,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import dev.hbrauveres.xove.MutableClock;
 import dev.hbrauveres.xove.auth.CurrentUser;
+import dev.hbrauveres.xove.counting.Counting;
 import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.events.XoveEvent;
 import dev.hbrauveres.xove.room.RoomSeats;
@@ -55,7 +56,7 @@ class ChatControllerTest {
         when(live.find("S0FA0001")).thenReturn(Optional.of(new InsideRoom(seats, null, null, () -> { })));
         CurrentUser currentUser = mock(CurrentUser.class);
         when(currentUser.member(any())).thenReturn(ana);
-        chat = new Chat(inside, live, publisher, clock, new Codes(), mock(TaskScheduler.class));
+        chat = new Chat(inside, live, publisher, clock, new Codes(), mock(TaskScheduler.class), new Counting(clock));
         mvc = MockMvcBuilders.standaloneSetup(new ChatController(chat, currentUser))
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver()).build();
     }

@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import dev.hbrauveres.xove.MutableClock;
 import dev.hbrauveres.xove.config.XoveProperties;
+import dev.hbrauveres.xove.counting.Counting;
 import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.events.XoveEvent;
 import dev.hbrauveres.xove.livekit.VideoRooms;
@@ -65,7 +66,7 @@ class ChatTest {
             XoveEvent event = call.getArgument(0);
             return event.audience().code().equals(ana.getCode()) && told.add(event);
         }).when(publisher).passOn(any());
-        chat = new Chat(inside, rooms, publisher, clock, new Codes(), mock(TaskScheduler.class));
+        chat = new Chat(inside, rooms, publisher, clock, new Codes(), mock(TaskScheduler.class), new Counting(clock));
         for (User person : List.of(ana, bia, caio)) {
             rooms.connected(person.getCode());
             // In its video already, so a seat is kept however long the test's time runs.
