@@ -289,6 +289,15 @@ public sealed interface XoveEvent {
         public Audience audience() { return Audience.person(person).on(Program.APP); }
     }
 
+    /**
+     * What happened lately in this room is another: read it again. It doesn't say what, as each member sees it
+     * only since they came in.
+     */
+    @Name("earlier.changed")
+    record EarlierChanged(String code) implements XoveEvent {
+        public Audience audience() { return Audience.room(code); }
+    }
+
     /** Someone asks to join a room I look after, by its fixed link. */
     @Name("room.asked")
     record RoomAsked(@JsonIgnore String person, String code, String name, Asker asker) implements XoveEvent {

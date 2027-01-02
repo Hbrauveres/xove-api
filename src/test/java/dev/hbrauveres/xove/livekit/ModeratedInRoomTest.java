@@ -200,6 +200,20 @@ class ModeratedInRoomTest {
         share(bia, "screen", "TR_3").andExpect(status().isOk());
     }
 
+    /** As when they end it themselves: who was live, and nothing of who stopped it (workspace #455). */
+    @Test
+    void whoWasStoppedWasLiveEarlierAndNobodyReadsThatAModeratorDidIt() throws Exception {
+        share(bia, "screen", "TR_1").andExpect(status().isOk());
+
+        calls.post(ana, "/" + sofa + "/streams/stop", streams(bia, null)).andExpect(status().isOk());
+
+        anas.waitFor("earlier.changed {\"code\":\"" + sofa + "\"}");
+        String read = calls.api(caio, "GET", "/api/earlier", null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.entries[?(@.what=='live')].code", contains(bia.getCode())))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(read).doesNotContainIgnoringCase("moderator");
+    }
+
     @Test
     void ofSeveralStreamsWhoMayNotBeStoppedIsRefusedAndTheRestEnd() throws Exception {
         for (User person : List.of(ana, bia, caio)) {
