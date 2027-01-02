@@ -48,7 +48,7 @@ One package per part of the domain, under `dev.hbrauveres.xove`. Each holds its 
 | `admin` | The admin endpoints, on top of `access` | `AdminController` |
 | `room` | The seats and the queue | `RoomSeats` (plain Java), `RoomController` |
 | `stream` | The live streams, their settings, and who watches what | `Streams`, `Watching` (plain Java), `StreamsController` |
-| `rooms` | The rooms people create: their name, description, picture, members and roles, invites and who asks to join, kept in the database; and the pages of their links, which open the desktop app. What goes on in one is `inside`; today's one room, the web's, is `room` | `RoomService`, `RoomsController`, `RoomAction` (who may do what, and on whom), `Moderation` (muting, stopping streams, disconnecting, timing out, banning), `Sanctions` (who is timed out or banned now), `TimeOutEnds` (when a time-out runs out), `Voice` (who may speak), `RoomInvites`, `RoomAsks`, `CodeTries`, `LinkController`, `Room`, `RoomMember` |
+| `rooms` | The rooms people create: their name, description, picture, members and roles, invites and who asks to join, kept in the database; and the pages of their links, which open the desktop app. What goes on in one is `inside`; today's one room, the web's, is `room` | `RoomService`, `RoomsController`, `RoomAction` (who may do what, and on whom), `Moderation` (muting, stopping streams, disconnecting, timing out, banning), `Sanctions` (who is timed out or banned now), `AdminRooms` and `Restrictions` (what a whole room is restricted from), `TimeOutEnds` (when a time-out runs out), `Voice` (who may speak), `RoomInvites`, `RoomAsks`, `CodeTries`, `LinkController`, `Room`, `RoomMember` |
 | `inside` | Being in one of the rooms people create: each room's own seats, streams and events, one room at a time, and the pass to its video | `LiveRooms` (all of them, in memory; who may speak), `InsideService` (who may), `InsideController` |
 | `livekit` | Tokens to join the video room, and LiveKit's webhooks | `LiveKitTokens`, `LiveKitController`, `VideoRooms` (each room's video: its pass, what someone may send, taking someone out), `MaySend`, `LiveKitWebhookVerifier`, `LiveKitWebhookController` |
 | `events` | The events: each page's event stream, its snapshot, publishing to and reading from Kafka, the room's comparison and deadlines ([Events](events.md)) | `XoveEvent`, `EventPublisher`, `EventListener`, `EventHub`, `EventsController`, `RoomEvents` |
@@ -192,6 +192,15 @@ A room's owner chooses its `voice`: `everyone` with a seat, `streams` (only some
 - **It ends on time by itself:** `TimeOutEnds` waits for each one's end, and for all of them again when the API starts. Then LiveKit is told what they may send now, the row goes, and the room's owner and moderators are told. One that was made longer is waited for again.
 - **A ban takes them out as leaving does,** and every way in asks first: an invite, the fixed link, asking, and an invite sent with a request for access. Whoever connects to the video with a pass from before it is put out as soon as LiveKit says they're there.
 - **Disconnecting changes only memory.** It isn't a choice of the person's (`Moves`), so it makes none of their apps' newer requests old; a request to go in that was done already doesn't bring them back when it's repeated.
+
+### A restricted room
+
+`AdminRooms` restricts a whole room, with the room held, and `Restrictions` says what it's restricted from now: asked of the database every time, by the clock, as a time-out. So one that was just made counts for whatever comes after it, also after a restart.
+
+- **Every way in asks with the room held** (`RoomService.mustTakePeople`): making and using an invite, asking, letting someone in. Going in does too, so someone going in while the room is closed is refused, or is put out right after.
+- **What may be sent** (`LiveRooms.maySend`) has no screen and no camera without sharing, and nothing in a closed room. LiveKit is told at once for everyone with a seat, and again for whoever joins with an older pass. A stream that started in between is taken off when its request looks again.
+- **Closed**, its video is closed in LiveKit too, for who has no seat here but is still connected, and closed again when the API starts.
+- **It ends on time by itself:** `RestrictionEnds` waits as `TimeOutEnds` does, also after a restart. Its members are told, and who is inside gets back the right to send, never a stream.
 
 ## Memory and the database
 

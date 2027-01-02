@@ -50,10 +50,12 @@ public class RoomService {
     private final EventPublisher events;
     private final Sanctions sanctions;
     private final XoveProperties properties;
+    private final Restrictions restrictions;
 
     RoomService(RoomRepository rooms, RoomMemberRepository members, RoomPictureRepository pictures,
                 RoomInviteRepository invites, RoomAskRepository asks, UserRepository users, LiveRooms live, Codes codes, Clock clock, EventPublisher events,
-                Sanctions sanctions, XoveProperties properties) {
+                Sanctions sanctions, XoveProperties properties, Restrictions restrictions) {
+        this.restrictions = restrictions;
         this.properties = properties;
         this.sanctions = sanctions;
         this.rooms = rooms;
@@ -77,14 +79,15 @@ public class RoomService {
         Map<UUID, Integer> waiting = lookedAfter.isEmpty() ? Map.of() : asks.howManyWaitIn(lookedAfter).stream()
                 .collect(Collectors.toMap(RoomAskRepository.Waiting::room, w -> (int) w.people()));
         return mine.stream().map(m -> viewOf(m.room(), m.role(), m.favorite(),
-                waiting.getOrDefault(m.room().getId(), 0), m.timeOut(clock.instant()), isAdmin(me))).toList();
+                waiting.getOrDefault(m.room().getId(), 0), m.timeOut(clock.instant()), isAdmin(me),
+                m.restriction(clock.instant()))).toList();
     }
 
     /** One room, as this person sees it now; empty when they aren't in it. */
     @Transactional(readOnly = true)
     public Optional<RoomView> seenBy(String person, String room) {
-        return members.roomOf(person, room).map(m -> viewOf(m.room(), m.role(), m.favorite(),
-                m.timeOut(clock.instant()), properties.isAdmin(m.email())));
+        return members.roomOf(person, room).map(m -> viewOf(m.room(), m.role(), m.favorite(), waitingIn(m.room(), m.role()),
+                m.timeOut(clock.instant()), properties.isAdmin(m.email()), m.restriction(clock.instant())));
     }
 
     /** The room's code, or 404 for someone who isn't a member of it. */
@@ -348,6 +351,7 @@ public class RoomService {
             // Each way in says it better before; this one is for a way that forgot to ask.
             throw new ResponseStatusException(HttpStatus.CONFLICT, "They're banned from this room.");
         }
+        mustTakePeople(room, false);
         forgetAsk(room, person);
         members.saveAndFlush(new RoomMember(room.getId(), person.getId(), Role.MEMBER, clock.instant()));
         tell(room, peopleIn(room), true);
@@ -418,6 +422,25 @@ public class RoomService {
                 .filter(roles::containsKey).collect(Collectors.partitioningBy(person -> !person.equals(me.getCode())
                         && action.allowedOn(inside.me.getRole(), inside.admin, roles.get(person))));
         return new Chosen(inside.room.getCode(), may.get(true), may.get(false));
+    }
+
+    /** With the room held: nobody new comes into it, and nothing that would bring them is made, while it's restricted from it. */
+    void mustTakePeople(Room room, boolean member) {
+        restrictions.mustTakePeople(room, member);
+    }
+
+    boolean takesPeople(Room room) {
+        return restrictions.of(room.getCode()).filter(now -> !now.kind().letsPeopleJoin()).isEmpty();
+    }
+
+    /** What someone who isn't in the room reads of its restriction, or null. */
+    Restriction restrictionFromOutside(Room room) {
+        return restrictions.of(room.getCode()).map(Restriction::withoutReason).orElse(null);
+    }
+
+    /** Its members hear it as it is now: with its restriction, or without. */
+    void tellRestricted(Room room) {
+        tell(room, peopleIn(room), false);
     }
 
     /** Who looks after the room reads again who is banned and timed out. */
@@ -492,12 +515,17 @@ public class RoomService {
     }
 
     private RoomView viewOf(Room room, Role role, boolean favorite, TimeOut mine, boolean admin) {
-        return viewOf(room, role, favorite, RoomAction.INVITE.allowedTo(role) ? asks.howManyWait(room.getId()) : 0, mine,
-                admin);
+        return viewOf(room, role, favorite, waitingIn(room, role), mine, admin,
+                restrictions.of(room.getCode()).orElse(null));
     }
 
-    private RoomView viewOf(Room room, Role role, boolean favorite, int waiting, TimeOut mine, boolean admin) {
-        return RoomView.of(room, role, favorite, waiting, live.outside(room.getCode()), mine, admin);
+    private int waitingIn(Room room, Role role) {
+        return RoomAction.INVITE.allowedTo(role) ? asks.howManyWait(room.getId()) : 0;
+    }
+
+    private RoomView viewOf(Room room, Role role, boolean favorite, int waiting, TimeOut mine, boolean admin,
+                            Restriction restriction) {
+        return RoomView.of(room, role, favorite, waiting, live.outside(room.getCode()), mine, admin, restriction);
     }
 
     /** What goes on inside a room is in memory, which no transaction takes back: only once it's saved. */

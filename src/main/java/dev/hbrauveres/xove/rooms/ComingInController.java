@@ -70,6 +70,7 @@ public class ComingInController {
     @ApiResponse(responseCode = "409", description = "I'm in the room already; the invite is still good")
     @ApiResponse(responseCode = "410", description = "Used, ended or revoked; the detail says which")
     @ApiResponse(responseCode = "429", description = "Too many codes that don't exist")
+    @ApiResponse(responseCode = "423", description = "The room isn't taking new people, or is closed: restriction says until when")
     @PostMapping("/invites/{invite}/use")
     public RoomView use(@AuthenticationPrincipal OidcUser google, @PathVariable String invite,
                         HttpServletRequest request) {
@@ -105,6 +106,7 @@ public class ComingInController {
     @ApiResponse(responseCode = "404", description = "No such room, or nobody can ask to join it")
     @ApiResponse(responseCode = "409", description = "I'm in it, I already asked, or I was turned away less than a day ago")
     @ApiResponse(responseCode = "429", description = "Too many codes that don't open a room")
+    @ApiResponse(responseCode = "423", description = "The room isn't taking new people, or is closed: restriction says until when")
     @PostMapping("/doors/{room}/ask")
     public RoomAsks.Door ask(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
                              @RequestBody(required = false) Ask ask, HttpServletRequest request) {

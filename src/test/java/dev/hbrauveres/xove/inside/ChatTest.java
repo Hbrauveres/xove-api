@@ -16,6 +16,7 @@ import dev.hbrauveres.xove.config.XoveProperties;
 import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.events.XoveEvent;
 import dev.hbrauveres.xove.livekit.VideoRooms;
+import dev.hbrauveres.xove.rooms.Restrictions;
 import dev.hbrauveres.xove.rooms.RoomVoices;
 import dev.hbrauveres.xove.rooms.Sanctions;
 import dev.hbrauveres.xove.rooms.TimeOut;
@@ -57,7 +58,8 @@ class ChatTest {
     void setUp() {
         XoveProperties settings = new XoveProperties(null, new XoveProperties.Room(3, null, null, null), null);
         rooms = new LiveRooms(settings, clock, new PeopleDirectory(), mock(EventPublisher.class),
-                mock(TaskScheduler.class), mock(VideoRooms.class), null, mock(RoomVoices.class), mock(Sanctions.class));
+                mock(TaskScheduler.class), mock(VideoRooms.class), null, mock(RoomVoices.class),
+                mock(Sanctions.class), mock(Restrictions.class));
         // Asked of the database first; that they still have their seat is the chat's own to check.
         when(inside.seatedIn(any(), anyString())).thenReturn(SOFA);
         EventPublisher publisher = mock(EventPublisher.class);

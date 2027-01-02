@@ -20,7 +20,8 @@ final class AtOnce {
                 try {
                     work.call();
                     return 1L;
-                } catch (org.springframework.web.server.ResponseStatusException | BannedException refused) {
+                } catch (org.springframework.web.server.ResponseStatusException | BannedException
+                         | RestrictedException refused) {
                     return 0L;
                 }
             })).toList();

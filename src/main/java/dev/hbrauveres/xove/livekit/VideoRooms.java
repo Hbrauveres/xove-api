@@ -194,8 +194,13 @@ public class VideoRooms {
 
     /** Ends the room's video for everyone. */
     public void close(String room) {
+        close(room, () -> false);
+    }
+
+    /** The same, unless by then {@code open} says that people may be there. */
+    public void close(String room, BooleanSupplier open) {
         call(new Call("DeleteRoom", nameOf(room), did("DeleteRoom", nameOf(room), () -> Map.of("room", nameOf(room))),
-                () -> false, () -> { }), 0, Duration.ZERO);
+                open, () -> { }), 0, Duration.ZERO);
     }
 
     /** A room's name in LiveKit: the environment's, and the room's code. */
