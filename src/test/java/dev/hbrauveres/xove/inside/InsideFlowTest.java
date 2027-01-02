@@ -25,7 +25,7 @@ import org.springframework.kafka.test.utils.ContainerTestUtils;
 
 /** A room seen from everywhere at once, through Kafka: from inside, from outside, by no member, and by the web. */
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, RoomPeople.class, RoomCalls.class})
+@Import(TestcontainersConfiguration.class)
 class InsideFlowTest {
 
     static final Duration KAFKA = Duration.ofSeconds(20);

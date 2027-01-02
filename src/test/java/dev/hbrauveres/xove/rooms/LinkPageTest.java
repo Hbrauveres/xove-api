@@ -24,7 +24,7 @@ import org.springframework.web.context.WebApplicationContext;
 
 /** The pages of the links people send, for whoever isn't signed in (workspace spec 0450). */
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, RoomPeople.class, RoomCalls.class})
+@Import(TestcontainersConfiguration.class)
 @TestPropertySource(properties = "xove.app-link=xove-test")
 @Transactional
 class LinkPageTest {

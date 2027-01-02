@@ -31,7 +31,7 @@ import org.springframework.test.context.TestPropertySource;
 /** Each kind of change reaches Kafka as its events, and comes back to this copy (workspace spec 0282). */
 @SpringBootTest
 @Import({TestcontainersConfiguration.class, RoomEventsFlowTest.Captured.class})
-@TestPropertySource(properties = {"xove.admin-emails=admin@example.com", "xove.room.seats=1"})
+@TestPropertySource(properties = "xove.room.seats=1")
 class RoomEventsFlowTest {
 
     static final Duration KAFKA = Duration.ofSeconds(20);
