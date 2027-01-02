@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 class ImageProblems {
 
     @ExceptionHandler(ImageCheck.Refused.class)
-    ProblemDetail imageRefused(ImageCheck.Refused ex) {
+    static ProblemDetail imageRefused(ImageCheck.Refused ex) {
         HttpStatus status = switch (ex.reason) {
             case "tooBig" -> HttpStatus.CONTENT_TOO_LARGE;
             case "notAnImage" -> HttpStatus.UNSUPPORTED_MEDIA_TYPE;
@@ -20,7 +20,7 @@ class ImageProblems {
     }
 
     @ExceptionHandler(ImageCrop.Refused.class)
-    ProblemDetail cropRefused(ImageCrop.Refused ex) {
+    static ProblemDetail cropRefused(ImageCrop.Refused ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 }

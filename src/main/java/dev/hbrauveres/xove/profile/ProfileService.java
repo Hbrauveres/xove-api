@@ -12,6 +12,7 @@ import dev.hbrauveres.xove.user.ImageAddress;
 import dev.hbrauveres.xove.user.PeopleDirectory;
 import dev.hbrauveres.xove.user.User;
 import dev.hbrauveres.xove.user.UserRepository;
+import dev.hbrauveres.xove.user.UserService;
 import dev.hbrauveres.xove.user.UserStatus;
 import java.time.Clock;
 import java.time.Duration;
@@ -30,6 +31,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Profiles: reading a member's, changing your own (name, About, accounts), hiding previous names. */
@@ -40,7 +42,7 @@ public class ProfileService {
     static final Duration NAME_WINDOW = Duration.ofMinutes(30);
     static final int PREVIOUS_NAMES = 5;
     static final int MAX_ACCOUNTS = 8;
-    static final String NO_ONE = "No one has this code";
+    public static final String NO_ONE = "No one has this code";
     static final int SEARCH_MIN = 2;
     static final int SEARCH_RESULTS = 20;
     /** How many originals of each kind a person keeps (workspace spec 0312). */
@@ -57,11 +59,15 @@ public class ProfileService {
     private final EventPublisher events;
     private final RoomEvents room;
     private final LiveRooms rooms;
+    private final UserService userService;
+    private final TransactionTemplate saving;
 
     public ProfileService(UserRepository users, NameChangeRepository nameChanges, ProfileAccountRepository accounts,
                           ProfileImageRepository images, ProfileOriginalRepository originals,
                           PeopleDirectory people, Clock clock, EventPublisher events, RoomEvents room,
-                          LiveRooms rooms, Codes codes) {
+                          LiveRooms rooms, Codes codes, UserService userService, TransactionTemplate saving) {
+        this.userService = userService;
+        this.saving = saving;
         this.originals = originals;
         this.codes = codes;
         this.events = events;
@@ -123,10 +129,93 @@ public class ProfileService {
         }
         me.describe(about);
         users.save(me);
-        accounts.deleteAllOf(me.getId());
-        accounts.saveAll(kept);
+        replaceAccounts(me, kept);
         told(me);
         return mine(me);
+    }
+
+    private void replaceAccounts(User me, List<ProfileAccount> kept) {
+        accounts.deleteAllOf(me.getId());
+        accounts.saveAll(kept);
+    }
+
+    /**
+     * Everything that's changed, in one step (workspace #436). The files are read and cut before anyone's row is
+     * held: that can take seconds, and a save that fails afterwards has kept nothing.
+     *
+     * @param picture the new picture's file, or null
+     * @param banner  the new banner's, or null
+     * @throws FieldRefused when something can't be saved: then nothing was
+     */
+    public MyProfileView saveAll(User me, ProfileChange change, byte[] picture, byte[] banner) {
+        if (change.name() != null) {
+            FieldRefused.checking("name", () -> NameRules.name(change.name()));
+        }
+        if (change.about() != null) {
+            FieldRefused.checking("about", () -> NameRules.about(change.about()));
+        }
+        if (change.accounts() != null) {
+            FieldRefused.checking("accounts", () -> accountsOf(me, change.accounts()));
+        }
+        NewImage newPicture = FieldRefused.reading("picture", () -> ready(me, ImageKind.PICTURE, change.picture(), picture));
+        NewImage newBanner = FieldRefused.reading("banner", () -> ready(me, ImageKind.BANNER, change.banner(), banner));
+        return saving.execute(status -> {
+            // As they are now: reading the files took a while, and someone may have taken them out of Xovê.
+            User person = users.hold(me.getId()).filter(u -> u.getStatus() == UserStatus.MEMBER)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Members only"));
+            String name = change.name() == null ? person.getName() : NameRules.name(change.name());
+            if (!name.equals(person.getName())) {
+                FieldRefused.checking("name", () -> rename(person, name));
+            }
+            if (change.about() != null) {
+                person.describe(NameRules.about(change.about()));
+            }
+            FieldRefused.checking("picture", () -> put(person, ImageKind.PICTURE, newPicture));
+            FieldRefused.checking("banner", () -> put(person, ImageKind.BANNER, newBanner));
+            if (change.bannerLook() != null) {
+                FieldRefused.checking("bannerLook", () -> look(person, change.bannerLook()));
+            }
+            users.save(person);
+            if (change.accounts() != null) {
+                replaceAccounts(person, accountsOf(person, change.accounts()));
+            }
+            told(person);
+            return mine(person);
+        });
+    }
+
+    /** Null for an image that stays. */
+    private NewImage ready(User me, ImageKind kind, ProfileChange.Image image, byte[] upload) {
+        boolean sent = upload != null;
+        if (image == null && !sent) {
+            return null;
+        }
+        boolean removed = image != null && Boolean.TRUE.equals(image.remove());
+        boolean again = image != null && image.original() != null;
+        int ways = (sent ? 1 : 0) + (removed ? 1 : 0) + (again ? 1 : 0);
+        if (ways != 1 || (image == null || image.crop() == null) != removed) {
+            throw new ImageCrop.Refused("Send a file and its crop, or one of your photos and its crop, or remove.");
+        }
+        if (removed) {
+            return NewImage.NONE;
+        }
+        return sent ? NewImage.from(upload, image.crop(), kind)
+                : NewImage.again(originalOf(me, kind, image.original()), image.crop(), kind);
+    }
+
+    private void put(User me, ImageKind kind, NewImage image) {
+        if (image == null) {
+            return;
+        }
+        if (image.cut() == null) {
+            images.deleteById(new ProfileImage.Key(me.getId(), kind));
+            setVersion(me, kind, 0);
+        } else if (image.fresh() != null) {
+            keep(me, kind, image.fresh(), image.crop(), image.cut());
+        } else {
+            // Asked again: it may have been forgotten since.
+            cut(me, kind, originalOf(me, kind, image.code()), image.crop(), image.cut());
+        }
     }
 
     /** Hides every previous entry with that name; it stays for admins. */
@@ -152,6 +241,13 @@ public class ProfileService {
      */
     @Transactional
     public MyProfileView saveBannerLook(User me, BannerLook look) {
+        look(me, look);
+        users.save(me);
+        told(me);
+        return mine(me);
+    }
+
+    private void look(User me, BannerLook look) {
         BannerColours kept = BannerColoursJson.read(me.getBannerColours());
         BannerCheck.check(look, kept, me.getBannerVersion() > 0);
         if (look.pixels() != null) {
@@ -161,9 +257,6 @@ public class ProfileService {
             BannerColours colours = look.colours() != null ? look.colours() : kept;
             me.bannerLook(BannerColoursJson.write(colours), look.shows());
         }
-        users.save(me);
-        told(me);
-        return mine(me);
     }
 
     /**
@@ -176,34 +269,34 @@ public class ProfileService {
         if (crop == null) {
             ImageCheck.Encoded image = ImageCheck.check(upload, kind);
             var original = new ImageCheck.Original(image, kind.width, kind.height, null, kind.width, kind.height);
-            return keep(me, kind, original, ImageCrop.whole(kind.width, kind.height), image);
+            keep(me, kind, original, ImageCrop.whole(kind.width, kind.height), image);
+        } else {
+            NewImage image = NewImage.from(upload, crop, kind);
+            keep(me, kind, image.fresh(), image.crop(), image.cut());
         }
-        return ImageCheck.oneAtATime(() -> {
-            ImageCheck.Original original = ImageCheck.original(upload);
-            // the page's crop is on the photo as it came; it's kept, maybe read smaller
-            crop.check(original.sourceWidth(), original.sourceHeight(), kind);
-            ImageCrop kept = crop.scaled(original.sourceWidth(), original.sourceHeight(),
-                    original.width(), original.height(), kind);
-            return keep(me, kind, original, kept, ImageCheck.cut(original.image(), kept, kind));
-        });
+        told(me);
+        return mine(me);
     }
 
-    private MyProfileView keep(User me, ImageKind kind, ImageCheck.Original original, ImageCrop crop,
-                               ImageCheck.Encoded image) {
+    private void keep(User me, ImageKind kind, ImageCheck.Original original, ImageCrop crop,
+                      ImageCheck.Encoded image) {
         ProfileOriginal kept = originals.save(new ProfileOriginal(newCode(), me.getId(), kind, original, crop, image, next(me, kind)));
         keepRecent(me, kind);
-        return show(me, kind, image, kept.getId());
+        show(me, kind, image, kept.getId());
     }
 
     /** The image cut again, from one of my originals at a new crop; that original moves first. */
     @Transactional
     public MyProfileView cutFrom(User me, ImageKind kind, String originalCode, ImageCrop crop) {
         ProfileOriginal original = originalOf(me, kind, originalCode);
-        crop.check(original.getWidth(), original.getHeight(), kind);
-        ImageCheck.Encoded image = ImageCheck.oneAtATime(
-                () -> ImageCheck.cut(ImageCheck.decode(original.getBytes()), crop, kind));
+        cut(me, kind, original, crop, NewImage.again(original, crop, kind).cut());
+        told(me);
+        return mine(me);
+    }
+
+    private void cut(User me, ImageKind kind, ProfileOriginal original, ImageCrop crop, ImageCheck.Encoded image) {
         original.recut(crop, image, next(me, kind));
-        return show(me, kind, image, original.getId());
+        show(me, kind, image, original.getId());
     }
 
     /** My originals of one kind, newest first, and which one today's image was cut from. */
@@ -236,12 +329,10 @@ public class ProfileService {
         originals.deleteRow(original.id());
     }
 
-    private MyProfileView show(User me, ImageKind kind, ImageCheck.Encoded image, UUID originalId) {
+    private void show(User me, ImageKind kind, ImageCheck.Encoded image, UUID originalId) {
         int version = versionOf(me, kind) + 1;
         images.save(new ProfileImage(me.getId(), kind, image, originalId, version));
         setVersion(me, kind, version);
-        told(me);
-        return mine(me);
     }
 
     private UUID inUse(User me, ImageKind kind) {
@@ -420,7 +511,7 @@ public class ProfileService {
                 ImageAddress.of(person.getCode(), "banner", person.getBannerVersion()),
                 BannerColoursJson.read(person.getBannerColours()), person.getBannerShows(),
                 person.isBannerPixels(),
-                LocalDate.ofInstant(person.getCreatedAt(), ZoneOffset.UTC),
+                LocalDate.ofInstant(person.getCreatedAt(), ZoneOffset.UTC), userService.isAdmin(person) ? true : null,
                 hidden);
     }
 

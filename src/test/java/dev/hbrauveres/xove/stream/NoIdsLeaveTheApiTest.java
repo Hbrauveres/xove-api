@@ -152,6 +152,7 @@ class NoIdsLeaveTheApiTest {
                 .content("{\"name\":\"Games\"}"), "sub-bruno");
         assertNoIds(room);
         assertNoIds(body("/api/rooms", "sub-bruno"));
+        assertNoIds(body("/api/people/" + bruno.getCode() + "/rooms", "sub-bruno"));
         assertNoIds(body("/api/rooms/" + com.jayway.jsonpath.JsonPath.read(room, "$.code") + "/members", "sub-bruno"));
         assertNoIds(send(post("/api/room/enter"), "sub-bruno"));
         assertNoIds(send(post("/api/livekit/token"), "sub-ana"));
