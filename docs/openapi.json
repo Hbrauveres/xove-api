@@ -5491,6 +5491,76 @@
         "tags" : [ "inside-controller" ]
       }
     },
+    "/api/rooms/{room}/talked" : {
+      "post" : {
+        "description" : "With a seat in it. Once a minute while I talk, and before I go out. No more counts than the time since then, or since I may speak there, and 2 minutes at most; nothing while I may not speak. It doesn't say how much counted.",
+        "operationId" : "talked",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Talked"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "No seconds, or less than 0"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "No seat in it"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "For how long I talked in a room, since I last said so",
+        "tags" : [ "inside-controller" ]
+      }
+    },
     "/api/rooms/{room}/typing" : {
       "put" : {
         "description" : "With a seat in it. Everyone else there is told with person.typing, each time. Sending a message needs no false after it. 10 times in 10 seconds for each person.",
@@ -5650,7 +5720,7 @@
     },
     "/api/rooms/{room}/watching" : {
       "put" : {
-        "description" : "Its members.",
+        "description" : "Its members. also, fullScreen and over are only counted, for me and whoever shares: the room is told of the stage alone.",
         "operationId" : "watching_1",
         "parameters" : [ {
           "in" : "path",
@@ -5682,7 +5752,7 @@
                 }
               }
             },
-            "description" : "A wrong kind, or no sharer"
+            "description" : "A wrong kind, no sharer, or over 20 in also"
           },
           "401" : {
             "description" : "Not signed in (no body)"
@@ -6007,6 +6077,19 @@
             "format" : "int32"
           }
         }
+      },
+      "Also" : {
+        "type" : "object",
+        "properties" : {
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "screen", "camera" ]
+          },
+          "sharerCode" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "kind", "sharerCode" ]
       },
       "AppSignIn" : {
         "type" : "object",
@@ -7407,6 +7490,18 @@
           }
         }
       },
+      "Talked" : {
+        "type" : "object",
+        "properties" : {
+          "seconds" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "How long I talked since I last said so, or came in",
+            "minimum" : 0
+          }
+        },
+        "required" : [ "seconds" ]
+      },
       "TimeOut" : {
         "type" : "object",
         "properties" : {
@@ -7459,9 +7554,24 @@
       "WatchRequest" : {
         "type" : "object",
         "properties" : {
+          "also" : {
+            "type" : "array",
+            "description" : "The other streams that play here, side by side, up to 20. Nobody is told",
+            "items" : {
+              "$ref" : "#/components/schemas/Also"
+            }
+          },
+          "fullScreen" : {
+            "type" : "boolean",
+            "description" : "The room is in full screen here. Nobody is told"
+          },
           "kind" : {
             "type" : "string",
             "enum" : [ "screen", "camera" ]
+          },
+          "over" : {
+            "type" : "boolean",
+            "description" : "The small picture is over another program. Nobody is told"
           },
           "sharerCode" : {
             "type" : "string",
