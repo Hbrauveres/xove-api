@@ -170,6 +170,7 @@ class StatisticsTest {
 
         assertThat(mine(ana, "HOST")).containsEntry("have", 10).containsEntry("earnedAt", SAID);
         calls.delete(ana, "/" + sofa).andExpect(status().isNoContent());
+        saved.flush();
         assertThat(mine(ana, "HOST")).as("its invites went with the room").containsEntry("have", 0).containsEntry("earnedAt", SAID);
     }
 
