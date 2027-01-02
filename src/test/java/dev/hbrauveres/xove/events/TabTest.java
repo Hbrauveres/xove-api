@@ -120,7 +120,7 @@ class TabTest {
     void theAppsSnapshotHoldsOnlyWhatItSays() {
         var fields = json.readTree(json.writeValueAsString(snapshot(in(SOFA))));
 
-        assertThat(fields.propertyNames()).containsExactlyInAnyOrder("me", "admin", "rooms", "inside", "moved", "by", "started");
+        assertThat(fields.propertyNames()).containsExactlyInAnyOrder("me", "admin", "rooms", "bans", "inside", "moved", "by", "started");
         assertThat(fields.get("inside").propertyNames()).containsExactlyInAnyOrder("room", "seat", "view");
     }
 

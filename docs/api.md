@@ -85,7 +85,7 @@ A room's owner may do these to anyone in it, a moderator only to members, and no
 
 Where someone is told that it wasn't their choice, `byAdmin: true` says that an admin of Xovê did it, and never who:
 
-- **In place of `byModerator`**, when an admin stopped my stream; and beside `disconnected`, when one put me out. An admin who also looks after the room, and may do it by that, does it as a moderator.
+- **In place of `byModerator`**, when an admin stopped my stream; and beside `disconnected`, when one put me out. An admin who also looks after the room, and may do it by that, does it as a moderator. The very track that was stopped isn't taken again either, also once a restriction is over.
 - **In `room.updated`**, for everyone in a room an admin handed over, and **in `room.gone`**, for everyone in one an admin deleted.
 
 ## A restricted room
@@ -144,7 +144,7 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `POST /api/admin/access-requests/{code}/decline` | Admins | Declines the person's request; they may ask again |
 | `GET /api/admin/members` | Admins | The members |
 | `DELETE /api/admin/members/{code}` | Admins | Removes a member (by their code) and ends all their sessions |
-| `GET /api/admin/rooms` | Admins | Every room, the newest first: `code`, `name`, `picture`, `owner` (`code`, `name`, `picture`), how many `people` and `streams` are in it now, when it was `created` its `restriction` (`kind`, `until`, `reason`), if any, and `next` (`code`, `name`, `picture`): who would own it without its owner, absent with nobody else in it. Counts only: never who is inside, or what they share |
+| `GET /api/admin/rooms` | Admins | Every room, the newest first: `code`, `name`, `picture`, `owner` (`code`, `name`, `picture`), how many `people` and `streams` are in it now, when it was `created`, its `restriction` (`kind`, `until`, `reason`), if any, and `next` (`code`, `name`, `picture`): who would own it without its owner, absent with nobody else in it. Counts only: never who is inside, or what they share |
 | `GET /api/admin/rooms/{room}/picture` | Admins | Any room's picture |
 | `POST /api/admin/rooms/{room}/transfer` | Admins | Hands it over to who comes `next` (`to`, their code): the moderator who has been in it the longest, or else the member (204). Its owner becomes a member, and their invites are revoked. A restriction stays. 409 when someone else comes next by now, or nobody, and nothing changes |
 | `DELETE /api/admin/rooms/{room}` | Admins | Deletes it, as its owner does (204) |
