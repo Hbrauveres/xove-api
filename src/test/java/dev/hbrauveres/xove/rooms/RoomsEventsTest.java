@@ -68,6 +68,19 @@ class RoomsEventsTest {
     }
 
     @Test
+    void whatAModeratorChangesIsToldToTheSamePeople() throws Exception {
+        User davi = people.in(room, "Davi", Role.MODERATOR, 5);
+        String[] everyone = {ana.getCode(), bia.getCode(), caio.getCode(), davi.getCode()};
+
+        calls.put(davi, "/" + room, "{\"asking\":true}").andExpect(status().isOk());
+        calls.delete(davi, "/" + room + "/members/" + caio.getCode()).andExpect(status().isOk());
+
+        assertThat(told()).extracting(XoveEvent.RoomChanged::members).containsExactly(false, true);
+        assertThat(told()).allSatisfy(change -> assertThat(change.people()).containsExactlyInAnyOrder(everyone));
+        assertThat(roles(caio)).isEmpty();
+    }
+
+    @Test
     void aNewRoleAndANewOwnerAlsoChangeWhoIsInIt() throws Exception {
         calls.put(ana, "/" + room + "/members/" + bia.getCode(), "{\"role\":\"MODERATOR\"}").andExpect(status().isOk());
         calls.post(ana, "/" + room + "/owner", "{\"code\":\"" + bia.getCode() + "\"}").andExpect(status().isOk());

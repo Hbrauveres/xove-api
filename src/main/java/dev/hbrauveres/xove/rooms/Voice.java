@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 import java.util.Arrays;
 
-/** Who may speak in a room; its owner chooses. */
+/** Who may speak in a room; its owner and moderators choose. */
 public enum Voice {
     /** Anyone in it, at any time. */
     EVERYONE("everyone"),

@@ -184,15 +184,15 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `GET /api/rooms` | Members | The rooms I'm in, with my role in each, whether it's a favorite of mine, whether people can ask to join, who may speak in it (`voice`: `everyone`, `streams` or `nobody`), how many people are in it now and who (`here`: `code`, `name`, `picture`), whether someone is live and each stream (`streams`: its person's `code`, and `kind`), its `description` (or null) and, for its owner and moderators, how many wait to be let in (`asks`). While I'm timed out in one, it also has `timeOut`: `until` and `reason` (or null). For an admin of Xovê it has `admin`: true, and while it's [restricted](#a-restricted-room), `restriction`: `kind`, `until` (or null) and `reason` |
 | `GET /api/earlier` | Members | Who was live and who joined lately in my rooms ([Earlier](#earlier)); `before` asks for the next page |
 | `POST /api/rooms` | Members | Creates a room (201): `name`, by a person's name's rules, and `asking`. I'm its owner, and everyone may speak in it |
-| `PUT /api/rooms/{room}` | Its owner | Changes the `name`, the `description` (one line, up to 80 characters; an empty one removes it), whether people can ask to join (`asking`), or who may speak (`voice`); what's left out stays. Another `voice` counts at once for everyone inside ([who may speak](architecture.md#who-may-speak)). 400 for a `voice` that isn't one of the three |
+| `PUT /api/rooms/{room}` | Its owner and moderators; another `name`, its owner | Changes the `name`, the `description` (one line, up to 80 characters; an empty one removes it), whether people can ask to join (`asking`), or who may speak (`voice`); what's left out stays. Another `voice` counts at once for everyone inside ([who may speak](architecture.md#who-may-speak)). 400 for a `voice` that isn't one of the three; 403 for a moderator with a `name` that isn't the room's, and nothing is saved |
 | `DELETE /api/rooms/{room}` | Its owner | Deletes it, for everyone in it (204) |
 | `GET /api/rooms/{room}/picture` | In the room | Its picture |
-| `PUT /api/rooms/{room}/picture` | Its owner | A new picture, cut from the photo at the crop (`x`, `y`, `w`, `h`); the photo isn't kept |
-| `DELETE /api/rooms/{room}/picture` | Its owner | Removes it |
+| `PUT /api/rooms/{room}/picture` | Its owner and moderators | A new picture, cut from the photo at the crop (`x`, `y`, `w`, `h`); the photo isn't kept |
+| `DELETE /api/rooms/{room}/picture` | Its owner and moderators | Removes it |
 | `PUT /api/rooms/{room}/favorite` | In the room | My own mark on the room (`on`); nobody else sees it |
 | `GET /api/rooms/{room}/members` | In the room | Who is in it, with their roles, the longest first |
 | `PUT /api/rooms/{room}/members/{person}` | Its owner | Makes them a `MODERATOR` or a `MEMBER` |
-| `DELETE /api/rooms/{room}/members/{person}` | Its owner | Takes them out |
+| `DELETE /api/rooms/{room}/members/{person}` | Its owner on anyone, a moderator on members | Takes them out |
 | `POST /api/rooms/{room}/members/{person}/disconnect` | Its owner on anyone, a moderator on members or an admin of Xovê who is in it on anyone ([above](#muting-stopping-disconnecting-timing-out-and-banning)) | Puts them out of the room now: their seat or place, and their streams (204). They're still a member and may come back |
 | `POST /api/rooms/{room}/disconnect` | The same | The same to several (`codes`): answers who is out now (`disconnected`) and whom I can't put out (`refused`) |
 | `POST /api/rooms/{room}/streams/stop` | The same | Stops these `streams` (each `code`, and `kind` or both without it): answers those that ended (`stopped`) and whose I can't stop (`refused`) |
