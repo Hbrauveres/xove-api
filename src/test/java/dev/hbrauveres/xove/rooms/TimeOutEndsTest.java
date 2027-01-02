@@ -65,7 +65,7 @@ class TimeOutEndsTest {
 
         verify(timeOuts).forget(sofa.getId(), ANA);
         verify(live).permit(SOFA, ANA);
-        verify(rooms).tellBansChanged(sofa);
+        verify(rooms).tellTimeOutOver(sofa, ANA);
         assertThat(planned).hasSize(1);
     }
 
@@ -75,7 +75,7 @@ class TimeOutEndsTest {
 
         planned.getFirst().work().run();
 
-        verify(rooms, never()).tellBansChanged(any());
+        verify(rooms, never()).tellTimeOutOver(any(), any());
     }
 
     @Test

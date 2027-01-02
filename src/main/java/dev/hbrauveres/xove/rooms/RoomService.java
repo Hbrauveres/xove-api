@@ -467,9 +467,14 @@ public class RoomService {
     void endTimeOut(Room room, UUID user, String person) {
         if (sanctions.endTimeOut(room.getId(), user)) {
             onceSaved(() -> live.permit(room.getCode(), person));
-            events.publish(new XoveEvent.TimeOutChanged(room.getCode(), person));
-            tellBansChanged(room);
+            tellTimeOutOver(room, person);
         }
+    }
+
+    /** Ended early or at its time: its person hears that there's none, and who looks after the room too. */
+    void tellTimeOutOver(Room room, String person) {
+        events.publish(new XoveEvent.TimeOutChanged(room.getCode(), person));
+        tellBansChanged(room);
     }
 
     void takeOut(Room room, RoomMember member, String person) {

@@ -12,8 +12,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A time-out that ends by itself: LiveKit is told then that its person may send again, its row goes,
- * and who looks after the room is told. Each
- * is waited for on its own, and all of them again when the API starts. How things are is read only then, so one
+ * and they and who looks after the room are told. Each is waited for on its own, and all of them again when the API starts. How things are is read only then, so one
  * that was replaced or ended meanwhile does no harm.
  */
 @Component
@@ -61,7 +60,7 @@ class TimeOutEnds {
         return rooms.hold(room).map(held -> {
             TimeOut lasts = sanctions.timeOut(room, person).orElse(null);
             if (lasts == null && timeOuts.forget(held.getId(), person) > 0) {
-                rooms.tellBansChanged(held);
+                rooms.tellTimeOutOver(held, person);
             }
             return lasts;
         }).orElse(null);
