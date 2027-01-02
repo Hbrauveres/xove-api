@@ -15,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import dev.hbrauveres.xove.MutableClock;
+import dev.hbrauveres.xove.TestClock;
 import dev.hbrauveres.xove.TestcontainersConfiguration;
 import dev.hbrauveres.xove.events.Audience;
 import dev.hbrauveres.xove.events.EventHub;
@@ -43,30 +44,18 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.ResultActions;
 
 /** Who sends a still of their screen, when, and who gets it (workspace #456). Bia shares; Ana looks from Home. */
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, RoomPeople.class, RoomCalls.class})
+@Import({TestcontainersConfiguration.class, TestClock.class})
 class StillsTest {
 
     static final Instant NOW = Instant.parse("2027-01-01T20:00:00Z");
     static final String SCREEN = "{\"kind\":\"screen\",\"participantSid\":\"PA_1\",\"trackSid\":\"TR_1\"}";
     static final byte[] PICTURE = TestImages.jpeg(64, 36);
-
-    @TestConfiguration(proxyBeanMethods = false)
-    static class FixedClock {
-        @Bean
-        @Primary
-        MutableClock testClock() {
-            return new MutableClock(NOW);
-        }
-    }
 
     @Autowired MutableClock clock;
     @Autowired RoomPeople people;

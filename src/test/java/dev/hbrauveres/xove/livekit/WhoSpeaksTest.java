@@ -45,7 +45,7 @@ import tools.jackson.databind.json.JsonMapper;
  * its place. Nothing is rolled back: LiveKit is told from another thread, which sees only what's saved.
  */
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, RoomPeople.class, RoomCalls.class})
+@Import(TestcontainersConfiguration.class)
 @TestPropertySource(properties = {
         "xove.livekit.url=ws://localhost:1",
         "xove.livekit.api-key=APItest",

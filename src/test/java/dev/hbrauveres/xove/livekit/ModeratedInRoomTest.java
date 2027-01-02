@@ -46,9 +46,8 @@ import tools.jackson.databind.json.JsonMapper;
  * rolled back: both are told from other threads.
  */
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, RoomPeople.class, RoomCalls.class})
+@Import(TestcontainersConfiguration.class)
 @TestPropertySource(properties = {
-        "xove.admin-emails=admin@example.com",
         "xove.livekit.url=ws://localhost:1",
         "xove.livekit.api-key=APItest",
         "xove.livekit.api-secret=0123456789abcdef0123456789abcdef0123456789abcdef", // gitleaks:allow (fake test value)
