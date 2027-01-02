@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -219,6 +220,13 @@ public class RoomSeats {
     public synchronized boolean isSeated(String code) {
         tidy();
         return seats.containsKey(code);
+    }
+
+    /** Who has a seat and isn't away: their program is connected. */
+    public synchronized Set<String> present() {
+        tidy();
+        return seats.entrySet().stream().filter(seat -> seat.getValue().awayUntil == null).map(Map.Entry::getKey)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     /**

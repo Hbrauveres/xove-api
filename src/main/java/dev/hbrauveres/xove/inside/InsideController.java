@@ -4,8 +4,8 @@ import dev.hbrauveres.xove.auth.CurrentUser;
 import dev.hbrauveres.xove.livekit.LiveKitAccess;
 import dev.hbrauveres.xove.room.NoSeatOfferException;
 import dev.hbrauveres.xove.room.SeatStatus;
-import dev.hbrauveres.xove.stream.StartRequest;
 import dev.hbrauveres.xove.stream.OutsideView;
+import dev.hbrauveres.xove.stream.StartRequest;
 import dev.hbrauveres.xove.stream.StreamActions;
 import dev.hbrauveres.xove.stream.StreamSettings;
 import dev.hbrauveres.xove.stream.StreamsView;
@@ -16,6 +16,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.servlet.http.HttpServletResponse;
+import java.time.ZoneOffset;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -31,6 +32,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Being in one of the rooms people create (workspace spec 0448): a seat, its video, its streams. The same
@@ -55,14 +57,29 @@ public class InsideController {
 
     record EnterRoom(
             @Schema(description = "From an app already in the room's video: confirms its seat after an API restart")
-            String participantSid) {
+            String participantSid,
+            @Schema(description = "How many minutes ahead of UTC the clock of this computer is (-180 in São Paulo), to know "
+                    + "which day it is, and if it's night, where I am. Kept in memory only",
+                    minimum = "-720", maximum = "840")
+            Integer utcOffset) {
+
+        /** Or null when it isn't said. */
+        ZoneOffset offset() {
+            if (utcOffset == null) {
+                return null;
+            }
+            if (utcOffset < -12 * 60 || utcOffset > 14 * 60) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No place on Earth has that utcOffset.");
+            }
+            return ZoneOffset.ofTotalSeconds(utcOffset * 60);
+        }
     }
 
     @Operation(summary = "Go into a room: a seat, or a place in its queue",
             description = "Its members. Once; then the place and the offer come as events (GET /api/events?for=app). "
                     + "Leaves any other room, streams included.")
     @ApiResponse(responseCode = "200", description = "OK")
-    @ApiResponse(responseCode = "400", description = "X-Xove-Move isn\'t written as it should be")
+    @ApiResponse(responseCode = "400", description = "X-Xove-Move isn\'t written as it should be, or utcOffset is out of range")
     @ApiResponse(responseCode = "404", description = "Not a room of mine")
     @ApiResponse(responseCode = "412", description = "With X-Xove-Move: I chose something newer. Nothing was done")
     @PostMapping("/enter")
@@ -73,7 +90,7 @@ public class InsideController {
                             HttpServletResponse response) {
         Move said = Move.read(move);
         LiveRooms.Entered entered = inside.enter(currentUser.member(google), room,
-                request == null ? null : request.participantSid(), said);
+                request == null ? null : request.participantSid(), request == null ? null : request.offset(), said);
         answerTo(said, entered.moved(), response);
         return entered.seat();
     }

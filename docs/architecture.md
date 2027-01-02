@@ -52,6 +52,7 @@ One package per part of the domain, under `dev.hbrauveres.xove`. Each holds its 
 | `inside` | Being in one of the rooms people create: each room's own seats, streams and events, one room at a time, and the pass to its video | `LiveRooms` (all of them, in memory; who may speak), `InsideService` (who may), `InsideController` |
 | `livekit` | Tokens to join the video room, and LiveKit's webhooks | `LiveKitTokens`, `LiveKitController`, `VideoRooms` (each room's video: its pass, what someone may send, taking someone out), `MaySend`, `LiveKitWebhookVerifier`, `LiveKitWebhookController` |
 | `events` | The events: each page's event stream, its snapshot, publishing to and reading from Kafka, the room's comparison and deadlines ([Events](events.md)) | `XoveEvent`, `EventPublisher`, `EventListener`, `EventHub`, `EventsController`, `RoomEvents` |
+| `counting` | What each person did in the rooms people create, as totals only: hours streamed and watched, streams, messages, and what they earned. Nothing gives it out yet | `Counting` (plain Java: what's counted, and for whom), `Counts` (writes it down), `Count`, `Achievement` |
 | `config` | Security, the app's settings, and the page that opens the desktop app | `SecurityConfig`, `XoveProperties`, `AppPage` |
 | `inside`, its chat | What people in a room write to each other, passed on to who has a seat there and never saved; answers, reactions and deleting | `Chat`, `ChatController`, `SentLately` (how fast, and what came twice), `Remembered` (the last messages, a while), `Emoji` (what is exactly one) |
 
@@ -196,9 +197,9 @@ A room's owner chooses its `voice`: `everyone` with a seat, `streams` (only some
 
 | Where | What | Why there |
 | --- | --- | --- |
-| **PostgreSQL** | Users, their status, codes and profiles, images, access requests, sessions, the rooms people create with their members, bans and time-outs, and when people were live in them | It must survive restarts and deploys: who's a member, who's signed in, who they say they are |
+| **PostgreSQL** | Users, their status, codes and profiles, images, access requests, sessions, the rooms people create with their members, bans and time-outs, when people were live in them, and the totals of what each person did there | It must survive restarts and deploys: who's a member, who's signed in, who they say they are |
 | **Kafka** | The events of the last hour | They only carry changes between the API's parts; nothing reads them later, so the broker keeps no volume |
-| **The API's memory** | Seats and the queue (`RoomSeats`), when each person last chose where to be (`Moves`), live streams (`Streams`), who watches what (`Watching`), for today's room and for each room people went into (`LiveRooms`), all by code; the names and pictures of who came in (`PeopleDirectory`); the searches of the last minute (`SearchLimit`); when each person wrote to a chat in the last minute, without the text (`SentLately`), and how often they reacted, or said they're writing, in the last 10 seconds; of each room's last messages, how they start and their reactions, for at most 12 hours (`Remembered`); the open event streams (`EventHub`) | It changes every second, means something only while people are connected, and there is one API instance for a handful of people: nothing worth writing down |
+| **The API's memory** | Seats and the queue (`RoomSeats`), when each person last chose where to be (`Moves`), live streams (`Streams`), who watches what (`Watching`), for today's room and for each room people went into (`LiveRooms`), all by code; the names and pictures of who came in (`PeopleDirectory`); the searches of the last minute (`SearchLimit`); when each person wrote to a chat in the last minute, without the text (`SentLately`), and how often they reacted, or said they're writing, in the last 10 seconds; of each room's last messages, how they start and their reactions, for at most 12 hours (`Remembered`); what each person did since the last minute (`Counting`), and what time it is where they are; the open event streams (`EventHub`) | It changes every second, means something only while people are connected, and there is one API instance for a handful of people: nothing worth writing down |
 
 **What a restart loses.** A new version of the API (every API deploy, never a web deploy) starts with an empty room. The old one closes every event stream as it stops; the pages open theirs again on the new one and bring the room back on their own:
 - each room page whose snapshot shows no seat asks for it again, sending its LiveKit connection: LiveKit doesn't report that connection joining again, so this confirms the seat;
@@ -209,9 +210,18 @@ It also forgets who moved when, so a request to go into a room that says it was 
 
 Sessions are in the database, so nobody is signed out.
 
+**Counting what people do.** Each room says what goes on in it whenever something may have changed, and between two changes nothing was different: so `Counting` gives the time since the last one to whoever it belongs to. The API measures it all itself.
+
+- **Streamed** is being live while someone else in the room watches; **watched** is having someone else's stream on. A screen with a camera, or ten people watching, count once. Someone whose program isn't connected counts nothing, and nobody is watched by them.
+- **A time in a row** goes on after up to 5 minutes without it, which aren't counted. Being live again within them is the same stream.
+- **Once a minute, and when the API stops, `Counts` adds it to the database,** each person's in one transaction. Without the database it waits in memory for the next minute. A restart loses nothing that was counted; a crash, up to the last minute. What isn't counted is the time the API was down.
+- **Only added, never replaced,** so two copies can write at once while one takes over.
+- No step adds more than 2 minutes, whatever the clock does.
+- Today an app says one stream on each person's stage, so someone watching several side by side counts for the main one's sharer only.
+
 **Names and pictures without the database.** Each stream and each seated person comes with their current name and picture, from `PeopleDirectory`: filled when someone enters the room and updated when they save their profile. A save sends `person.changed` and `profile.changed` at once, so a rename or a new picture reaches every page the moment it's saved, and no event reads the database for it.
 
-**Almost nothing runs on an interval.** Whatever has run out is tidied away when the next deadline comes (scheduled) or when someone asks, by the clock. The only repeated work is each event stream's 25-second comment and, every hour, deleting when people were live over 14 days ago (`Earlier`). The logic is `synchronized` per object: one API instance, so no locks across machines.
+**Almost nothing runs on an interval.** Whatever has run out is tidied away when the next deadline comes (scheduled) or when someone asks, by the clock. The only repeated work is each event stream's 25-second comment, writing down what people did once a minute (`Counts`) and, every hour, deleting when people were live over 14 days ago (`Earlier`). The logic is `synchronized` per object: one API instance, so no locks across machines.
 
 **Running two copies.** During a deploy the new version starts next to the old one, each with its own memory and both on the same Kafka; each copy tells its own pages only its own events. The old one keeps serving until the new one is healthy, then closes its streams, and the room moves over as above.
 
