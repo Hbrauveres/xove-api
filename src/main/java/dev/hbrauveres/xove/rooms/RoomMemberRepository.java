@@ -51,6 +51,19 @@ interface RoomMemberRepository extends JpaRepository<RoomMember, RoomMember.Key>
             """)
     List<Mine> roomsOf(UUID user);
 
+    /** A room two people are in, and the other one's role there. */
+    record Shared(Room room, Role role) {
+    }
+
+    /** The rooms both are in, in the order of {@code me}'s. */
+    @Query("""
+            select new dev.hbrauveres.xove.rooms.RoomMemberRepository$Shared(r, other.role)
+            from RoomMember mine join RoomMember other on other.roomId = mine.roomId join Room r on r.id = mine.roomId
+            where mine.userId = :me and other.userId = :person
+            order by mine.since, r.code
+            """)
+    List<Shared> shared(UUID me, UUID person);
+
     /** One of this person's rooms, both by their codes. */
     @Query("""
             select new dev.hbrauveres.xove.rooms.RoomMemberRepository$Mine(r, m.role, m.favorite, t.endsAt, t.reason, u.email,
