@@ -1,6 +1,7 @@
 package dev.hbrauveres.xove.inside;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeast;
@@ -12,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import dev.hbrauveres.xove.MutableClock;
 import dev.hbrauveres.xove.TestcontainersConfiguration;
 import dev.hbrauveres.xove.events.Audience;
@@ -25,7 +27,11 @@ import dev.hbrauveres.xove.rooms.Role;
 import dev.hbrauveres.xove.rooms.RoomCalls;
 import dev.hbrauveres.xove.rooms.RoomPeople;
 import dev.hbrauveres.xove.stream.Still;
+import dev.hbrauveres.xove.stream.StreamKind;
 import dev.hbrauveres.xove.user.User;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -312,6 +318,100 @@ class StillsTest {
         calls.put(bia, "/" + sofa + "/streams/screen/still", "{}").andExpect(status().isUnsupportedMediaType());
 
         look(ana).andExpect(status().isOk());
+    }
+
+    @Test
+    void turnedOffItsGoneAtOnceAndNothingIsAskedForNorTaken() throws Exception {
+        look(ana);
+        send().andExpect(status().isNoContent());
+
+        preview(bia, false).andExpect(status().isNoContent());
+        clearInvocations(events);
+        clock.advance(Stills.TOLD);
+
+        assertThat(kept()).isNull();
+        look(ana).andExpect(status().isNoContent()).andExpect(content().string(""));
+        assertThat(told()).isEmpty();
+        send().andExpect(status().isConflict()).andExpect(jsonPath("$.reason").value("unwanted"));
+        assertThat(previewFromOutside()).as("a still doesn't turn it on").isFalse();
+    }
+
+    /** It was sent before, and its picture is still coming in when its person turns it off. */
+    @Test
+    void aStillThatWasOnItsWayDoesntBringItBack() throws Exception {
+        look(ana);
+        InputStream slow = new ByteArrayInputStream(PICTURE) {
+            @Override
+            public byte[] readNBytes(int most) throws IOException {
+                stills.preview(bia, sofa, StreamKind.SCREEN, false);
+                return super.readNBytes(most);
+            }
+        };
+
+        assertThatThrownBy(() -> stills.send(bia, sofa, StreamKind.SCREEN, slow)).isInstanceOf(Stills.Unwanted.class);
+
+        assertThat(kept()).isNull();
+        assertThat(previewFromOutside()).isFalse();
+    }
+
+    @Test
+    void turnedOnAgainItComesAsBefore() throws Exception {
+        preview(bia, false);
+        preview(bia, true).andExpect(status().isNoContent());
+
+        assertThat(previewFromOutside()).isTrue();
+        look(ana).andExpect(status().isNoContent());
+        assertThat(told()).containsExactly(wanted(30));
+        send().andExpect(status().isNoContent());
+        look(ana).andExpect(status().isOk());
+    }
+
+    @Test
+    void bothChangesAreToldToTheRoomsMembersOnceEach() throws Exception {
+        preview(bia, false);
+        preview(bia, false);
+        preview(bia, true);
+
+        ArgumentCaptor<XoveEvent> all = ArgumentCaptor.forClass(XoveEvent.class);
+        verify(events, atLeast(0)).publishNow(all.capture());
+        assertThat(all.getAllValues().stream().filter(XoveEvent.RoomNow.class::isInstance).map(XoveEvent.RoomNow.class::cast)
+                .map(now -> now.streams().getFirst().preview())).containsExactly(false, true);
+    }
+
+    @Test
+    void aStreamCanStartOffAndStaysAsItWasWhenItsAppSaysItAgain() throws Exception {
+        calls.post(bia, "/" + sofa + "/streams/screen/stop", null).andExpect(status().isOk());
+        calls.post(bia, "/" + sofa + "/streams", SCREEN.replace("}", ",\"preview\":false}")).andExpect(status().isOk());
+        assertThat(previewFromOutside()).isFalse();
+
+        calls.post(bia, "/" + sofa + "/streams", SCREEN.replace("TR_1", "TR_2")).andExpect(status().isOk());
+        calls.post(bia, "/" + sofa + "/streams/screen/settings", "{\"quality\":\"720p\",\"mode\":\"sharp\"}").andExpect(status().isOk());
+        assertThat(previewFromOutside()).isFalse();
+
+        calls.post(bia, "/" + sofa + "/streams/screen/stop", null).andExpect(status().isOk());
+        calls.post(bia, "/" + sofa + "/streams", SCREEN).andExpect(status().isOk());
+        assertThat(previewFromOutside()).as("the next one").isTrue();
+    }
+
+    @Test
+    void onlyItsPersonTurnsItOffAndSaysWhich() throws Exception {
+        preview(ana, false).andExpect(status().isConflict());
+        calls.put(bia, "/" + sofa + "/streams/camera/preview", "{\"on\":false}").andExpect(status().isConflict());
+        calls.put(bia, "/" + sofa + "/streams/screen/preview", "{}").andExpect(status().isBadRequest());
+
+        assertThat(previewFromOutside()).isTrue();
+    }
+
+    private ResultActions preview(User who, boolean on) throws Exception {
+        return calls.put(who, "/" + sofa + "/streams/screen/preview", "{\"on\":" + on + "}");
+    }
+
+    /** As the room's list and the room from outside say it, which is the same. */
+    private boolean previewFromOutside() throws Exception {
+        String outside = calls.get(ana, "/" + sofa + "/outside").andReturn().getResponse().getContentAsString();
+        boolean preview = JsonPath.read(outside, "$.streams[0].preview");
+        calls.get(ana, "").andExpect(jsonPath("$[0].streams[0].preview").value(preview));
+        return preview;
     }
 
     private Still kept() {

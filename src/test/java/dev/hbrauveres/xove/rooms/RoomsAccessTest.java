@@ -79,6 +79,7 @@ class RoomsAccessTest {
                 new Address("POST /{room}/streams/{kind}/settings", "{\"quality\":\"720p\",\"mode\":\"smooth\"}", 409, 409, 409),
                 new Address("POST /{room}/streams/{kind}/stop", null, 409, 409, 409),
                 new Address("PUT /{room}/streams/{kind}/cover", "{\"cover\":\"" + "A".repeat(2304) + "\"}", 409, 409, 409),
+                new Address("PUT /{room}/streams/{kind}/preview", "{\"on\":false}", 409, 409, 409),
                 new Address("GET /{room}/streams/{kind}/still", null, 404, 404, 404),
                 new Address(STILL, null, 409, 409, 409),
                 new Address("POST /{room}/messages", "{\"text\":\"oi\"}", 409, 409, 409),

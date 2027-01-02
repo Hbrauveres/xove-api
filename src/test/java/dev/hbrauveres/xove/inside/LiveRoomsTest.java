@@ -490,7 +490,7 @@ class LiveRoomsTest {
         told.clear();
 
         assertThat(rooms.stopStreams(SOFA, Map.of(ANA, Set.of(StreamKind.SCREEN, StreamKind.CAMERA), BIA, Set.of(StreamKind.SCREEN))))
-                .as("only what was live").containsExactly(screen(ANA));
+                .as("only what was live").containsExactly(new WhoIsIn.Share(ANA, "screen"));
 
         List<XoveEvent> ended = told.stream().filter(event -> event.type().equals("stream.ended")).toList();
         assertThat(ended).extracting(XoveEvent::audience).containsExactly(
@@ -563,8 +563,8 @@ class LiveRoomsTest {
         return new WhoIsIn.Face(code, name, null);
     }
 
-    private static WhoIsIn.Share screen(String code) {
-        return new WhoIsIn.Share(code, "screen");
+    private static WhoIsIn.Live screen(String code) {
+        return new WhoIsIn.Live(code, "screen", true);
     }
 
     private void go(String person, String room) {
