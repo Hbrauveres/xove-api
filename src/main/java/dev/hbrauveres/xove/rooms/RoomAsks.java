@@ -63,6 +63,9 @@ public class RoomAsks {
 
     private Door doorOf(Room room, User me) {
         boolean mine = rooms.isIn(room, me);
+        if (!mine) {
+            rooms.mustNotBeBanned(room, me);
+        }
         var ask = asks.findById(new RoomMember.Key(room.getId(), me.getId()));
         // Asking may be turned off while someone waits: they still see that they do.
         if (!mine && !room.isAsking() && ask.filter(RoomAsk::isWaiting).isEmpty()) {

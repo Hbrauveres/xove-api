@@ -7,7 +7,9 @@ import dev.hbrauveres.xove.access.AccessRequestView;
 import dev.hbrauveres.xove.access.MemberView;
 import dev.hbrauveres.xove.profile.ProfileView;
 import dev.hbrauveres.xove.room.SeatStatus;
+import dev.hbrauveres.xove.rooms.Ban;
 import dev.hbrauveres.xove.rooms.RoomView;
+import dev.hbrauveres.xove.rooms.TimeOut;
 import dev.hbrauveres.xove.stream.StreamSettings;
 import dev.hbrauveres.xove.stream.WhoIsIn;
 import dev.hbrauveres.xove.user.UserStatus;
@@ -127,18 +129,20 @@ public sealed interface XoveEvent {
      * Where this person stands with the room: {@code in}, {@code waiting} at a place, {@code offered}
      * until a time, or {@code out} (no seat and no place: their page asks again). In the rooms people
      * create, {@code moved} says when they last went into or out of one, and {@code by} which of their apps
-     * asked for it: with less than an app already knows, it's old news.
+     * asked for it: with less than an app already knows, it's old news. {@code disconnected}, only on an
+     * {@code out}: someone who may put them out of the room, which isn't a reason to go in again at once.
      */
     @Name("seat.updated")
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record SeatUpdated(@JsonIgnore String code, String status, Integer place, Instant until, Long seconds,
-                       Long moved, String by) implements XoveEvent {
+                       Long moved, String by, Boolean disconnected) implements XoveEvent {
         public static SeatUpdated of(String code, SeatStatus seat, LastMove last) {
             Long moved = last == null ? null : last.at();
             String by = last == null ? null : last.by();
             return seat == null
-                    ? new SeatUpdated(code, "out", null, null, null, moved, by)
-                    : new SeatUpdated(code, seat.status(), seat.place(), seat.until(), seat.seconds(), moved, by);
+                    ? new SeatUpdated(code, "out", null, null, null, moved, by,
+                            last != null && last.disconnected() ? true : null)
+                    : new SeatUpdated(code, seat.status(), seat.place(), seat.until(), seat.seconds(), moved, by, null);
         }
         public Audience audience() { return Audience.person(code).on(Program.WEB); }
     }
@@ -214,9 +218,36 @@ public sealed interface XoveEvent {
         public Audience audience() { return Audience.person(person).on(Program.APP); }
     }
 
-    /** I'm no longer in this room: I left, was taken out, or it was deleted. */
+    /**
+     * This person was timed out in this room, or no longer is. It doesn't say until when or why: as with
+     * {@link RoomChanged}, the hub reads that when it hears it, so a reason never goes through Kafka. Each of
+     * their apps then gets {@link RoomUpdated} and {@link TimeOutUpdated}.
+     */
+    @Internal
+    @Name("time-out.changed")
+    record TimeOutChanged(String room, String person) implements XoveEvent {
+        public Audience audience() { return Audience.nobody(); }
+    }
+
+    /** I can't write, speak or share in this room until then, and why; with nothing of either, I can again. */
+    @Name("time-out.updated")
+    record TimeOutUpdated(@JsonIgnore String person, String room, Instant until, String reason) implements XoveEvent {
+        static TimeOutUpdated of(String person, RoomView room) {
+            TimeOut mine = room.timeOut();
+            return new TimeOutUpdated(person, room.code(), mine == null ? null : mine.until(),
+                    mine == null ? null : mine.reason());
+        }
+
+        public Audience audience() { return Audience.person(person).on(Program.APP); }
+    }
+
+    /**
+     * I'm no longer in this room: I left, was taken out, or it was deleted; or I was banned, and then
+     * {@code banned} is there. Made by the hub, so its reason never goes through Kafka.
+     */
     @Name("room.gone")
-    record RoomGone(@JsonIgnore String person, String code) implements XoveEvent {
+    record RoomGone(@JsonIgnore String person, String code,
+                    @JsonInclude(JsonInclude.Include.NON_NULL) Ban banned) implements XoveEvent {
         public Audience audience() { return Audience.person(person).on(Program.APP); }
     }
 
@@ -256,11 +287,41 @@ public sealed interface XoveEvent {
      *
      * @param message the message's own code
      * @param mark    the sender's app's word for it, told only to the sender
+     * @param answers the message it answers, or null
      */
     @Name("message.sent")
     record MessageSent(@JsonIgnore String person, String room, String message, String code, String name,
                        String picture, String text, Instant at,
-                       @JsonInclude(JsonInclude.Include.NON_NULL) String mark) implements XoveEvent {
+                       @JsonInclude(JsonInclude.Include.NON_NULL) String mark,
+                       @JsonInclude(JsonInclude.Include.NON_NULL) Answered answers) implements XoveEvent {
+        /** A message that's answered: its code, who wrote it, and how it starts. */
+        public record Answered(String message, String code, String name, String text) {
+        }
+        public Audience audience() { return Audience.person(person).on(Program.APP); }
+    }
+
+    /** All the reactions of a message now, each kind in the order it first came. Told as {@link MessageSent}. */
+    @Name("message.reacted")
+    record MessageReacted(@JsonIgnore String person, String room, String message, List<Reaction> reactions)
+            implements XoveEvent {
+        /** One emoji, and who reacted with it, in the order they came. */
+        public record Reaction(String emoji, List<Who> people) {
+        }
+        public record Who(String code, String name) {
+        }
+        public Audience audience() { return Audience.person(person).on(Program.APP); }
+    }
+
+    /** A message was deleted. Told as {@link MessageSent}. */
+    @Name("message.deleted")
+    record MessageDeleted(@JsonIgnore String person, String room, String message) implements XoveEvent {
+        public Audience audience() { return Audience.person(person).on(Program.APP); }
+    }
+
+    /** {@code code} is writing in a room, or stopped. Told as {@link MessageSent}, but never to them. */
+    @Name("person.typing")
+    record PersonTyping(@JsonIgnore String person, String room, String code, String name, boolean on)
+            implements XoveEvent {
         public Audience audience() { return Audience.person(person).on(Program.APP); }
     }
 

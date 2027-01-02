@@ -2,9 +2,11 @@ package dev.hbrauveres.xove.rooms;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -173,7 +175,7 @@ class EarlierTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"leaves", "is removed", "is no longer on Xovê"})
+    @ValueSource(strings = {"leaves", "is removed", "is banned", "is no longer on Xovê"})
     void whoGoesTakesTheirsAlong(String how) throws Exception {
         User caio = people.in(sofa, "Caio", Role.MEMBER, 120);
         live(caio, 60, 30);
@@ -182,6 +184,7 @@ class EarlierTest {
         switch (how) {
             case "leaves" -> calls.post(caio, "/" + sofa + "/leave", null).andExpect(status().isNoContent());
             case "is removed" -> calls.delete(ana, "/" + sofa + "/members/" + caio.getCode()).andExpect(status().isOk());
+            case "is banned" -> calls.put(ana, "/" + sofa + "/bans/" + caio.getCode(), "{}").andExpect(status().isNoContent());
             default -> access.removeMember(caio.getCode(),
                     userService.recordGoogleLogin("sub-admin", "admin@example.com", "Admin", null));
         }
@@ -290,9 +293,7 @@ class EarlierTest {
 
     @Test
     void itIsThereOnceTheyStopAndNotBefore() throws Exception {
-        calls.post(bia, "/" + sofa + "/enter", null).andExpect(status().isOk());
-        calls.post(bia, "/" + sofa + "/streams", "{\"kind\":\"screen\",\"participantSid\":\"PA\",\"trackSid\":\"TR\"}")
-                .andExpect(status().isOk());
+        share(bia);
         assertThat(told(ana)).isEmpty();
 
         clock.advance(Duration.ofSeconds(20));
@@ -302,6 +303,46 @@ class EarlierTest {
         read(ana).andExpect(jsonPath("$.entries[0].code").value(bia.getCode()))
                 .andExpect(jsonPath("$.entries[0].from").value("2027-01-01T20:00:00Z"))
                 .andExpect(jsonPath("$.entries[0].at").value("2027-01-01T20:00:20Z"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"is disconnected", "is timed out"})
+    void whoeverIsStoppedByAModeratorWasLiveAllTheSame(String how) throws Exception {
+        share(bia);
+        clearInvocations(events);
+
+        if (how.equals("is disconnected")) {
+            calls.post(ana, "/" + sofa + "/members/" + bia.getCode() + "/disconnect", null).andExpect(status().isNoContent());
+        } else {
+            calls.put(ana, "/" + sofa + "/members/" + bia.getCode() + "/time-out",
+                    "{\"until\":\"" + NOW.plus(Duration.ofHours(1)) + "\"}").andExpect(status().isNoContent());
+        }
+
+        verify(events, timeout(10_000)).publish(eq(new XoveEvent.EarlierChanged(sofa)));
+        assertThat(told(ana)).containsExactly("live " + bia.getCode());
+        assertThat(told(bia)).containsExactly("live " + bia.getCode());
+    }
+
+    /** Its members hear of it by members.changed, which also says to read this again. */
+    @Test
+    void whoIsBannedWhileLiveLeavesNothing() throws Exception {
+        share(bia);
+        clearInvocations(events);
+
+        calls.put(ana, "/" + sofa + "/bans/" + bia.getCode(), "{}").andExpect(status().isNoContent());
+        // Written after Bia's, if hers were: one at a time.
+        earlier.in(sofa, ana.getCode(), ago(5));
+
+        verify(events, timeout(10_000)).publish(eq(new XoveEvent.EarlierChanged(sofa)));
+        verify(events).publish(argThat(event -> event instanceof XoveEvent.RoomChanged room && room.room().equals(sofa)
+                && room.members() && room.people().contains(ana.getCode())));
+        assertThat(told(ana)).containsExactly("live " + ana.getCode());
+    }
+
+    private void share(User person) throws Exception {
+        calls.post(person, "/" + sofa + "/enter", null).andExpect(status().isOk());
+        calls.post(person, "/" + sofa + "/streams", "{\"kind\":\"screen\",\"participantSid\":\"PA\",\"trackSid\":\"TR\"}")
+                .andExpect(status().isOk());
     }
 
     private static Instant ago(int minutes) {

@@ -119,6 +119,7 @@ public class RoomInvites {
         String mine = rooms.isIn(room, me) ? room.getCode() : null;
         RoomInvite it = invites.findByCode(Codes.read(invite).orElseThrow()).orElseThrow(UnknownCode::invite);
         if (mine == null) {
+            rooms.mustNotBeBanned(room, me);
             mustBeUsable(it, me);
         }
         String picture = room.pictureAt("/api/invites/" + it.getCode() + "/picture");
@@ -128,6 +129,7 @@ public class RoomInvites {
     @Transactional(readOnly = true)
     RoomPicture picture(User me, String invite) {
         Room room = rooms.room(roomOf(invite)).orElseThrow(UnknownCode::invite);
+        rooms.mustNotBeBanned(room, me);
         mustBeUsable(invites.findByCode(Codes.read(invite).orElseThrow()).orElseThrow(UnknownCode::invite), me);
         return rooms.pictureOf(room);
     }
@@ -139,6 +141,7 @@ public class RoomInvites {
         if (rooms.isIn(room, person)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You're already in this room.");
         }
+        rooms.mustNotBeBanned(room, person);
         RoomInvite it = usable(invite, person);
         it.use(person.getId(), clock.instant());
         invites.flush();
@@ -148,7 +151,7 @@ public class RoomInvites {
     /** Someone asks for access and brings an invite: until that's decided it's theirs only. */
     @Transactional
     public void holdFor(User person, String invite) {
-        held(invite);
+        rooms.mustNotBeBanned(held(invite), person);
         // One of an earlier request that was never let go, if there is.
         invites.letGoOf(person.getId());
         usable(invite, person).holdFor(person.getId());
@@ -160,6 +163,10 @@ public class RoomInvites {
     public void cameWith(User person) {
         invites.roomHeldFor(person.getId()).flatMap(rooms::hold).ifPresent(room ->
                 invites.findByHeldBy(person.getId()).ifPresent(it -> {
+                    if (rooms.isBanned(room, person)) {
+                        it.letGo();
+                        return;
+                    }
                     it.use(person.getId(), clock.instant());
                     invites.flush();
                     rooms.comesIn(room, person);

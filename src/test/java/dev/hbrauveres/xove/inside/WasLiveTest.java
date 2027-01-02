@@ -9,6 +9,7 @@ import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.livekit.VideoRooms;
 import dev.hbrauveres.xove.room.RoomSeats;
 import dev.hbrauveres.xove.rooms.RoomVoices;
+import dev.hbrauveres.xove.rooms.Sanctions;
 import dev.hbrauveres.xove.stream.RoomViews;
 import dev.hbrauveres.xove.stream.SharingConnection;
 import dev.hbrauveres.xove.stream.StreamKind;
@@ -51,7 +52,7 @@ class WasLiveTest {
         rooms = new LiveRooms(settings, clock, people, mock(EventPublisher.class), mock(TaskScheduler.class),
                 mock(VideoRooms.class),
                 new RoomViews(Streams.of(settings.room(), clock), new RoomSeats(4, clock), new Watching(), people),
-                mock(RoomVoices.class));
+                mock(RoomVoices.class), mock(Sanctions.class));
         rooms.tellWhoWasLive((room, person, since) -> told.add(new Told(room, person, since)));
         for (String person : List.of(ANA, BIA)) {
             rooms.connected(person);
@@ -93,7 +94,8 @@ class WasLiveTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"goes out", "goes into another room", "is no longer a member", "closes the app", "the room is deleted"})
+    @ValueSource(strings = {"goes out", "goes into another room", "is no longer a member", "closes the app", "the room is deleted",
+            "is disconnected", "is timed out"})
     void howeverItEndsItIsToldOnce(String how) {
         Map<String, Consumer<LiveRooms>> ways = Map.of(
                 "goes out", live -> live.exit(SOFA, ANA),
@@ -104,7 +106,9 @@ class WasLiveTest {
                     clock.advance(Duration.ofSeconds(30));
                     live.find(SOFA).orElseThrow().changed().run();
                 },
-                "the room is deleted", live -> live.close(SOFA));
+                "the room is deleted", live -> live.close(SOFA),
+                "is disconnected", live -> live.disconnected(SOFA, ANA),
+                "is timed out", live -> live.timedOut(SOFA, ANA));
 
         ways.get(how).accept(rooms);
 

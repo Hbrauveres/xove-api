@@ -129,7 +129,7 @@ public class InsideController {
     }
 
     @Operation(summary = "A pass to a room's video, to connect within 2 minutes",
-            description = "With a seat in it. It allows a microphone only if I may speak now.")
+            description = "With a seat in it. It allows a microphone only if I may speak now, and nothing of mine while I'm timed out.")
     @ApiResponse(responseCode = "200", description = "OK")
     @ApiResponse(responseCode = "404", description = "Not a room of mine")
     @ApiResponse(responseCode = "409", description = "No seat in it")
@@ -143,13 +143,14 @@ public class InsideController {
             description = "With a seat in it. Where only who shares may speak, I may once this answers.")
     @ApiResponse(responseCode = "200", description = "OK")
     @ApiResponse(responseCode = "400", description = "An unknown kind, a missing connection or track, or settings that don't fit the kind")
+    @ApiResponse(responseCode = "403", description = "I'm timed out in it: until says when it ends, and reason why")
     @ApiResponse(responseCode = "404", description = "Not a room of mine")
     @ApiResponse(responseCode = "409", description = "Every stream place is taken (reason: full), or no seat")
     @PostMapping("/streams")
     public StreamsView start(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
                              @RequestBody(required = false) StartRequest request) {
         User me = currentUser.member(google);
-        StreamsView now = streams.start(inside.insideOf(me, room), me.getCode(), request);
+        StreamsView now = streams.start(inside.toShareIn(me, room), me.getCode(), request);
         inside.startedSharing(me, room);
         return now;
     }

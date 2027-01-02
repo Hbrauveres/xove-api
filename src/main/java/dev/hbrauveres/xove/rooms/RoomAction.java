@@ -17,6 +17,11 @@ enum RoomAction {
     GIVE_ROLES(Role.OWNER),
     REMOVE_MEMBER(Role.OWNER),
     HAND_OVER(Role.OWNER),
+    /** These three on someone the role may act on: {@link #mayActOn}. */
+    DISCONNECT(Role.OWNER, Role.MODERATOR),
+    TIME_OUT(Role.OWNER, Role.MODERATOR),
+    /** Also unbanning, and seeing who is banned or timed out. */
+    BAN(Role.OWNER, Role.MODERATOR),
     DELETE(Role.OWNER);
 
     private final Set<Role> roles;
@@ -27,5 +32,10 @@ enum RoomAction {
 
     boolean allowedTo(Role role) {
         return roles.contains(role);
+    }
+
+    /** Who acts on whom: the owner on anyone, a moderator on members. Never on oneself, which no role says. */
+    static boolean mayActOn(Role mine, Role theirs) {
+        return mine == Role.OWNER || (mine == Role.MODERATOR && theirs == Role.MEMBER);
     }
 }

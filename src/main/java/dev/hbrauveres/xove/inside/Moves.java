@@ -31,6 +31,8 @@ final class Moves {
         String by;
         long wentIn;
         String wentInBy;
+        /** Put out by someone since. */
+        boolean disconnected;
         final Map<String, Numbers> apps = new LinkedHashMap<>(16, 0.75f, true) {
             @Override
             protected boolean removeEldestEntry(Map.Entry<String, Numbers> eldest) {
@@ -75,7 +77,7 @@ final class Moves {
         Map<String, LastMove> all = new HashMap<>();
         people.forEach((person, theirs) -> {
             if (theirs.moved > 0) {
-                all.put(person, new LastMove(theirs.moved, theirs.by));
+                all.put(person, new LastMove(theirs.moved, theirs.by, theirs.disconnected));
             }
         });
         return all;
@@ -136,6 +138,14 @@ final class Moves {
         moved(person, move);
     }
 
+    /** Someone else put them out of where they are: no move of theirs, so it makes no request of theirs old. */
+    void disconnected(String person) {
+        Of theirs = people.get(person);
+        if (theirs != null) {
+            theirs.disconnected = true;
+        }
+    }
+
     /** Going in, also when it's refused. What its app asked before is too old all the same. */
     void askedIn(String person, Move move) {
         asked(person, move, true);
@@ -162,6 +172,7 @@ final class Moves {
         Of theirs = people.computeIfAbsent(person, p -> new Of());
         theirs.moved = last;
         theirs.by = move == null ? null : move.app();
+        theirs.disconnected = false;
         return theirs;
     }
 }

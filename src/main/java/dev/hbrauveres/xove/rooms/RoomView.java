@@ -1,5 +1,6 @@
 package dev.hbrauveres.xove.rooms;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import dev.hbrauveres.xove.stream.WhoIsIn;
 import java.util.List;
 
@@ -17,13 +18,14 @@ import java.util.List;
  * @param description what it's for, in its owner's words, or null
  * @param here     who those people are, the first to arrive first
  * @param streams  each live screen or camera, by its person's code, the oldest first
+ * @param timeOut  mine, while it lasts; else it isn't there
  */
 public record RoomView(String code, String name, String picture, Role role, boolean favorite, boolean asking,
                        Voice voice, int asks, int people, boolean live, String description, List<WhoIsIn.Face> here,
-                       List<WhoIsIn.Share> streams) {
+                       List<WhoIsIn.Share> streams, @JsonInclude(JsonInclude.Include.NON_NULL) TimeOut timeOut) {
 
-    static RoomView of(Room room, Role role, boolean favorite, int asks, WhoIsIn now) {
+    static RoomView of(Room room, Role role, boolean favorite, int asks, WhoIsIn now, TimeOut timeOut) {
         return new RoomView(room.getCode(), room.getName(), room.picture(), role, favorite, room.isAsking(),
-                room.getVoice(), asks, now.people(), now.live(), room.getDescription(), now.here(), now.streams());
+                room.getVoice(), asks, now.people(), now.live(), room.getDescription(), now.here(), now.streams(), timeOut);
     }
 }

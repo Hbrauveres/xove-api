@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 class EventsDocTest {
 
     /** A table row whose first cell is an event's name in backticks. */
-    static final Pattern ROW = Pattern.compile("^\\| `([a-z]+(?:\\.[a-z]+)?)` \\|", Pattern.MULTILINE);
+    static final Pattern ROW = Pattern.compile("^\\| `([a-z-]+(?:\\.[a-z]+)?)` \\|", Pattern.MULTILINE);
 
     @Test
     void theTableNamesEveryEvent() throws Exception {

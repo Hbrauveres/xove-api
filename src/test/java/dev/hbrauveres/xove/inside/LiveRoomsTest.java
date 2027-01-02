@@ -1,8 +1,10 @@
 package dev.hbrauveres.xove.inside;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -14,9 +16,12 @@ import dev.hbrauveres.xove.config.XoveProperties;
 import dev.hbrauveres.xove.events.Audience;
 import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.events.XoveEvent;
+import dev.hbrauveres.xove.livekit.MaySend;
 import dev.hbrauveres.xove.livekit.VideoRooms;
 import dev.hbrauveres.xove.room.RoomSeats;
 import dev.hbrauveres.xove.rooms.RoomVoices;
+import dev.hbrauveres.xove.rooms.Sanctions;
+import dev.hbrauveres.xove.rooms.TimeOut;
 import dev.hbrauveres.xove.rooms.Voice;
 import dev.hbrauveres.xove.stream.Cover;
 import dev.hbrauveres.xove.stream.CoverTest;
@@ -33,6 +38,7 @@ import dev.hbrauveres.xove.user.PeopleDirectory;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -54,6 +60,7 @@ class LiveRoomsTest {
     final List<XoveEvent> told = new CopyOnWriteArrayList<>();
     final VideoRooms video = mock(VideoRooms.class);
     final RoomVoices voices = mock(RoomVoices.class);
+    final Sanctions sanctions = mock(Sanctions.class);
     final PeopleDirectory people = new PeopleDirectory();
     LiveRooms rooms;
 
@@ -63,7 +70,7 @@ class LiveRoomsTest {
         doAnswer(call -> told.add(call.getArgument(0))).when(publisher).publishNow(any());
         XoveProperties settings = new XoveProperties(null, new XoveProperties.Room(2, null, null, null), null);
         rooms = new LiveRooms(settings, clock, people, publisher, mock(TaskScheduler.class), video,
-                new RoomViews(Streams.of(settings.room(), clock), new RoomSeats(2, clock), new Watching(), people), voices);
+                new RoomViews(Streams.of(settings.room(), clock), new RoomSeats(2, clock), new Watching(), people), voices, sanctions);
         for (String person : List.of(ANA, BIA, CAU)) {
             rooms.connected(person);
         }
@@ -381,6 +388,113 @@ class LiveRoomsTest {
         verify(video).permitSoon(eq(SOFA), eq(ANA), any());
         verify(video, never()).permitSoon(any(), eq(BIA), any());
         verify(video, never()).permit(any(), any(), any());
+    }
+
+    @Test
+    void itSaysWhichRoomEmptied() {
+        List<String> emptied = new CopyOnWriteArrayList<>();
+        rooms.whenEmpty(emptied::add);
+        go(ANA, SOFA);
+        go(BIA, SOFA);
+        go(CAU, GAMES);
+
+        go(ANA, GAMES);
+        assertThat(emptied).isEmpty();
+        rooms.exit(SOFA, BIA);
+        assertThat(emptied).containsExactly(SOFA);
+        rooms.close(GAMES);
+        assertThat(emptied).as("deleted").containsExactly(SOFA, GAMES);
+    }
+
+    @Test
+    void whoIsPutOutLosesSeatStreamsAndVideoHearsItWasntTheirsAndMayComeBack() {
+        go(ANA, SOFA);
+        share(ANA, SOFA);
+        told.clear();
+
+        rooms.disconnected(SOFA, ANA);
+
+        assertThat(rooms.whereIs(ANA)).isEmpty();
+        assertThat(rooms.find(SOFA).orElseThrow().streams().all()).isEmpty();
+        verify(video, atLeastOnce()).takeOut(eq(SOFA), eq(ANA), any());
+        assertThat(seatsToldTo(ANA)).singleElement().satisfies(seat -> {
+            assertThat(seat.status()).isEqualTo("out");
+            assertThat(seat.disconnected()).isTrue();
+        });
+
+        told.clear();
+        go(ANA, SOFA);
+        rooms.exit(SOFA, ANA, null);
+        assertThat(seatsToldTo(ANA)).extracting(XoveEvent.SeatUpdated::status).containsExactly("in", "out");
+        assertThat(seatsToldTo(ANA)).as("this time by their choice").extracting(XoveEvent.SeatUpdated::disconnected)
+                .containsOnlyNulls();
+    }
+
+    @Test
+    void whoOnlyWaitsIsPutOutOfTheQueueToo() {
+        go(ANA, SOFA);
+        go(BIA, SOFA);
+        go(CAU, SOFA);
+
+        rooms.disconnected(SOFA, CAU);
+
+        assertThat(rooms.whereIs(CAU)).isEmpty();
+        assertThat(seatsToldTo(CAU).getLast().disconnected()).isTrue();
+    }
+
+    @Test
+    void puttingSomeoneOutOfTheRoomTheyJustLeftForAnotherChangesNothingInTheOther() {
+        go(ANA, SOFA);
+        go(ANA, GAMES);
+
+        rooms.disconnected(SOFA, ANA);
+
+        assertThat(rooms.isInside(GAMES, ANA)).isTrue();
+        rooms.exit(GAMES, ANA, null);
+        assertThat(seatsToldTo(ANA).getLast().disconnected()).isNull();
+    }
+
+    @Test
+    void goingInAskedBeforeBeingPutOutAndRepeatedAfterDoesNothing() {
+        Move move = new Move("the-app-0", 1, clock.millis());
+        rooms.enter(SOFA, ANA, null, move).tell();
+        rooms.disconnected(SOFA, ANA);
+
+        assertThatThrownBy(() -> rooms.enter(SOFA, ANA, null, move)).isInstanceOf(OutdatedMoveException.class);
+    }
+
+    @Test
+    void aTimeOutEndsTheirStreamsInThatRoomAndKeepsTheirSeat() {
+        go(ANA, SOFA);
+        go(BIA, SOFA);
+        share(ANA, SOFA);
+        share(BIA, SOFA);
+
+        rooms.timedOut(SOFA, ANA);
+
+        assertThat(rooms.isInside(SOFA, ANA)).isTrue();
+        assertThat(rooms.find(SOFA).orElseThrow().streams().all()).extracting(stream -> stream.code()).containsExactly(BIA);
+        verify(video, atLeastOnce()).permit(eq(SOFA), eq(ANA), any());
+    }
+
+    @Test
+    void whoIsTimedOutSendsNothingWhateverTheVoiceAndThenWhatItSays() {
+        go(ANA, SOFA);
+        when(voices.of(any())).thenReturn(Voice.EVERYONE);
+        when(sanctions.timeOut(SOFA, ANA)).thenReturn(Optional.of(new TimeOut(clock.instant().plusSeconds(60), null)));
+        assertThat(rooms.maySend(SOFA, ANA)).isEqualTo(MaySend.NOTHING);
+        assertThat(rooms.maySend(GAMES, ANA)).as("another room").isEqualTo(MaySend.EVERYTHING);
+
+        when(sanctions.timeOut(SOFA, ANA)).thenReturn(Optional.empty());
+        assertThat(rooms.maySend(SOFA, ANA)).isEqualTo(MaySend.EVERYTHING);
+        when(voices.of(SOFA)).thenReturn(Voice.NOBODY);
+        assertThat(rooms.maySend(SOFA, ANA)).isEqualTo(MaySend.NO_MICROPHONE);
+    }
+
+    private List<XoveEvent.SeatUpdated> seatsToldTo(String person) {
+        return told.stream().filter(XoveEvent.InRoom.class::isInstance).map(e -> ((XoveEvent.InRoom) e).event())
+                .filter(XoveEvent.SeatUpdated.class::isInstance).map(XoveEvent.SeatUpdated.class::cast)
+                .filter(seat -> seat.code().equals(person)).toList();
     }
 
     private List<String> speakers(String room) {
