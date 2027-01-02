@@ -328,14 +328,39 @@ class RestrictedRoomTest {
 
         calls.admin(admin, "POST", "/rooms/" + sofa + "/streams/stop", null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.count").value(1));
-        bias.waitFor(line -> line.startsWith("stream.ended") && line.contains("\"byModerator\":true"));
+        bias.waitFor(line -> line.startsWith("stream.ended") && line.contains("\"byAdmin\":true"));
         calls.admin(admin, "POST", "/rooms/" + sofa + "/disconnect", null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.count").value(1));
 
+        bias.waitFor(line -> line.startsWith("seat.updated") && line.contains("\"disconnected\":true") && line.contains("\"byAdmin\":true"));
+        assertThat(bias.lines).noneMatch(line -> line.contains("byModerator"));
         assertThat(live.isInside(sofa, admin.getCode())).isTrue();
         assertThat(live.isInside(sofa, bia.getCode())).isFalse();
         enter(bia).andExpect(status().isOk());
         calls.post(admin, "/" + sofa + "/exit", null);
+    }
+
+    @Test
+    void handedOverAndThenDeletedByAnAdminEveryoneHearsThatAnAdminDidItAndNotWho() throws Exception {
+        calls.admin(admin, "POST", "/rooms/" + sofa + "/transfer", "{\"to\":\"" + bia.getCode() + "\"}").andExpect(status().isNoContent());
+        bias.waitFor(line -> line.startsWith("room.updated") && line.contains("\"role\":\"OWNER\"") && line.endsWith(",\"byAdmin\":true}"));
+        assertThat(live.isInside(sofa, bia.getCode())).as("nobody is put out by it").isTrue();
+
+        calls.admin(admin, "DELETE", "/rooms/" + sofa, null).andExpect(status().isNoContent());
+
+        bias.waitFor(line -> line.equals("room.gone {\"code\":\"" + sofa + "\",\"byAdmin\":true}"));
+        assertThat(live.find(sofa)).isEmpty();
+        await().atMost(SOON).until(() -> closed() == 1);
+        assertThat(bias.lines).noneMatch(line -> line.contains(admin.getCode()));
+    }
+
+    @Test
+    void withoutSharingWhoWasLiveHearsThatAnAdminStoppedIt() throws Exception {
+        calls.post(bia, "/" + sofa + "/streams", SCREEN).andExpect(status().isOk());
+
+        restrict("sharing", null).andExpect(status().isNoContent());
+
+        bias.waitFor(line -> line.startsWith("stream.ended") && line.contains("\"byAdmin\":true"));
     }
 
     @Test
