@@ -8,7 +8,7 @@ import java.util.stream.Collectors;
  * Who is in a room, the first to arrive first, and what each one shares, the oldest first: what its members'
  * list of rooms shows (workspace #454). Less than {@link OutsideView}: no covers, no queue.
  */
-public record WhoIsIn(List<Face> here, List<Share> streams) {
+public record WhoIsIn(List<Face> here, List<Live> streams) {
 
     public static final WhoIsIn NOBODY = new WhoIsIn(List.of(), List.of());
 
@@ -16,7 +16,15 @@ public record WhoIsIn(List<Face> here, List<Share> streams) {
     public record Face(String code, String name, String picture) {
     }
 
-    /** A live screen or camera, of someone who is in {@code here}. */
+    /**
+     * A live screen or camera, of someone who is in {@code here}.
+     *
+     * @param preview its person lets Home show a small picture of it
+     */
+    public record Live(String code, String kind, boolean preview) {
+    }
+
+    /** Which one, and nothing of how it is. */
     public record Share(String code, String kind) {
     }
 
@@ -25,7 +33,7 @@ public record WhoIsIn(List<Face> here, List<Share> streams) {
         // The two are read one after the other: whoever left in between shares nothing.
         Set<String> codes = here.stream().map(Face::code).collect(Collectors.toSet());
         return new WhoIsIn(here, room.streams().stream().filter(s -> codes.contains(s.code()))
-                .map(s -> new Share(s.code(), s.kind())).toList());
+                .map(s -> new Live(s.code(), s.kind(), s.preview())).toList());
     }
 
     public int people() {

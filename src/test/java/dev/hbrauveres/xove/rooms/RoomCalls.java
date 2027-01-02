@@ -89,6 +89,17 @@ public class RoomCalls {
                 .with(as(me)).with(csrf()));
     }
 
+    /** A small picture of my live stream. */
+    public ResultActions still(User me, String room, String kind, byte[] jpeg) throws Exception {
+        return mvc.perform(MockMvcRequestBuilders.put("/api/rooms/" + room + "/streams/" + kind + "/still")
+                .contentType(MediaType.IMAGE_JPEG).content(jpeg).with(as(me)).with(csrf()));
+    }
+
+    /** As an app that has the picture with this tag. */
+    public ResultActions withTag(User me, String path, String tag) throws Exception {
+        return mvc.perform(MockMvcRequestBuilders.get("/api/rooms" + path).header("If-None-Match", tag).with(as(me)));
+    }
+
     /** A room of {@code owner}'s; its code. */
     public String room(User owner, String name) throws Exception {
         String answer = post(owner, "", "{\"name\":\"" + name + "\"}").andReturn().getResponse().getContentAsString();

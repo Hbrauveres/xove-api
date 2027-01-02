@@ -5,8 +5,8 @@ import java.util.Base64;
 import java.util.Optional;
 
 /**
- * A stream as {@value #WIDE} by {@value #TALL} colours, row by row, made by whoever shares it: all that the
- * room's members get of it without being in the room (workspace ADR-0166). No text or face can be read in it.
+ * A stream as {@value #WIDE} by {@value #TALL} colours, row by row, made by whoever shares it: what the
+ * room looked at from outside shows of it (workspace ADR-0166). No text or face can be read in it.
  *
  * @param colours red, green and blue of each, in base64
  */
