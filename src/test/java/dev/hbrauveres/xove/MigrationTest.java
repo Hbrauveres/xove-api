@@ -160,7 +160,7 @@ class MigrationTest {
     @Test
     void v19GivesWhatWasEarnedByRoomsInvitesAndComments() throws SQLException {
         flyway("18").migrate();
-        try (Connection db = connect(url)) {
+        try (Connection db = SharedContainers.connect(url)) {
             db.createStatement().execute("""
                     create temp table p as select n, gen_random_uuid() as id from generate_series(1, 12) n;
                     insert into users (id, code, email, name, name_key, status)
@@ -188,7 +188,7 @@ class MigrationTest {
 
         flyway("19").migrate();
 
-        try (Connection db = connect(url)) {
+        try (Connection db = SharedContainers.connect(url)) {
             assertThat(rows(db, """
                     select u.name || ' ' || a.what || case a.what when 'TRUSTED' then '' else ' ' || to_char(a.earned_at at time zone 'UTC', 'YYYY-MM-DD') end
                     from person_achievements a join users u on u.id = a.user_id order by u.name, a.what
