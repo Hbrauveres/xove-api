@@ -156,6 +156,47 @@ class MigrationTest {
         }
     }
 
+    /** With the day it happened, where the database knows it; not for one short of it, nor what was before they came back. */
+    @Test
+    void v19GivesWhatWasEarnedByRoomsInvitesAndComments() throws SQLException {
+        flyway("18").migrate();
+        try (Connection db = SharedContainers.connect(url)) {
+            db.createStatement().execute("""
+                    create temp table p as select n, gen_random_uuid() as id from generate_series(1, 12) n;
+                    insert into users (id, code, email, name, name_key, status)
+                        select id, 'PERS0N' || lpad(n::text, 2, '0'), 'p' || n || '@y.com', 'P' || n, 'p' || n, 'MEMBER' from p;
+                    create temp table r as select n, gen_random_uuid() as id from generate_series(1, 5) n;
+                    insert into rooms (id, code, name, asking, created_at)
+                        select id, 'R00M000' || n, 'Sala', false, timestamptz '2026-12-01T00:00:00Z' + n * interval '1 day' from r;
+                    insert into room_members (room_id, user_id, role, since)
+                        select r.id, p.id, 'OWNER', timestamptz '2026-12-01T00:00:00.1Z' + r.n * interval '1 day' from r, p where p.n = 1;
+                    insert into room_members (room_id, user_id, role, since)
+                        select r.id, p.id, case r.n when 1 then 'MODERATOR' else 'MEMBER' end, timestamptz '2026-12-20T00:00:00Z'
+                        from r, p where p.n = 2 and r.n <= 4;
+                    insert into room_invites (id, code, room_id, made_by, made_at, ends_at, used_by, used_at)
+                        select gen_random_uuid(), 'C0DE' || maker.n || lpad(p.n::text, 3, '0'), r.id, maker.id, now(), now(), p.id,
+                            timestamptz '2026-12-10T00:00:00Z' + p.n * interval '1 day'
+                        from r, p, p maker where r.n = 1 and (maker.n = 1 and p.n between 2 and 12 or maker.n = 2 and p.n between 3 and 11);
+                    insert into profile_comments (id, code, profile_user_id, author_user_id, body, created_at)
+                        select gen_random_uuid(), 'H1' || author.n || lpad(p.n::text, 5, '0'), p.id, author.id, 'oi',
+                            timestamptz '2026-12-10T00:00:00Z' + p.n * interval '1 day'
+                        from p, p author where author.n in (1, 3) and p.n <= 12;
+                    insert into access_requests (id, user_id, status, decided_at)
+                        select gen_random_uuid(), id, 'APPROVED', '2026-12-12T12:00:00Z' from p where n = 3;
+                    """);
+        }
+
+        flyway("19").migrate();
+
+        try (Connection db = SharedContainers.connect(url)) {
+            assertThat(rows(db, """
+                    select u.name || ' ' || a.what || case a.what when 'TRUSTED' then '' else ' ' || to_char(a.earned_at at time zone 'UTC', 'YYYY-MM-DD') end
+                    from person_achievements a join users u on u.id = a.user_id order by u.name, a.what
+                    """)).containsExactly("P1 HOST 2026-12-21", "P1 NEIGHBOUR 2026-12-06", "P1 ROOM_BUILDER 2026-12-02",
+                    "P1 WELL_WISHER 2026-12-21", "P2 TRUSTED");
+        }
+    }
+
     private Flyway flyway(String target) {
         return Flyway.configure().dataSource(url, SharedContainers.user(), SharedContainers.password())
                 .target(target).load();

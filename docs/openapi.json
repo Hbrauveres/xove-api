@@ -2594,6 +2594,63 @@
         "tags" : [ "shared-rooms-controller" ]
       }
     },
+    "/api/people/{code}/statistics" : {
+      "get" : {
+        "description" : "Members: my own, or of someone I share a room with now. Only totals, up to a minute late; whatever is time is in seconds. Every achievement is there, earned or not.",
+        "operationId" : "statistics",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "code",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StatisticsView"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "204" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StatisticsView"
+                }
+              }
+            },
+            "description" : "Nothing to show me; it doesn't say why"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Not allowed: problem details for a member call from a non-member; Spring's error body for an admin call"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "No one has this code"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "What someone did in the rooms: hours, streams, messages and achievements",
+        "tags" : [ "statistics-controller" ]
+      }
+    },
     "/api/people/{code}/{kind}" : {
       "get" : {
         "description" : "Members. Cached for good: a new image has a new address.",
@@ -6563,6 +6620,26 @@
           }
         }
       },
+      "Earnable" : {
+        "type" : "object",
+        "properties" : {
+          "earnedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "goal" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "have" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "what" : {
+            "type" : "string"
+          }
+        }
+      },
       "EnterRequest" : {
         "type" : "object",
         "properties" : {
@@ -7231,6 +7308,9 @@
           "code" : {
             "type" : "string"
           },
+          "founder" : {
+            "type" : "boolean"
+          },
           "hiddenNames" : {
             "type" : "array",
             "items" : {
@@ -7559,6 +7639,35 @@
           }
         },
         "required" : [ "kind", "participantSid", "trackSid" ]
+      },
+      "StatisticsView" : {
+        "type" : "object",
+        "properties" : {
+          "achievements" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Earnable"
+            }
+          },
+          "messages" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "streamedSeconds" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Live, with someone else watching"
+          },
+          "streams" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Times live that someone watched"
+          },
+          "watchedSeconds" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
       },
       "Stopped" : {
         "type" : "object",

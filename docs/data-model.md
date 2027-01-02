@@ -239,10 +239,10 @@ erDiagram
 | `room_members` | Who is in each room, with their role, since when, and whether it's a favorite of theirs. The owner is a row like any other | `V10` |
 | `room_pictures` | Each room's picture, as the API re-encoded it; the photo it was cut from isn't kept | `V10` |
 | `room_lives` | When each person was live in each room, for 14 days and at most the last 200 of a room. Who joined isn't here: it's `room_members.since` | `V15` |
-| `person_counts` | What each person did in the rooms people create, one row for each thing counted (`Count`): only totals, or the most there has been. Nothing gives it out yet | `V16` |
+| `person_counts` | What each person did in the rooms people create, one row for each thing counted (`Count`): only totals, or the most there has been | `V16` |
 | `person_runs` | How long each person's time live, and watching, is so far, or was the last time: it goes on after a gap of up to 5 minutes, so also after a restart of the API | `V16` |
 | `person_room_days` | On how many days each person was in each room, by the day where they were. Never given out | `V16` |
-| `person_achievements` | What each person earned (`Achievement`), and when. It stays, whatever the counts do | `V16` |
+| `person_achievements` | What each person earned (`Achievement`), and when. It stays, whatever the counts do. `V19` wrote what rooms, invites and comments had earned already, with the day it happened (the day it ran, for being a moderator) | `V16`, `V19` |
 | `room_invites` | Ways into a room, each for one person. What became of one is read from its dates and people, never kept apart | `V11` |
 | `room_asks` | Who asked to join a room by its fixed link. Let in, theirs is deleted; turned away, it stays, and asking again a day later writes over it | `V11` |
 | `room_bans` | Who can't come back into a room, and when their app showed them that. Unbanning deletes the row | `V14`, `V18` |

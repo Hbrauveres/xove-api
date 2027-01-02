@@ -1,5 +1,6 @@
 package dev.hbrauveres.xove.comment;
 
+import dev.hbrauveres.xove.counting.Earned;
 import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.events.XoveEvent;
 import dev.hbrauveres.xove.user.Codes;
@@ -33,9 +34,11 @@ public class CommentService {
     private final EventPublisher events;
     private final Clock clock;
     private final Codes codes;
+    private final Earned earned;
 
     public CommentService(ProfileCommentRepository comments, UserRepository users, EventPublisher events,
-                          Clock clock, Codes codes) {
+                          Clock clock, Codes codes, Earned earned) {
+        this.earned = earned;
         this.codes = codes;
         this.comments = comments;
         this.users = users;
@@ -80,10 +83,11 @@ public class CommentService {
                     .orElseThrow(() -> new NameRules.RuleBroken("That comment isn't on this profile."));
             replyTo = answered.getReplyTo() != null ? answered.getReplyTo() : answered.getId();
         }
-        ProfileComment saved = comments.save(new ProfileComment(newCode(), owner.getId(), author.getId(), replyTo, text,
+        ProfileComment saved = comments.saveAndFlush(new ProfileComment(newCode(), owner.getId(), author.getId(), replyTo, text,
                 clock.instant()));
         events.publish(new XoveEvent.CommentsChanged(owner.getCode()));
         if (!owner.getId().equals(author.getId())) {
+            earned.commented(author.getId());
             events.publish(new XoveEvent.CommentAdded(owner.getCode(), author.getCode(), author.getName(),
                     picture(author), saved.getCreatedAt(), replyTo != null));
         }

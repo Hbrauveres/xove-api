@@ -8,6 +8,7 @@ import dev.hbrauveres.xove.events.RoomEvents;
 import dev.hbrauveres.xove.events.Audience;
 import dev.hbrauveres.xove.events.XoveEvent;
 import dev.hbrauveres.xove.inside.LiveRooms;
+import dev.hbrauveres.xove.user.Founders;
 import dev.hbrauveres.xove.user.ImageAddress;
 import dev.hbrauveres.xove.user.PeopleDirectory;
 import dev.hbrauveres.xove.user.User;
@@ -61,11 +62,14 @@ public class ProfileService {
     private final LiveRooms rooms;
     private final UserService userService;
     private final TransactionTemplate saving;
+    private final Founders founders;
 
     public ProfileService(UserRepository users, NameChangeRepository nameChanges, ProfileAccountRepository accounts,
                           ProfileImageRepository images, ProfileOriginalRepository originals,
                           PeopleDirectory people, Clock clock, EventPublisher events, RoomEvents room,
-                          LiveRooms rooms, Codes codes, UserService userService, TransactionTemplate saving) {
+                          LiveRooms rooms, Codes codes, UserService userService, TransactionTemplate saving,
+                          Founders founders) {
+        this.founders = founders;
         this.userService = userService;
         this.saving = saving;
         this.originals = originals;
@@ -512,6 +516,7 @@ public class ProfileService {
                 BannerColoursJson.read(person.getBannerColours()), person.getBannerShows(),
                 person.isBannerPixels(),
                 LocalDate.ofInstant(person.getCreatedAt(), ZoneOffset.UTC), userService.isAdmin(person) ? true : null,
+                founders.isOne(person) ? true : null,
                 hidden);
     }
 

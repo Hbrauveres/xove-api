@@ -403,8 +403,9 @@ class CountsTest {
                 .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
+    /** By what's counted: making the room they're in earned one too. */
     private List<String> earned(User person) {
-        return client.sql("select what, earned_at from person_achievements where user_id = :id order by what")
+        return client.sql("select what, earned_at from person_achievements where user_id = :id and what <> 'ROOM_BUILDER' order by what")
                 .param("id", person.getId())
                 .query((row, n) -> row.getString(1) + " " + row.getObject(2, OffsetDateTime.class).toInstant()).list();
     }

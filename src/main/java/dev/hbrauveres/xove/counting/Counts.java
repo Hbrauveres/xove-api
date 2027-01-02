@@ -103,7 +103,7 @@ public class Counts {
         done.runs.forEach((what, parts) -> parts.forEach(part -> goOn(person, what, part, now)));
         done.nights.forEach(night -> addNight(person, night, now));
         done.days.forEach((room, days) -> days.forEach(day -> addDay(person, room, day, now)));
-        done.earned.forEach((what, at) -> earn(person, what, at));
+        done.earned.forEach((what, at) -> Earned.earn(db, person, what, at));
     }
 
     private void add(UUID person, Count what, long amount, Instant now) {
@@ -169,21 +169,15 @@ public class Counts {
                 """)
                 .param("day", day).param("room", room).param("person", person)
                 .query(Integer.class).optional().filter(days -> days >= Achievement.DAYS)
-                .ifPresent(days -> earn(person, Achievement.REGULAR, now));
+                .ifPresent(days -> Earned.earn(db, person, Achievement.REGULAR, now));
     }
 
     private void reached(UUID person, Count what, long total, Instant now) {
         for (Achievement each : Achievement.values()) {
             if (each.count == what && total >= each.goal) {
-                earn(person, each, now);
+                Earned.earn(db, person, each, now);
             }
         }
-    }
-
-    /** The first time is the one that stays. */
-    private void earn(UUID person, Achievement what, Instant when) {
-        db.sql("insert into person_achievements (user_id, what, earned_at) values (:person, :what, :at) on conflict do nothing")
-                .param("person", person).param("what", what.name()).param("at", at(when)).update();
     }
 
     private static OffsetDateTime at(Instant instant) {
