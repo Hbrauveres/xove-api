@@ -75,9 +75,9 @@ public class VideoRooms {
     }
 
     /** What this person needs to join a room's video. */
-    public LiveKitAccess pass(String room, String person, String name, boolean maySpeak) {
+    public LiveKitAccess pass(String room, String person, String name, MaySend may) {
         String video = nameOf(room);
-        return new LiveKitAccess(properties.url(), video, person, tokens.create(person, name, video, PASS, maySpeak));
+        return new LiveKitAccess(properties.url(), video, person, tokens.create(person, name, video, PASS, may));
     }
 
     public boolean isConfigured() {
@@ -100,26 +100,26 @@ public class VideoRooms {
     }
 
     /**
-     * Tells LiveKit what this person may send into the room's video; a microphone it no longer allows is
-     * cut there. {@code maySpeak} is asked right before the call. Calls go one at a time, so with one asked
+     * Tells LiveKit what this person may send into the room's video; what it no longer allows is
+     * cut there. {@code may} is asked right before the call. Calls go one at a time, so with one asked
      * for after every change, the last one LiveKit gets is always how things are.
      */
-    public void permit(String room, String person, BooleanSupplier maySpeak) {
-        permit(room, person, maySpeak, Duration.ZERO);
+    public void permit(String room, String person, Supplier<MaySend> may) {
+        permit(room, person, may, Duration.ZERO);
     }
 
     /** The same in a moment, for someone whose seat or streams may be on their way. */
-    public void permitSoon(String room, String person, BooleanSupplier maySpeak) {
-        permit(room, person, maySpeak, onTheWay);
+    public void permitSoon(String room, String person, Supplier<MaySend> may) {
+        permit(room, person, may, onTheWay);
     }
 
     /** The same, and returns once LiveKit has it. A slow LiveKit is waited for only so long. */
-    public void permitNow(String room, String person, BooleanSupplier maySpeak) {
-        permit(room, person, maySpeak, Duration.ZERO).copy()
+    public void permitNow(String room, String person, Supplier<MaySend> may) {
+        permit(room, person, may, Duration.ZERO).copy()
                 .completeOnTimeout(null, atMost.toMillis(), TimeUnit.MILLISECONDS).join();
     }
 
-    private CompletableFuture<Void> permit(String room, String person, BooleanSupplier maySpeak, Duration wait) {
+    private CompletableFuture<Void> permit(String room, String person, Supplier<MaySend> may, Duration wait) {
         if (!tokens.isConfigured()) {
             return CompletableFuture.completedFuture(null);
         }
@@ -131,7 +131,7 @@ public class VideoRooms {
                 return false;
             };
             call(new Call("UpdateParticipant", nameOf(room), () -> Map.of("room", nameOf(room), "identity", person,
-                    "permission", LiveKitTokens.permission(maySpeak.getAsBoolean())), starting,
+                    "permission", LiveKitTokens.permission(may.get())), starting,
                     () -> settled.complete(null)), 0, wait);
             return settled;
         });

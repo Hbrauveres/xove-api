@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -12,6 +13,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import dev.hbrauveres.xove.TestcontainersConfiguration;
 import dev.hbrauveres.xove.inside.LiveRooms;
 import dev.hbrauveres.xove.room.RoomSeats;
+import dev.hbrauveres.xove.rooms.Ban;
+import dev.hbrauveres.xove.rooms.Sanctions;
 import dev.hbrauveres.xove.stream.SharingConnection;
 import dev.hbrauveres.xove.stream.Stream;
 import dev.hbrauveres.xove.stream.StreamKind;
@@ -23,6 +26,7 @@ import dev.hbrauveres.xove.user.UserRepository;
 import dev.hbrauveres.xove.user.UserService;
 import dev.hbrauveres.xove.user.UserStatus;
 import java.time.Instant;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -58,6 +62,7 @@ class LiveKitWebhookControllerTest {
     @Autowired Watching watching;
     @Autowired LiveRooms rooms;
     @MockitoSpyBean VideoRooms video;
+    @MockitoSpyBean Sanctions sanctions;
 
     MockMvc mvc;
     User ana;
@@ -286,6 +291,17 @@ class LiveKitWebhookControllerTest {
         rooms.enter(ROOM, bruno.getCode(), null, null);
         send(inRoom(joined(bruno, "PA_bruno"))).andExpect(status().isOk());
         verify(video, never()).takeOutSoon(eq(ROOM), eq(bruno.getCode()), any());
+    }
+
+    /** A pass given before the ban still connects: it isn't left there as long as one whose seat may be coming. */
+    @Test
+    void whoIsBannedIsTakenOutOfTheVideoAtOnce() throws Exception {
+        when(sanctions.ban(ROOM, ana.getCode())).thenReturn(Optional.of(new Ban(null)));
+
+        send(inRoom(joined(ana, "PA_ana"))).andExpect(status().isOk());
+
+        verify(video).takeOut(eq(ROOM), eq(ana.getCode()), any());
+        verify(video, never()).takeOutSoon(any(), any(), any());
     }
 
     // 0448 AC-1: each room's video ends only that room's streams.

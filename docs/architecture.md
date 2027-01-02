@@ -48,9 +48,9 @@ One package per part of the domain, under `dev.hbrauveres.xove`. Each holds its 
 | `admin` | The admin endpoints, on top of `access` | `AdminController` |
 | `room` | The seats and the queue | `RoomSeats` (plain Java), `RoomController` |
 | `stream` | The live streams, their settings, and who watches what | `Streams`, `Watching` (plain Java), `StreamsController` |
-| `rooms` | The rooms people create: their name, description, picture, members and roles, invites and who asks to join, kept in the database; and the pages of their links, which open the desktop app. What goes on in one is `inside`; today's one room, the web's, is `room` | `RoomService`, `RoomsController`, `RoomAction` (who may do what), `Voice` (who may speak), `RoomInvites`, `RoomAsks`, `CodeTries`, `LinkController`, `Room`, `RoomMember` |
+| `rooms` | The rooms people create: their name, description, picture, members and roles, invites and who asks to join, kept in the database; and the pages of their links, which open the desktop app. What goes on in one is `inside`; today's one room, the web's, is `room` | `RoomService`, `RoomsController`, `RoomAction` (who may do what, and on whom), `Moderation` (disconnecting, timing out, banning), `Sanctions` (who is timed out or banned now), `TimeOutEnds` (when a time-out runs out), `Voice` (who may speak), `RoomInvites`, `RoomAsks`, `CodeTries`, `LinkController`, `Room`, `RoomMember` |
 | `inside` | Being in one of the rooms people create: each room's own seats, streams and events, one room at a time, and the pass to its video | `LiveRooms` (all of them, in memory; who may speak), `InsideService` (who may), `InsideController` |
-| `livekit` | Tokens to join the video room, and LiveKit's webhooks | `LiveKitTokens`, `LiveKitController`, `VideoRooms` (each room's video: its pass, what someone may send, taking someone out), `LiveKitWebhookVerifier`, `LiveKitWebhookController` |
+| `livekit` | Tokens to join the video room, and LiveKit's webhooks | `LiveKitTokens`, `LiveKitController`, `VideoRooms` (each room's video: its pass, what someone may send, taking someone out), `MaySend`, `LiveKitWebhookVerifier`, `LiveKitWebhookController` |
 | `events` | The events: each page's event stream, its snapshot, publishing to and reading from Kafka, the room's comparison and deadlines ([Events](events.md)) | `XoveEvent`, `EventPublisher`, `EventListener`, `EventHub`, `EventsController`, `RoomEvents` |
 | `config` | Security, the app's settings, and the page that opens the desktop app | `SecurityConfig`, `XoveProperties`, `AppPage` |
 | `inside`, its chat | What people in a room write to each other, passed on to who has a seat there and never saved; answers, reactions and deleting | `Chat`, `ChatController`, `SentLately` (how fast, and what came twice), `Remembered` (the last messages, a while), `Emoji` (what is exactly one) |
@@ -168,7 +168,7 @@ After each one, the room's changes go out as events. Each environment has its ow
 
 ### Who may speak
 
-A room's owner chooses its `voice`: `everyone` with a seat, `streams` (only someone whose screen or camera is live) or `nobody`. LiveKit enforces it: a pass allows a microphone only to someone who may speak then, and LiveKit's `UpdateParticipant` changes that for someone connected. It refuses a microphone that isn't allowed, and cuts one that no longer is. Screens, their sound and cameras are always allowed. The web app's one room has no such choice, and its token always allows a microphone.
+A room's owner chooses its `voice`: `everyone` with a seat, `streams` (only someone whose screen or camera is live) or `nobody`. LiveKit enforces it: a pass allows a microphone only to someone who may speak then, and LiveKit's `UpdateParticipant` changes that for someone connected. It refuses a microphone that isn't allowed, and cuts one that no longer is. Screens, their sound and cameras are allowed to everyone but who is timed out, who may send nothing (`MaySend`). The web app's one room has no such choice, and its token always allows a microphone.
 
 | When | LiveKit is told about |
 | --- | --- |
@@ -176,15 +176,25 @@ A room's owner chooses its `voice`: `everyone` with a seat, `streams` (only some
 | Someone joins the video (`participant_joined`) | Them. LiveKit starts from the pass they came in with, and an older one can say more than they may do now |
 | Someone's last stream ends, however it ended | Them |
 | Someone starts a stream, with `streams` | Them, before the request is answered: their app may open the microphone right after. A slow LiveKit is waited for 2 seconds at most |
+| Someone is timed out, or no longer is | Them. Timed out, they may send nothing at all |
 | Someone enters saying they're already in the video (after an API restart) | Them, 5 seconds later, once their app has said again what it shares |
 
-**No order to get wrong.** The message says nothing of what changed: `LiveRooms.maySpeak` reads the choice from the database and the live streams from memory right before each call, and the calls go one at a time. Each change asks for a call after it's made, so the last call always says how things are. Changes that come while one waits share it. No transaction or lock is held meanwhile. After three failed tries the API logs it, and the next join or change makes it right.
+**No order to get wrong.** The message says nothing of what changed: `LiveRooms.maySend` reads the time-out and the choice from the database, and the live streams from memory, right before each call, and the calls go one at a time. Each change asks for a call after it's made, so the last call always says how things are. Changes that come while one waits share it. No transaction or lock is held meanwhile. After three failed tries the API logs it, and the next join or change makes it right.
+
+### Time-outs, bans and disconnecting
+
+`Moderation` does all three, holding the room as every change to who is in it does, so two people acting on someone at once, or someone coming in at that moment, take turns.
+
+- **A time-out is a row with an end.** Whether it lasts is asked of the clock and the database each time someone writes, starts a stream or gets a pass, so a restart changes nothing. Once it's saved, LiveKit is told they may send nothing, and their streams end; their seat stays. A stream that was starting at that very moment is ended by its own request, which asks again once it's on the list.
+- **It ends on time by itself:** `TimeOutEnds` waits for each one's end, and for all of them again when the API starts. Then LiveKit is told what they may send now, and the row goes. One that was made longer is waited for again.
+- **A ban takes them out as leaving does,** and every way in asks first: an invite, the fixed link, asking, and an invite sent with a request for access. Whoever connects to the video with a pass from before it is put out as soon as LiveKit says they're there.
+- **Disconnecting changes only memory.** It isn't a choice of the person's (`Moves`), so it makes none of their apps' newer requests old; a request to go in that was done already doesn't bring them back when it's repeated.
 
 ## Memory and the database
 
 | Where | What | Why there |
 | --- | --- | --- |
-| **PostgreSQL** | Users, their status, codes and profiles, images, access requests, sessions | It must survive restarts and deploys: who's a member, who's signed in, who they say they are |
+| **PostgreSQL** | Users, their status, codes and profiles, images, access requests, sessions, the rooms people create with their members, bans and time-outs | It must survive restarts and deploys: who's a member, who's signed in, who they say they are |
 | **Kafka** | The events of the last hour | They only carry changes between the API's parts; nothing reads them later, so the broker keeps no volume |
 | **The API's memory** | Seats and the queue (`RoomSeats`), when each person last chose where to be (`Moves`), live streams (`Streams`), who watches what (`Watching`), for today's room and for each room people went into (`LiveRooms`), all by code; the names and pictures of who came in (`PeopleDirectory`); the searches of the last minute (`SearchLimit`); when each person wrote to a chat in the last minute, without the text (`SentLately`), and how often they reacted, or said they're writing, in the last 10 seconds; of each room's last messages, how they start and their reactions, for at most 12 hours (`Remembered`); the open event streams (`EventHub`) | It changes every second, means something only while people are connected, and there is one API instance for a handful of people: nothing worth writing down |
 

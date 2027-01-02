@@ -120,6 +120,14 @@ final class Remembered {
         return true;
     }
 
+    /** The same for everything this person wrote in this room: the codes of those that weren't deleted before. */
+    synchronized List<String> deleteAllBy(String room, String person) {
+        forgetOld();
+        return rooms.getOrDefault(room, new LinkedHashMap<>()).entrySet().stream()
+                .filter(one -> one.getValue().author.equals(person)).map(Map.Entry::getKey)
+                .filter(message -> delete(room, message)).toList();
+    }
+
     /** The room is empty: nobody there knows its messages any more. */
     synchronized void forget(String room) {
         rooms.remove(room);

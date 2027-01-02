@@ -1,5 +1,6 @@
 package dev.hbrauveres.xove.rooms;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -10,11 +11,16 @@ interface RoomMemberRepository extends JpaRepository<RoomMember, RoomMember.Key>
 
     /** Someone in a room, with what the room shows of them. */
     record Row(UUID userId, String code, String name, int pictureVersion, Role role, boolean favorite,
-               java.time.Instant since) {
+               Instant since) {
     }
 
     /** A room someone is in, with what it is to them. */
-    record Mine(Room room, Role role, boolean favorite) {
+    record Mine(Room room, Role role, boolean favorite, Instant timeOutUntil, String timeOutReason) {
+
+        /** Mine there, or null. */
+        TimeOut timeOut(Instant now) {
+            return TimeOut.lasting(timeOutUntil, timeOutReason, now);
+        }
     }
 
     /** Who is in the room, the longest first. */
@@ -29,8 +35,9 @@ interface RoomMemberRepository extends JpaRepository<RoomMember, RoomMember.Key>
 
     /** The rooms this person is in, the longest first. */
     @Query("""
-            select new dev.hbrauveres.xove.rooms.RoomMemberRepository$Mine(r, m.role, m.favorite)
+            select new dev.hbrauveres.xove.rooms.RoomMemberRepository$Mine(r, m.role, m.favorite, t.endsAt, t.reason)
             from RoomMember m join Room r on r.id = m.roomId
+                left join RoomTimeOut t on t.roomId = m.roomId and t.userId = m.userId
             where m.userId = :user
             order by m.since, r.code
             """)
@@ -38,8 +45,9 @@ interface RoomMemberRepository extends JpaRepository<RoomMember, RoomMember.Key>
 
     /** One of this person's rooms, both by their codes. */
     @Query("""
-            select new dev.hbrauveres.xove.rooms.RoomMemberRepository$Mine(r, m.role, m.favorite)
+            select new dev.hbrauveres.xove.rooms.RoomMemberRepository$Mine(r, m.role, m.favorite, t.endsAt, t.reason)
             from RoomMember m join Room r on r.id = m.roomId join User u on u.id = m.userId
+                left join RoomTimeOut t on t.roomId = m.roomId and t.userId = m.userId
             where u.code = :person and r.code = :room
             """)
     Optional<Mine> roomOf(String person, String room);

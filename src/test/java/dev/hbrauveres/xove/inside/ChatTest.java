@@ -7,6 +7,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -16,6 +17,8 @@ import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.events.XoveEvent;
 import dev.hbrauveres.xove.livekit.VideoRooms;
 import dev.hbrauveres.xove.rooms.RoomVoices;
+import dev.hbrauveres.xove.rooms.Sanctions;
+import dev.hbrauveres.xove.rooms.TimeOut;
 import dev.hbrauveres.xove.user.Codes;
 import dev.hbrauveres.xove.user.NameRules;
 import dev.hbrauveres.xove.user.PeopleDirectory;
@@ -54,7 +57,7 @@ class ChatTest {
     void setUp() {
         XoveProperties settings = new XoveProperties(null, new XoveProperties.Room(3, null, null, null), null);
         rooms = new LiveRooms(settings, clock, new PeopleDirectory(), mock(EventPublisher.class),
-                mock(TaskScheduler.class), mock(VideoRooms.class), null, mock(RoomVoices.class));
+                mock(TaskScheduler.class), mock(VideoRooms.class), null, mock(RoomVoices.class), mock(Sanctions.class));
         // Asked of the database first; that they still have their seat is the chat's own to check.
         when(inside.seatedIn(any(), anyString())).thenReturn(SOFA);
         EventPublisher publisher = mock(EventPublisher.class);
@@ -177,6 +180,42 @@ class ChatTest {
                 .isInstanceOf(ResponseStatusException.class);
 
         assertThat(toldUntilNow()).extracting(XoveEvent::type).containsExactly("message.sent", "message.deleted");
+    }
+
+    @Test
+    void whoIsTimedOutWritesReactsAndTypesNothingAndMayStillDeleteTheirs() {
+        String message = say(bia);
+        doThrow(new TimedOutException(new TimeOut(clock.instant().plusSeconds(60), null)))
+                .when(inside).mustNotBeTimedOut(bia, SOFA);
+
+        assertThatThrownBy(() -> say(bia)).isInstanceOf(TimedOutException.class);
+        assertThatThrownBy(() -> chat.react(bia, SOFA, message, "👍", true)).isInstanceOf(TimedOutException.class);
+        assertThatThrownBy(() -> chat.typing(bia, SOFA, true)).isInstanceOf(TimedOutException.class);
+        chat.delete(bia, SOFA, message);
+
+        assertThat(toldUntilNow()).extracting(XoveEvent::type).containsExactly("message.sent", "message.deleted");
+    }
+
+    /** As with a ban: they're out already, and so may be who banned them. */
+    @Test
+    void allThatSomeoneWroteIsDeletedAndNobodyElses() {
+        String first = say(bia);
+        String anas = say(ana);
+        String second = say(bia);
+        String gone = say(bia);
+        chat.delete(bia, SOFA, gone);
+        rooms.exit(SOFA, bia.getCode());
+        toldUntilNow();
+        told.clear();
+
+        chat.deleteAllBy(SOFA, bia.getCode());
+        chat.deleteAllBy(SOFA, bia.getCode());
+        chat.deleteAllBy("N0R00M01", bia.getCode());
+
+        assertThat(toldUntilNow()).containsExactly(new XoveEvent.MessageDeleted(ana.getCode(), SOFA, first),
+                new XoveEvent.MessageDeleted(ana.getCode(), SOFA, second));
+        chat.react(caio, SOFA, anas, "👍", true);
+        assertThatThrownBy(() -> chat.react(caio, SOFA, first, "👍", true)).isInstanceOf(NoMessageException.class);
     }
 
     @Test

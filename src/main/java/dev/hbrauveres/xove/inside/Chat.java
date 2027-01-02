@@ -32,7 +32,7 @@ import org.springframework.web.server.ResponseStatusException;
  * was made, and never made by someone who lost their seat, nor after the room emptied.
  */
 @Service
-class Chat {
+public class Chat {
 
     /** A message that was sent: its own code, and when. */
     record Receipt(String message, Instant at) {
@@ -75,6 +75,7 @@ class Chat {
      * @param mark    their app's own word for this message, or null: the same one again is the same message
      * @param answers the code of the message it answers, or null
      * @throws NameRules.RuleBroken when the text can't be sent, or that message can't be answered
+     * @throws TimedOutException    when they're timed out there
      * @throws TooFastException     when they sent too many just now
      */
     Receipt say(User me, String code, String typed, String mark, String answers) {
@@ -136,6 +137,15 @@ class Chat {
     }
 
     /**
+     * All that's remembered of what this person wrote in this room is deleted, as one by one. Whoever asks for
+     * it was let do so already, and needs no seat there.
+     */
+    public void deleteAllBy(String room, String person) {
+        live.find(room).ifPresent(now -> now.seats().whileHeld(() -> remembered.deleteAllBy(room, person)
+                .forEach(message -> tell(room, to -> new XoveEvent.MessageDeleted(to, room, message)))));
+    }
+
+    /**
      * I'm writing, or stopped: everyone else there is told, each time. Nothing of it is remembered, and a
      * message of mine says by itself that I stopped.
      *
@@ -155,9 +165,13 @@ class Chat {
     /**
      * The room's code, for someone who may write, react and say they're writing there. Whatever else keeps
      * someone in the room from it belongs here; deleting asks only for the seat.
+     *
+     * @throws TimedOutException when they're timed out there
      */
     private String mayWriteIn(User me, String code) {
-        return inside.seatedIn(me, code);
+        String room = inside.seatedIn(me, code);
+        inside.mustNotBeTimedOut(me, room);
+        return room;
     }
 
     private void tooMany(String what, Instant next) {

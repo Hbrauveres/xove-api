@@ -231,6 +231,11 @@ public class RoomSeats {
         return isSeated(code) ? Optional.of(work.get()) : Optional.empty();
     }
 
+    /** Does this while nobody's seat changes, for someone who needs none. */
+    public synchronized void whileHeld(Runnable work) {
+        work.run();
+    }
+
     /**
      * When this person's seat will be given up, if they're away or haven't joined LiveKit yet;
      * empty while they're connected, or without a seat.

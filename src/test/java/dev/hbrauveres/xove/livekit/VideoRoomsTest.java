@@ -1,5 +1,8 @@
 package dev.hbrauveres.xove.livekit;
 
+import static dev.hbrauveres.xove.livekit.MaySend.EVERYTHING;
+import static dev.hbrauveres.xove.livekit.MaySend.NOTHING;
+import static dev.hbrauveres.xove.livekit.MaySend.NO_MICROPHONE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -15,6 +18,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -116,8 +120,9 @@ class VideoRoomsTest {
 
     @Test
     void saysWhatSomeoneMaySend() {
-        video.permitNow(ROOM, ANA, () -> true);
-        video.permitNow(ROOM, ANA, () -> false);
+        video.permitNow(ROOM, ANA, () -> EVERYTHING);
+        video.permitNow(ROOM, ANA, () -> NO_MICROPHONE);
+        video.permitNow(ROOM, ANA, () -> NOTHING);
 
         assertThat(calls).extracting(Call::path).containsOnly("/twirp/livekit.RoomService/UpdateParticipant");
         assertThat(calls).extracting(call -> JsonMapper.shared().readTree(call.body())).containsExactly(
@@ -128,18 +133,22 @@ class VideoRoomsTest {
                 JsonMapper.shared().readTree("""
                         {"room":"test-S0FA0001","identity":"ANA00001","permission":{"canSubscribe":true,
                          "canPublish":true,"canPublishData":false,"canUpdateMetadata":false,
-                         "canPublishSources":["SCREEN_SHARE","SCREEN_SHARE_AUDIO","CAMERA"]}}"""));
+                         "canPublishSources":["SCREEN_SHARE","SCREEN_SHARE_AUDIO","CAMERA"]}}"""),
+                JsonMapper.shared().readTree("""
+                        {"room":"test-S0FA0001","identity":"ANA00001","permission":{"canSubscribe":true,
+                         "canPublish":false,"canPublishData":false,"canUpdateMetadata":false,
+                         "canPublishSources":[]}}"""));
     }
 
     /** Whatever the order of the changes, what LiveKit hears last is how things are; and not once for each. */
     @Test
     void manyChangesWhileLiveKitIsBusyAreToldOnceAsTheyAreInTheEnd() {
-        AtomicBoolean maySpeak = new AtomicBoolean(true);
+        AtomicReference<MaySend> may = new AtomicReference<>(EVERYTHING);
         hold = new CountDownLatch(1);
         video.close(ROOM);
         for (int i = 0; i < 20; i++) {
-            maySpeak.set(i % 2 == 0);
-            video.permit(ROOM, ANA, maySpeak::get);
+            may.set(i % 2 == 0 ? EVERYTHING : NO_MICROPHONE);
+            video.permit(ROOM, ANA, may::get);
         }
         hold.countDown();
         video.close(ROOM);
@@ -151,9 +160,9 @@ class VideoRoomsTest {
 
     @Test
     void aFailureSaysAgainHowThingsAreByThen() {
-        AtomicBoolean maySpeak = new AtomicBoolean(true);
+        AtomicReference<MaySend> may = new AtomicReference<>(EVERYTHING);
         answer = 500;
-        video.permit(ROOM, ANA, () -> maySpeak.getAndSet(false));
+        video.permit(ROOM, ANA, () -> may.getAndSet(NO_MICROPHONE));
 
         await().until(() -> calls.size() == 2);
         assertThat(calls.getFirst().body()).contains("MICROPHONE");
@@ -167,7 +176,7 @@ class VideoRoomsTest {
             if (!asked.getAndSet(true)) {
                 throw new IllegalStateException("the database is away");
             }
-            return false;
+            return NO_MICROPHONE;
         });
 
         await().until(() -> calls.size() == 1);
@@ -178,7 +187,7 @@ class VideoRoomsTest {
     void aLiveKitThatDoesntAnswerIsWaitedForOnlySoLong() {
         hold = new CountDownLatch(1);
 
-        video.permitNow(ROOM, ANA, () -> true);
+        video.permitNow(ROOM, ANA, () -> EVERYTHING);
 
         assertThat(calls).as("came back before LiveKit answered").isEmpty();
         hold.countDown();
@@ -192,7 +201,7 @@ class VideoRoomsTest {
         VideoRooms off = new VideoRooms(none, new LiveKitTokens(none, Clock.systemUTC()), JsonMapper.shared());
 
         off.takeOut(ROOM, ANA, () -> asked.getAndSet(true));
-        off.permitNow(ROOM, ANA, () -> asked.getAndSet(true));
+        off.permitNow(ROOM, ANA, () -> asked.getAndSet(true) ? EVERYTHING : NOTHING);
         off.stop();
 
         assertThat(asked).isFalse();

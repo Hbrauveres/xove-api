@@ -22,6 +22,7 @@ public final class NameRules {
     /** The code points a character may take at most (an emoji such as 👩‍💻 is 3): what the database holds. */
     static final int CODE_POINTS_PER_CHARACTER = 4;
 
+    public static final int REASON_MAX = 200;
     public static final int MESSAGE_MAX = 500;
     public static final int MESSAGE_LINES = 10;
 
@@ -112,6 +113,24 @@ public final class NameRules {
             throw new RuleBroken("A message holds up to " + MESSAGE_LINES + " lines.");
         }
         return text;
+    }
+
+    /**
+     * Why someone was timed out or banned, in one line, as it's kept (null when empty); or why it's refused. As
+     * in a message, what can't be seen is taken out, and {@code <} and {@code >} are only text.
+     */
+    public static String reason(String typed) {
+        var seen = new StringBuilder();
+        (typed == null ? "" : typed).codePoints().filter(c -> breaks(c) || !unseen(c))
+                .forEach(seen::appendCodePoint);
+        String reason = SPACES.matcher(LINES.matcher(seen).replaceAll(" ")).replaceAll(" ").strip();
+        if (reason.codePoints().allMatch(c -> c == ZERO_WIDTH_JOINER || Character.isWhitespace(c))) {
+            return null;
+        }
+        if (longer(reason, REASON_MAX)) {
+            throw new RuleBroken("A reason holds up to " + REASON_MAX + " characters.");
+        }
+        return reason;
     }
 
     /** A name on another network (1 to 64 characters, the name's rules), or why it's refused. */
