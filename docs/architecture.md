@@ -197,7 +197,12 @@ A room's owner and moderators choose its `voice`: `everyone` with a seat, `strea
 - **A time-out is a row with an end.** Whether it lasts is asked of the clock and the database each time someone writes, starts a stream or gets a pass, so a restart changes nothing. Once it's saved, LiveKit is told they may send nothing, and their streams end; their seat stays. A stream that was starting at that very moment is ended by its own request, which asks again once it's on the list.
 - **It ends on time by itself:** `TimeOutEnds` waits for each one's end, and for all of them again when the API starts. Then LiveKit is told what they may send now, the row goes, and its person and the room's owner and moderators are told. One that was made longer is waited for again.
 - **A ban takes them out as leaving does,** and every way in asks first: an invite, the fixed link, asking, and an invite sent with a request for access. Whoever connects to the video with a pass from before it is put out as soon as LiveKit says they're there.
+- **A ban is told once.** Its row says when an app of its person showed it (`seen_at`). Until then it's in each snapshot, so it reaches them also when no app was open, or when one lost the event.
 - **Disconnecting changes only memory.** It isn't a choice of the person's (`Moves`), so it makes none of their apps' newer requests old; a request to go in that was done already doesn't bring them back when it's repeated.
+
+### A room handed over or deleted by an admin
+
+`AdminRooms` does both with the room held, and uses what's there for an owner who leaves Xovê: who comes next is one rule (`RoomService.next`), for the admins' list, for handing over and for an owner who is gone. `RoomChanged` says that an admin did it, and the hub passes that on to everyone in the room.
 
 ### A restricted room
 

@@ -30,6 +30,10 @@ class RoomBan {
 
     private String reason;
 
+    /** When their app showed it to them; null: not yet. */
+    @Column(name = "seen_at")
+    private Instant seenAt;
+
     protected RoomBan() {
         // required by JPA
     }

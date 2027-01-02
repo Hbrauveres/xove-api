@@ -1,6 +1,7 @@
 package dev.hbrauveres.xove.rooms;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
@@ -14,6 +15,7 @@ import dev.hbrauveres.xove.TestClock;
 import dev.hbrauveres.xove.TestcontainersConfiguration;
 import dev.hbrauveres.xove.access.AccessService;
 import dev.hbrauveres.xove.events.EventPublisher;
+import dev.hbrauveres.xove.events.Snapshots;
 import dev.hbrauveres.xove.events.XoveEvent;
 import dev.hbrauveres.xove.profile.TestImages;
 import dev.hbrauveres.xove.user.User;
@@ -26,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,6 +51,7 @@ class ModerationTest {
     @Autowired RoomPeople people;
     @Autowired RoomCalls calls;
     @Autowired CodeTries tries;
+    @Autowired Snapshots snapshots;
     @Autowired AccessService access;
     @Autowired UserService userService;
     @Autowired EntityManager saved;
@@ -264,6 +268,87 @@ class ModerationTest {
         // In a room they aren't in, they're as anyone: it says who is there.
         String another = calls.room(ana, "Outra");
         calls.post(admin, "/" + another + "/disconnect", "{\"codes\":[\"" + ana.getCode() + "\"]}").andExpect(status().isNotFound());
+    }
+
+    @Test
+    void whatAnAdminMayNotByTheirRoleIsToldAsAnAdminsAndTheRestAsAModerators() throws Exception {
+        User admin = admin();
+        people.put(room, admin, Role.MODERATOR, 0);
+        for (User one : new User[] {bia, caio}) {
+            calls.post(one, "/" + room + "/enter", null).andExpect(status().isOk());
+            calls.post(one, "/" + room + "/streams", "{\"kind\":\"screen\",\"participantSid\":\"PA\",\"trackSid\":\"TR"
+                    + one.getCode() + "\"}").andExpect(status().isOk());
+        }
+
+        calls.post(admin, "/" + room + "/streams/stop", "{\"streams\":[{\"code\":\"" + bia.getCode() + "\"},{\"code\":\""
+                + caio.getCode() + "\"}]}").andExpect(status().isOk());
+        calls.post(admin, "/" + room + "/disconnect", "{\"codes\":[\"" + bia.getCode() + "\",\"" + caio.getCode() + "\"]}")
+                .andExpect(status().isOk());
+
+        assertThat(inside(XoveEvent.StreamEnded.class)).contains(new XoveEvent.StreamEnded(bia.getCode(), "screen", null, true),
+                new XoveEvent.StreamEnded(caio.getCode(), "screen", true, null));
+        assertThat(inside(XoveEvent.SeatUpdated.class)).filteredOn(seat -> seat.disconnected() != null)
+                .extracting(XoveEvent.SeatUpdated::code, XoveEvent.SeatUpdated::byAdmin)
+                .containsExactlyInAnyOrder(tuple(bia.getCode(), true), tuple(caio.getCode(), null));
+        // And alone.
+        calls.post(bia, "/" + room + "/enter", null).andExpect(status().isOk());
+        on(admin, "POST /members/{person}/disconnect", bia).andExpect(status().isNoContent());
+        assertThat(inside(XoveEvent.SeatUpdated.class).getLast().byAdmin()).isTrue();
+    }
+
+    private <T> List<T> inside(Class<T> kind) {
+        return Mockito.mockingDetails(events).getInvocations().stream().map(call -> call.getArgument(0))
+                .filter(XoveEvent.InRoom.class::isInstance).map(event -> ((XoveEvent.InRoom) event).event())
+                .filter(kind::isInstance).map(kind::cast).toList();
+    }
+
+    /** With no app open, or with one: until it says it was shown. */
+    @Test
+    void aBanIsToldAtEachConnectionUntilItsShownOnce() throws Exception {
+        String another = calls.room(ana, "Outra");
+        people.put(another, caio, Role.MEMBER, 0);
+        ban(bia, caio, WHY);
+        now(NOW.plusSeconds(60));
+        calls.put(ana, "/" + another + "/bans/" + caio.getCode(), "{}").andExpect(status().isNoContent());
+
+        BanNotShown first = new BanNotShown(room, new BannedException.RoomSeen("Sofá", null), WHY);
+        BanNotShown second = new BanNotShown(another, new BannedException.RoomSeen("Outra", null), null);
+        assertThat(toldAtConnecting(caio)).containsExactly(first, second);
+        shown(davi, room).andExpect(status().isNoContent());
+        assertThat(toldAtConnecting(caio)).as("someone else's word").containsExactly(first, second);
+
+        for (String of : new String[] {room, room, "ZZZZZZZZ", "nothing"}) {
+            shown(caio, of).andExpect(status().isNoContent());
+        }
+
+        assertThat(toldAtConnecting(caio)).containsExactly(second);
+        calls.get(ana, "/" + room + "/bans").andExpect(jsonPath("$.bans[0].name").value("Caio"));
+        shown(people.stranger("Stranger"), room).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void unbannedBeforeItWasShownItNeverIsAndABanAfterThatIsToldAgain() throws Exception {
+        ban(ana, caio, WHY);
+        on(ana, "DELETE /bans/{person}", caio).andExpect(status().isNoContent());
+        assertThat(toldAtConnecting(caio)).isEmpty();
+
+        people.put(room, caio, Role.MEMBER, 0);
+        ban(ana, caio, null);
+        shown(caio, room);
+        on(ana, "DELETE /bans/{person}", caio);
+        people.put(room, caio, Role.MEMBER, 0);
+        ban(ana, caio, WHY);
+        assertThat(toldAtConnecting(caio)).extracting(BanNotShown::reason).containsExactly(WHY);
+    }
+
+    private List<BanNotShown> toldAtConnecting(User person) {
+        saved.flush();
+        saved.clear();
+        return snapshots.app(person.getCode()).orElseThrow().bans();
+    }
+
+    private ResultActions shown(User me, String of) throws Exception {
+        return calls.api(me, "PUT", "/api/me/bans/" + of + "/shown", null);
     }
 
     @Test

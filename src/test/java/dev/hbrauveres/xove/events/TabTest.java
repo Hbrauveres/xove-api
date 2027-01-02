@@ -58,7 +58,7 @@ class TabTest {
                 new XoveEvent.PersonLeft(BIA), new XoveEvent.WatchCleared(BIA), XoveEvent.SeatUpdated.of(ANA, SeatStatus.waiting(2), null));
         List<XoveEvent> rooms = List.of(new XoveEvent.InRoom(SOFA, new XoveEvent.PersonLeft(BIA)),
                 new XoveEvent.InRoom(SOFA, XoveEvent.SeatUpdated.of(ANA, SeatStatus.in(), null)), new XoveEvent.RoomNow(SOFA, 1, false, 1, List.of(), List.of()),
-                new XoveEvent.RoomGone(ANA, SOFA, null), new XoveEvent.MembersChanged(ANA, SOFA));
+                new XoveEvent.RoomGone(ANA, SOFA, null, null), new XoveEvent.MembersChanged(ANA, SOFA));
 
         Tab app = app(in(SOFA));
         today.forEach(event -> tell(app, event));
@@ -97,7 +97,7 @@ class TabTest {
         Tab tab = app(in(SOFA));
 
         boolean fresh = tell(tab, new XoveEvent.InRoom(SOFA,
-                XoveEvent.SeatUpdated.of(ANA, null, new LastMove(7, "the-app-0", true))));
+                XoveEvent.SeatUpdated.of(ANA, null, new LastMove(7, "the-app-0", true, false))));
 
         assertThat(fresh).isTrue();
         assertThat(heard).containsExactly("seat.updated " + SOFA);
@@ -109,7 +109,7 @@ class TabTest {
 
         tell(tab, new XoveEvent.RoomUpdated(ANA, room(THEIRS)));
         tell(tab, new XoveEvent.RoomNow(THEIRS, 1, false, 1, List.of(), List.of()));
-        tell(tab, new XoveEvent.RoomGone(ANA, SOFA, null));
+        tell(tab, new XoveEvent.RoomGone(ANA, SOFA, null, null));
         tell(tab, new XoveEvent.RoomNow(SOFA, 0, false, 1, List.of(), List.of()));
         tell(tab, new XoveEvent.InRoom(SOFA, new XoveEvent.PersonLeft(BIA)));
 
@@ -120,7 +120,7 @@ class TabTest {
     void theAppsSnapshotHoldsOnlyWhatItSays() {
         var fields = json.readTree(json.writeValueAsString(snapshot(in(SOFA))));
 
-        assertThat(fields.propertyNames()).containsExactlyInAnyOrder("me", "admin", "rooms", "inside", "moved", "by", "started");
+        assertThat(fields.propertyNames()).containsExactlyInAnyOrder("me", "admin", "rooms", "bans", "inside", "moved", "by", "started");
         assertThat(fields.get("inside").propertyNames()).containsExactlyInAnyOrder("room", "seat", "view");
     }
 
@@ -165,7 +165,7 @@ class TabTest {
     }
 
     private static AppSnapshot snapshot(InsideView inside) {
-        return new AppSnapshot(me(), null, Stream.of(SOFA, GAMES).map(TabTest::room).collect(Collectors.toList()), inside, 0, null, 0);
+        return new AppSnapshot(me(), null, Stream.of(SOFA, GAMES).map(TabTest::room).collect(Collectors.toList()), List.of(), inside, 0, null, 0);
     }
 
     private static RoomView room(String code) {

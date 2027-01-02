@@ -10,6 +10,9 @@ import dev.hbrauveres.xove.user.UserService;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,11 +30,13 @@ public class AdminRooms {
      *
      * @param people      how many are in it now
      * @param streams     how many screens and cameras are live
-     * @param restriction while there is one, and without its reason, which is its members'; else it isn't there
+     * @param restriction while there is one, with its reason; else it isn't there
+     * @param next        who would own it without its owner; it isn't there with nobody else in the room
      */
     public record AdminRoomView(String code, String name, String picture, RoomInvites.Person owner, int people,
                                 int streams, Instant created,
-                                @JsonInclude(JsonInclude.Include.NON_NULL) Restriction restriction) {
+                                @JsonInclude(JsonInclude.Include.NON_NULL) Restriction restriction,
+                                @JsonInclude(JsonInclude.Include.NON_NULL) RoomInvites.Person next) {
     }
 
     private final RoomService rooms;
@@ -58,13 +63,16 @@ public class AdminRooms {
     List<AdminRoomView> all(User admin) {
         mustBeAdmin(admin);
         Instant now = clock.instant();
+        Map<UUID, RoomMemberRepository.Row> next = rooms.nextOfEach();
         return all.forAdmins().stream().map(row -> {
             WhoIsIn inside = live.outside(row.room().getCode());
             return new AdminRoomView(row.room().getCode(), row.room().getName(),
                     row.room().pictureAt("/api/admin/rooms/" + row.room().getCode() + "/picture"),
                     RoomInvites.Person.of(row.owner(), row.ownerName(), row.ownerPicture()), inside.people(),
                     inside.streams().size(), row.room().getCreatedAt(),
-                    Restriction.lasting(row.kind(), row.until(), null, now));
+                    Restriction.lasting(row.kind(), row.until(), row.reason(), now),
+                    Optional.ofNullable(next.get(row.room().getId()))
+                            .map(one -> RoomInvites.Person.of(one.code(), one.name(), one.pictureVersion())).orElse(null));
         }).toList();
     }
 
@@ -112,6 +120,22 @@ public class AdminRooms {
             rooms.tellRestricted(room);
             RoomService.onceSaved(() -> live.restricted(room.getCode(), null));
         }
+    }
+
+    /**
+     * The room goes to whoever comes next in it, and its owner becomes a member. A restriction stays.
+     *
+     * @param to who the admin was shown as the next: if that changed since, 409 and nothing is done
+     */
+    @Transactional
+    void transfer(User admin, String code, String to) {
+        rooms.giveToNextByAdmin(held(admin, code), to);
+    }
+
+    /** For good, as its owner's own. */
+    @Transactional
+    void delete(User admin, String code) {
+        rooms.deleteByAdmin(held(admin, code));
     }
 
     /** Everyone's but the admin's own; how many that was. They may share again. */

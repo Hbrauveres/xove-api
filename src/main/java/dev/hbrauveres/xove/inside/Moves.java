@@ -33,6 +33,8 @@ final class Moves {
         String wentInBy;
         /** Put out by someone since. */
         boolean disconnected;
+        /** By one of Xovê's admins. */
+        boolean byAdmin;
         final Map<String, Numbers> apps = new LinkedHashMap<>(16, 0.75f, true) {
             @Override
             protected boolean removeEldestEntry(Map.Entry<String, Numbers> eldest) {
@@ -77,7 +79,7 @@ final class Moves {
         Map<String, LastMove> all = new HashMap<>();
         people.forEach((person, theirs) -> {
             if (theirs.moved > 0) {
-                all.put(person, new LastMove(theirs.moved, theirs.by, theirs.disconnected));
+                all.put(person, new LastMove(theirs.moved, theirs.by, theirs.disconnected, theirs.byAdmin));
             }
         });
         return all;
@@ -139,10 +141,11 @@ final class Moves {
     }
 
     /** Someone else put them out of where they are: no move of theirs, so it makes no request of theirs old. */
-    void disconnected(String person) {
+    void disconnected(String person, boolean byAdmin) {
         Of theirs = people.get(person);
         if (theirs != null) {
             theirs.disconnected = true;
+            theirs.byAdmin = byAdmin;
         }
     }
 
@@ -173,6 +176,7 @@ final class Moves {
         theirs.moved = last;
         theirs.by = move == null ? null : move.app();
         theirs.disconnected = false;
+        theirs.byAdmin = false;
         return theirs;
     }
 }

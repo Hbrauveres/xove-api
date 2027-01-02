@@ -316,7 +316,7 @@
     },
     "/api/admin/rooms" : {
       "get" : {
-        "description" : "Admins. How many people and streams are in each now, never who or what. A restriction has no reason here.",
+        "description" : "Admins. How many people and streams are in each now, never who or what. next is who would own it without its owner.",
         "operationId" : "all",
         "responses" : {
           "200" : {
@@ -343,6 +343,46 @@
           "session" : [ ]
         } ],
         "summary" : "Every room, the newest first",
+        "tags" : [ "admin-rooms-controller" ]
+      }
+    },
+    "/api/admin/rooms/{room}" : {
+      "delete" : {
+        "description" : "Admins. As its owner does; everyone in it is told that an admin did it, never who.",
+        "operationId" : "deleteAnyRoom",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Deleted"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "No such room"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Delete any room, with everything in it",
         "tags" : [ "admin-rooms-controller" ]
       }
     },
@@ -593,6 +633,66 @@
           "session" : [ ]
         } ],
         "summary" : "Stop every stream in a room; people may share again",
+        "tags" : [ "admin-rooms-controller" ]
+      }
+    },
+    "/api/admin/rooms/{room}/transfer" : {
+      "post" : {
+        "description" : "Admins. The moderator who has been in it the longest, or else the member; its owner becomes a member, and their invites are revoked. Everyone in it is told that an admin did it, never who.",
+        "operationId" : "transfer",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/NextOwner"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "Handed over"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "No such room"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Someone else comes next by now, or nobody: read the list again"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Hand a room over to who comes next in it",
         "tags" : [ "admin-rooms-controller" ]
       }
     },
@@ -1383,6 +1483,36 @@
         } ],
         "summary" : "What my banner shows (the picture or the colours), and its colours",
         "tags" : [ "profile-controller" ]
+      }
+    },
+    "/api/me/bans/{room}/shown" : {
+      "put" : {
+        "description" : "Members. It isn't in the next snapshots any more. The same answer when I'm not, or there's no such room.",
+        "operationId" : "banShown",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "OK"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "My app showed me that I'm banned from a room",
+        "tags" : [ "my-bans-controller" ]
       }
     },
     "/api/me/comments" : {
@@ -6126,6 +6256,9 @@
           },
           "name" : {
             "type" : "string"
+          },
+          "next" : {
+            "$ref" : "#/components/schemas/Person"
           },
           "owner" : {
             "$ref" : "#/components/schemas/Person"

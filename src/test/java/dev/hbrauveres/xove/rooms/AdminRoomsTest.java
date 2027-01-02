@@ -14,6 +14,8 @@ import dev.hbrauveres.xove.profile.TestImages;
 import dev.hbrauveres.xove.user.User;
 import dev.hbrauveres.xove.user.UserService;
 import jakarta.persistence.EntityManager;
+import org.mockito.Mockito;
+import dev.hbrauveres.xove.events.XoveEvent;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -54,6 +56,8 @@ class AdminRoomsTest {
                 new Address("GET /{room}/picture", null, 200),
                 new Address("PUT /{room}/restriction", SHARING, 204),
                 new Address("DELETE /{room}/restriction", null, 204),
+                new Address("POST /{room}/transfer", "{\"to\":\"{next}\"}", 204),
+                new Address("DELETE /{room}", null, 204),
                 new Address("POST /{room}/streams/stop", null, 200),
                 new Address("POST /{room}/disconnect", null, 200));
     }
@@ -71,6 +75,7 @@ class AdminRoomsTest {
     User admin;
     User ana;
     User bia;
+    User next;
     String room;
 
     @BeforeEach
@@ -81,13 +86,15 @@ class AdminRoomsTest {
         ana = people.member("Ana");
         room = calls.room(ana, "Sofá");
         calls.picture(ana, room, TestImages.png(64, 64, false), 0, 0, 64, 64).andExpect(status().isOk());
-        bia = people.in(room, "Bia", Role.MEMBER, 0);
+        bia = people.in(room, "Bia", Role.MEMBER, 30);
+        next = bia;
     }
 
     @ParameterizedTest
     @MethodSource("ofTheAdmins")
     void onlyXovesAdminsMayAlsoOfARoomTheyArentIn(Address address) throws Exception {
         User moderator = people.in(room, "Moderator", Role.MODERATOR, 0);
+        next = moderator;
         for (User other : List.of(ana, moderator, bia, people.member("Outside"), people.stranger("Stranger"))) {
             call(other, address, room).andExpect(status().isForbidden());
             // With a session from when they were an admin.
@@ -113,9 +120,10 @@ class AdminRoomsTest {
     }
 
     @Test
-    void theListCountsAndNeverSaysWhoIsInsideNorWhyARoomIsRestricted() throws Exception {
-        calls.post(bia, "/" + room + "/enter", null).andExpect(status().isOk());
-        calls.post(bia, "/" + room + "/streams", "{\"kind\":\"screen\",\"participantSid\":\"PA\",\"trackSid\":\"TR\"}")
+    void theListCountsAndNeverSaysWhoIsInside() throws Exception {
+        User caio = people.in(room, "Caio", Role.MEMBER, 10);
+        calls.post(caio, "/" + room + "/enter", null).andExpect(status().isOk());
+        calls.post(caio, "/" + room + "/streams", "{\"kind\":\"screen\",\"participantSid\":\"PA\",\"trackSid\":\"TR\"}")
                 .andExpect(status().isOk());
         restrict("people", NOW.plusSeconds(3600), WHY).andExpect(status().isNoContent());
 
@@ -123,16 +131,104 @@ class AdminRoomsTest {
 
         Map<String, Object> mine = JsonPath.<List<Map<String, Object>>>read(all, "$[?(@.code=='" + room + "')]").getFirst();
         assertThat(mine.keySet()).containsExactlyInAnyOrder("code", "name", "picture", "owner", "people", "streams", "created",
-                "restriction");
+                "restriction", "next");
         assertThat(mine).containsEntry("name", "Sofá").containsEntry("people", 1).containsEntry("streams", 1);
         assertThat((Map<String, Object>) mine.get("owner")).containsEntry("code", ana.getCode()).containsEntry("name", "Ana");
-        assertThat((Map<String, Object>) mine.get("restriction")).containsOnlyKeys("kind", "until").containsEntry("kind", "people");
-        assertThat(all).doesNotContain(bia.getCode()).doesNotContain(WHY);
+        assertThat((Map<String, Object>) mine.get("restriction")).containsOnlyKeys("kind", "until", "reason")
+                .containsEntry("kind", "people").containsEntry("reason", WHY);
+        assertThat((Map<String, Object>) mine.get("next")).containsEntry("code", bia.getCode()).containsEntry("name", "Bia");
+        assertThat(all).doesNotContain(caio.getCode());
         calls.admin(admin, "GET", ((String) mine.get("picture")).substring("/api/admin".length()), null).andExpect(status().isOk());
 
         clock.advance(Duration.ofHours(1));
         assertThat(JsonPath.<List<Map<String, Object>>>read(text(admins("GET", "", null)), "$[?(@.code=='" + room + "')]").getFirst())
                 .as("over by the clock").doesNotContainKey("restriction");
+    }
+
+    @Test
+    void handedOverItGoesToTheModeratorThereTheLongestAndItsOwnerIsAMember() throws Exception {
+        User newer = people.in(room, "Newer", Role.MODERATOR, 5);
+        User older = people.in(room, "Older", Role.MODERATOR, 10);
+        String invite = calls.invite(ana, room, "HOUR");
+        calls.put(ana, "/" + room + "/members/" + older.getCode() + "/time-out", "{\"until\":\"" + NOW.plusSeconds(3600) + "\"}")
+                .andExpect(status().isNoContent());
+        restrict("sharing", null, WHY).andExpect(status().isNoContent());
+        assertThat(nextInTheList()).isEqualTo(older.getCode());
+        Mockito.clearInvocations(events);
+
+        transfer(older.getCode()).andExpect(status().isNoContent());
+
+        calls.get(older, "").andExpect(jsonPath("$[0].role").value("OWNER")).andExpect(jsonPath("$[0].timeOut").doesNotExist())
+                .andExpect(jsonPath("$[0].restriction.kind").value("sharing"));
+        calls.get(ana, "").andExpect(jsonPath("$[0].role").value("MEMBER"));
+        calls.api(people.member("Outside"), "POST", "/api/invites/" + invite + "/use", null).andExpect(status().isGone());
+        assertThat(nextInTheList()).isEqualTo(newer.getCode());
+        assertThat(changesTold()).singleElement().satisfies(change -> {
+            assertThat(change.byAdmin()).isTrue();
+            assertThat(change.members()).isTrue();
+            assertThat(change.people()).containsExactlyInAnyOrder(ana.getCode(), bia.getCode(), newer.getCode(), older.getCode());
+        });
+    }
+
+    @Test
+    void withNoModeratorItGoesToTheMemberThereTheLongest() throws Exception {
+        people.in(room, "Caio", Role.MEMBER, 10);
+
+        transfer(bia.getCode()).andExpect(status().isNoContent());
+
+        calls.get(bia, "").andExpect(jsonPath("$[0].role").value("OWNER"));
+    }
+
+    @Test
+    void whoIsntTheNextAnyMoreGetsNothingAndNothingChanges() throws Exception {
+        people.in(room, "Moderator", Role.MODERATOR, 0);
+
+        for (String to : new String[] {"\"" + bia.getCode() + "\"", "\"" + ana.getCode() + "\"", "\"ZZZZZZZZ\"", "\"?\"", "null"}) {
+            admins("POST", "/" + room + "/transfer", "{\"to\":" + to + "}").andExpect(status().isConflict());
+        }
+
+        calls.get(ana, "").andExpect(jsonPath("$[0].role").value("OWNER"));
+        calls.get(bia, "").andExpect(jsonPath("$[0].role").value("MEMBER"));
+    }
+
+    @Test
+    void withNobodyElseInItThereIsNoNext() throws Exception {
+        calls.post(bia, "/" + room + "/leave", null).andExpect(status().isNoContent());
+
+        assertThat(nextInTheList()).isNull();
+        transfer(ana.getCode()).andExpect(status().isConflict());
+    }
+
+    @Test
+    void aRoomAnAdminDeletesIsGoneForEveryoneAndTheyAreToldSo() throws Exception {
+        User waiting = people.member("Waiting");
+        calls.put(ana, "/" + room, "{\"asking\":true}").andExpect(status().isOk());
+        calls.api(waiting, "POST", "/api/doors/" + room + "/ask", null).andExpect(status().is2xxSuccessful());
+        Mockito.clearInvocations(events);
+
+        admins("DELETE", "/" + room, null).andExpect(status().isNoContent());
+
+        calls.get(ana, "").andExpect(jsonPath("$").isEmpty());
+        calls.get(bia, "").andExpect(jsonPath("$").isEmpty());
+        assertThat(changesTold()).singleElement().satisfies(change -> {
+            assertThat(change.byAdmin()).isTrue();
+            assertThat(change.people()).containsExactlyInAnyOrder(ana.getCode(), bia.getCode());
+        });
+        Mockito.verify(events).publish(new XoveEvent.RoomAnswered(waiting.getCode(), room, "Sofá", false));
+    }
+
+    private ResultActions transfer(String to) throws Exception {
+        return admins("POST", "/" + room + "/transfer", "{\"to\":\"" + to + "\"}");
+    }
+
+    private String nextInTheList() throws Exception {
+        List<String> next = JsonPath.read(text(admins("GET", "", null)), "$[?(@.code=='" + room + "')].next.code");
+        return next.isEmpty() ? null : next.getFirst();
+    }
+
+    private List<XoveEvent.RoomChanged> changesTold() {
+        return Mockito.mockingDetails(events).getInvocations().stream().map(call -> call.getArgument(0))
+                .filter(XoveEvent.RoomChanged.class::isInstance).map(XoveEvent.RoomChanged.class::cast).toList();
     }
 
     @Test
@@ -237,14 +333,18 @@ class AdminRoomsTest {
         return calls.admin(admin, method, "/rooms" + path, body);
     }
 
+    private String bodyOf(Address address) {
+        return address.body == null ? null : address.body.replace("{next}", next.getCode());
+    }
+
     private ResultActions call(User me, Address address, String room) throws Exception {
         String[] call = address.call.split(" ", 2);
-        return calls.api(me, call[0], "/api/admin/rooms" + call[1].replace("{room}", room), address.body);
+        return calls.api(me, call[0], "/api/admin/rooms" + call[1].replace("{room}", room), bodyOf(address));
     }
 
     private ResultActions asAdmin(User me, Address address, String room) throws Exception {
         String[] call = address.call.split(" ", 2);
-        return calls.admin(me, call[0], "/rooms" + call[1].replace("{room}", room), address.body);
+        return calls.admin(me, call[0], "/rooms" + call[1].replace("{room}", room), bodyOf(address));
     }
 
     private static String text(ResultActions answer) throws Exception {

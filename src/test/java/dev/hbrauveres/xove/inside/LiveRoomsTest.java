@@ -478,7 +478,7 @@ class LiveRoomsTest {
         share(ANA, SOFA);
         told.clear();
 
-        rooms.disconnected(SOFA, ANA);
+        rooms.disconnected(SOFA, List.of(ANA), Set.of());
 
         assertThat(rooms.whereIs(ANA)).isEmpty();
         assertThat(rooms.find(SOFA).orElseThrow().streams().all()).isEmpty();
@@ -502,7 +502,7 @@ class LiveRoomsTest {
         go(BIA, SOFA);
         go(CAU, SOFA);
 
-        rooms.disconnected(SOFA, CAU);
+        rooms.disconnected(SOFA, List.of(CAU), Set.of());
 
         assertThat(rooms.whereIs(CAU)).isEmpty();
         assertThat(seatsToldTo(CAU).getLast().disconnected()).isTrue();
@@ -513,7 +513,7 @@ class LiveRoomsTest {
         go(ANA, SOFA);
         go(ANA, GAMES);
 
-        rooms.disconnected(SOFA, ANA);
+        rooms.disconnected(SOFA, List.of(ANA), Set.of());
 
         assertThat(rooms.isInside(GAMES, ANA)).isTrue();
         rooms.exit(GAMES, ANA, null);
@@ -524,7 +524,7 @@ class LiveRoomsTest {
     void goingInAskedBeforeBeingPutOutAndRepeatedAfterDoesNothing() {
         Move move = new Move("the-app-0", 1, clock.millis());
         rooms.enter(SOFA, ANA, null, move).tell();
-        rooms.disconnected(SOFA, ANA);
+        rooms.disconnected(SOFA, List.of(ANA), Set.of());
 
         assertThatThrownBy(() -> rooms.enter(SOFA, ANA, null, move)).isInstanceOf(OutdatedMoveException.class);
     }
@@ -538,7 +538,7 @@ class LiveRoomsTest {
         go(CAU, SOFA);
         told.clear();
 
-        assertThat(rooms.disconnected(SOFA, List.of(ANA, "DAV1D004", BIA, "N0B0DY05"))).containsExactly(ANA, "DAV1D004", BIA);
+        assertThat(rooms.disconnected(SOFA, List.of(ANA, "DAV1D004", BIA, "N0B0DY05"), Set.of())).containsExactly(ANA, "DAV1D004", BIA);
 
         assertThat(seatsToldTo(BIA)).extracting(XoveEvent.SeatUpdated::status).containsExactly("out");
         assertThat(seatsToldTo(ANA)).singleElement().extracting(XoveEvent.SeatUpdated::disconnected).isEqualTo(true);
@@ -552,7 +552,7 @@ class LiveRoomsTest {
         share(ANA, SOFA);
         told.clear();
 
-        assertThat(rooms.stopStreams(SOFA, Map.of(ANA, Set.of(StreamKind.SCREEN, StreamKind.CAMERA), BIA, Set.of(StreamKind.SCREEN))))
+        assertThat(rooms.stopStreams(SOFA, Map.of(ANA, Set.of(StreamKind.SCREEN, StreamKind.CAMERA), BIA, Set.of(StreamKind.SCREEN)), Set.of()))
                 .as("only what was live").containsExactly(new WhoIsIn.Share(ANA, "screen"));
 
         List<XoveEvent> ended = told.stream().filter(event -> event.type().equals("stream.ended")).toList();

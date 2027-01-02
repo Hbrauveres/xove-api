@@ -111,9 +111,9 @@ class WasLiveTest {
                     live.find(SOFA).orElseThrow().changed().run();
                 },
                 "the room is deleted", live -> live.close(SOFA),
-                "is disconnected", live -> live.disconnected(SOFA, ANA),
-                "is disconnected with others", live -> live.disconnected(SOFA, List.of(BIA, ANA)),
-                "is stopped by a moderator", live -> live.stopStreams(SOFA, Map.of(ANA, Set.of(StreamKind.SCREEN))),
+                "is disconnected", live -> live.disconnected(SOFA, List.of(ANA), Set.of()),
+                "is disconnected with others", live -> live.disconnected(SOFA, List.of(BIA, ANA), Set.of()),
+                "is stopped by a moderator", live -> live.stopStreams(SOFA, Map.of(ANA, Set.of(StreamKind.SCREEN)), Set.of()),
                 "is timed out", live -> live.maySendLess(SOFA, ANA));
 
         ways.get(how).accept(rooms);
@@ -125,10 +125,10 @@ class WasLiveTest {
     void withOneOfTwoStreamsStoppedByAModeratorTheyAreStillLive() {
         share(ANA, StreamKind.CAMERA);
 
-        rooms.stopStreams(SOFA, Map.of(ANA, Set.of(StreamKind.SCREEN)));
+        rooms.stopStreams(SOFA, Map.of(ANA, Set.of(StreamKind.SCREEN)), Set.of());
         assertThat(told).isEmpty();
 
-        rooms.stopStreams(SOFA, Map.of(ANA, Set.of(StreamKind.SCREEN, StreamKind.CAMERA)));
+        rooms.stopStreams(SOFA, Map.of(ANA, Set.of(StreamKind.SCREEN, StreamKind.CAMERA)), Set.of());
         assertThat(told).containsExactly(new Told(SOFA, ANA, start));
     }
 
