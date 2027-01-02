@@ -3087,7 +3087,7 @@
                 }
               }
             },
-            "description" : "X-Xove-Move isn't written as it should be"
+            "description" : "X-Xove-Move isn't written as it should be, or utcOffset is out of range"
           },
           "401" : {
             "description" : "Not signed in (no body)"
@@ -5701,6 +5701,13 @@
           "participantSid" : {
             "type" : "string",
             "description" : "From an app already in the room's video: confirms its seat after an API restart"
+          },
+          "utcOffset" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "How many minutes ahead of UTC the clock of this computer is (-180 in São Paulo), to know which day it is, and if it's night, where I am. Kept in memory only",
+            "maximum" : 840,
+            "minimum" : -720
           }
         }
       },

@@ -1,8 +1,10 @@
 package dev.hbrauveres.xove.inside;
 
 import dev.hbrauveres.xove.config.MinuteLimit;
+import dev.hbrauveres.xove.counting.Counting;
 import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.events.XoveEvent;
+import dev.hbrauveres.xove.events.XoveEvent.MessageReacted.Reaction;
 import dev.hbrauveres.xove.events.XoveEvent.MessageSent.Answered;
 import dev.hbrauveres.xove.user.Codes;
 import dev.hbrauveres.xove.user.ImageAddress;
@@ -12,6 +14,7 @@ import jakarta.annotation.PreDestroy;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -49,6 +52,7 @@ public class Chat {
     private final EventPublisher publisher;
     private final SentLately sent;
     private final Clock clock;
+    private final Counting counting;
     private final Remembered remembered;
     private final MinuteLimit reacting;
     private final MinuteLimit typing;
@@ -57,7 +61,8 @@ public class Chat {
             Thread.ofPlatform().name("xove-chat").daemon().factory());
 
     Chat(InsideService inside, LiveRooms live, EventPublisher publisher, Clock clock, Codes codes,
-         @Qualifier("eventsScheduler") TaskScheduler scheduler) {
+         @Qualifier("eventsScheduler") TaskScheduler scheduler, Counting counting) {
+        this.counting = counting;
         this.inside = inside;
         this.live = live;
         this.publisher = publisher;
@@ -89,6 +94,7 @@ public class Chat {
                         .orElseThrow(() -> new NameRules.RuleBroken("That message can't be answered any more."));
                 turn = sent.take(me.getCode(), room, mark);
                 remembered.add(room, turn.message(), turn.at(), me.getCode(), me.getName(), text);
+                counting.wrote(me.getCode(), answered != null && !answered.code().equals(me.getCode()));
                 tell(room, sentBy(me, room, turn, text, mark, answered));
             }
             return new Receipt(turn.message(), turn.at());
@@ -115,10 +121,19 @@ public class Chat {
             reacting.next(me.getCode()).ifPresent(next -> tooMany("reactions", next));
             var now = remembered.react(room, message, emoji, on, me.getCode(), me.getName());
             reacting.take(me.getCode());
+            if (on && now.isPresent()) {
+                remembered.authorOf(room, message).ifPresent(author -> counting.gotReactions(author,
+                        byOthers(now.get(), author)));
+            }
             now.ifPresent(reactions -> tell(room, person ->
                     new XoveEvent.MessageReacted(person, room, Codes.read(message).orElseThrow(), reactions)));
             return true;
         });
+    }
+
+    private static int byOthers(List<Reaction> reactions, String author) {
+        return (int) reactions.stream().flatMap(reaction -> reaction.people().stream())
+                .filter(who -> !who.code().equals(author)).count();
     }
 
     /** A message of mine, or of someone I may act on, is gone. Already gone is fine, and nobody is told. */
