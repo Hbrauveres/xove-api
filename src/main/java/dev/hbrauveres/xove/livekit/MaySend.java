@@ -32,6 +32,11 @@ public record MaySend(List<String> sources) {
         return new MaySend(sources.stream().filter(source -> !these.contains(source)).toList());
     }
 
+    /** Their microphone. */
+    public boolean voice() {
+        return sources.contains(MICROPHONE);
+    }
+
     /** LiveKit takes an empty list of sources for all of them: it's this that says none. */
     boolean anything() {
         return !sources.isEmpty();

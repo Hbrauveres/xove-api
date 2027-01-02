@@ -78,7 +78,7 @@ public class Statistics {
             case WELL_WISHER -> count(person, Earned.WISHED);
             case NEIGHBOUR -> count(person, Earned.ROOMS);
             case REGULAR -> count(person, "select coalesce(max(days), 0) from person_room_days where user_id = :person");
-            // Once is enough, or nothing counts it yet.
+            // Once is enough.
             default -> earned.containsKey(what) ? what.goal : 0;
         };
     }

@@ -20,7 +20,13 @@ enum Count {
     /** The longest time live in a row, watched or not. */
     LONGEST_LIVE(true),
     /** The longest time watching in a row. */
-    LONGEST_WATCH(true);
+    LONGEST_WATCH(true),
+    /** As their app says, within what could be: {@link Counting#talked}. */
+    TALKED,
+    /** With {@link Counting#SEVERAL} streams of others on at once, or more. */
+    SEVERAL_AT_ONCE,
+    /** Watching, with the room in full screen. */
+    FULL_SCREEN;
 
     /** It's the most there has been, and not a sum. */
     final boolean most;

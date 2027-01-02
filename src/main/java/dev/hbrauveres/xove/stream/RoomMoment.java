@@ -9,8 +9,8 @@ import java.util.Set;
  * @param seated   who is in it
  * @param present  of those, whose app is connected to the API
  * @param live     what each one shares
- * @param watching whose stream each one watches, of those that are live; it can be their own
+ * @param watching what plays at each one's, of what's live; it can be their own. Nobody with nothing on
  */
 public record RoomMoment(Set<String> seated, Set<String> present, Map<String, Set<StreamKind>> live,
-                         Map<String, String> watching) {
+                         Map<String, Watched> watching) {
 }

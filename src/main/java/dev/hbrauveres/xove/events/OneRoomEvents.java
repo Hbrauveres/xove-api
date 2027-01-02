@@ -6,6 +6,7 @@ import dev.hbrauveres.xove.stream.RoomMoment;
 import dev.hbrauveres.xove.stream.StreamKind;
 import dev.hbrauveres.xove.stream.Streams;
 import dev.hbrauveres.xove.stream.WasLive;
+import dev.hbrauveres.xove.stream.Watched;
 import dev.hbrauveres.xove.stream.Watching;
 import dev.hbrauveres.xove.stream.WhatGoesOn;
 import dev.hbrauveres.xove.stream.WhoIsIn;
@@ -122,12 +123,17 @@ public class OneRoomEvents extends RoomEvents {
     private RoomMoment moment(RoomState now) {
         Map<String, Set<StreamKind>> live = now.streams().values().stream().collect(Collectors.groupingBy(
                 XoveEvent.StreamUpdated::code, Collectors.mapping(s -> StreamKind.of(s.kind()).orElseThrow(), Collectors.toSet())));
-        Map<String, String> watching = now.watching().values().stream()
-                .filter(watch -> watch.sharerCode() != null)
-                .collect(Collectors.toMap(XoveEvent.WatchUpdated::code, XoveEvent.WatchUpdated::sharerCode));
+        Map<String, Watched> playing = new HashMap<>();
+        watching.everything().forEach((person, all) -> {
+            Set<Watched.Playing> theirs = all.streams().stream()
+                    .filter(one -> live.getOrDefault(one.sharer(), Set.of()).contains(one.kind())).collect(Collectors.toSet());
+            if (now.here().containsKey(person) && !theirs.isEmpty()) {
+                playing.put(person, new Watched(theirs, all.fullScreen(), all.over()));
+            }
+        });
         Set<String> present = new HashSet<>(seats.present());
         present.retainAll(now.here().keySet());
-        return new RoomMoment(Set.copyOf(now.here().keySet()), Set.copyOf(present), live, watching);
+        return new RoomMoment(Set.copyOf(now.here().keySet()), Set.copyOf(present), live, playing);
     }
 
     private static Set<String> sharers(RoomState state) {

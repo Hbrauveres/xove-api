@@ -18,8 +18,8 @@ enum Achievement {
     CHATTERBOX(Count.MESSAGES, 1000),
     /** Worked out each time, and never written: {@link dev.hbrauveres.xove.user.Founders}. */
     FOUNDER,
-    /** Only the app knows; nothing counts it yet. */
-    MULTI_VIEWER(Duration.ofHours(1)),
+    /** Several streams of others at once: {@link Counting#SEVERAL}. In all, not in a row. */
+    MULTI_VIEWER(Count.SEVERAL_AT_ONCE, Duration.ofHours(1)),
     FRONT_ROW(Count.WATCHED, Duration.ofHours(250)),
     /** A camera went live. */
     FACE_TO_FACE,
@@ -27,9 +27,8 @@ enum Achievement {
     /** A screen and a camera together. */
     DOUBLE_FEATURE,
     MOVIE_NIGHT(Count.LONGEST_WATCH, Duration.ofHours(3)),
-    /** As {@link #MULTI_VIEWER}. */
-    BIG_SCREEN(Duration.ofHours(10)),
-    /** As {@link #MULTI_VIEWER}. */
+    BIG_SCREEN(Count.FULL_SCREEN, Duration.ofHours(10)),
+    /** Watched with the small picture over another program. */
     SIDE_BY_SIDE,
     EARLY_BIRD(Count.ARRIVALS, 10),
     /** Different people who came into a room with an invite of theirs. */
@@ -42,8 +41,7 @@ enum Achievement {
     NEIGHBOUR(5),
     GOOD_ANSWER(Count.REPLIES, 100),
     CROWD_PLEASER(Count.REACTIONS, 10),
-    /** As {@link #MULTI_VIEWER}. */
-    ON_THE_AIR(Duration.ofHours(10)),
+    ON_THE_AIR(Count.TALKED, Duration.ofHours(10)),
     /** Different people whose profile they commented on. */
     WELL_WISHER(10);
 
@@ -62,10 +60,6 @@ enum Achievement {
 
     Achievement(long goal) {
         this(null, goal, false);
-    }
-
-    Achievement(Duration goal) {
-        this(null, goal.toMillis(), true);
     }
 
     Achievement(Count count, long goal) {

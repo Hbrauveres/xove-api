@@ -313,7 +313,7 @@ public class LiveRooms implements RoomPresence {
                 List<StreamKind> ended = kinds.stream().sorted()
                         .filter(kind -> inside.streams().stopBy(who, person, kind)).toList();
                 if (!ended.isEmpty()) {
-                    video.cut(room, person, ended, () -> maySend(room, person));
+                    video.cut(room, person, ended, () -> toldMaySend(room, person));
                 }
                 ended.forEach(kind -> stopped.add(new WhoIsIn.Share(person, kind.id())));
             });
@@ -395,6 +395,13 @@ public class LiveRooms implements RoomPresence {
         return restricted == Restriction.Kind.SHARING ? may.withoutStreams(EnumSet.allOf(StreamKind.class)) : may;
     }
 
+    /** The same, for LiveKit: whoever counts for how long they talk learns it with it. */
+    public MaySend toldMaySend(String room, String person) {
+        MaySend may = maySend(room, person);
+        goesOn.maySpeak(room, person, may.voice());
+        return may;
+    }
+
     /** By its owner's choice, and what they share now; a time-out and a restriction are apart. Reads the database, as above. */
     public boolean maySpeak(String room, String person) {
         return switch (voices.of(room)) {
@@ -407,11 +414,11 @@ public class LiveRooms implements RoomPresence {
 
     /** What they may send now is told to LiveKit, which cuts what's no longer allowed. */
     public void permit(String room, String person) {
-        video.permit(room, person, () -> maySend(room, person));
+        video.permit(room, person, () -> toldMaySend(room, person));
     }
 
     public void permitSoon(String room, String person) {
-        video.permitSoon(room, person, () -> maySend(room, person));
+        video.permitSoon(room, person, () -> toldMaySend(room, person));
     }
 
     /** The owner chose who speaks, and it's saved: it counts for everyone in the room. */
@@ -425,7 +432,7 @@ public class LiveRooms implements RoomPresence {
      */
     public void startedSharing(String room, String person) {
         if (voices.of(room) == Voice.STREAMS) {
-            video.permitNow(room, person, () -> maySend(room, person));
+            video.permitNow(room, person, () -> toldMaySend(room, person));
         }
     }
 
