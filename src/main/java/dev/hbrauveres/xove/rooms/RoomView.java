@@ -24,7 +24,7 @@ import java.util.List;
  */
 public record RoomView(String code, String name, String picture, Role role, boolean favorite, boolean asking,
                        Voice voice, int asks, int people, boolean live, String description, List<WhoIsIn.Face> here,
-                       List<WhoIsIn.Share> streams, @JsonInclude(JsonInclude.Include.NON_NULL) TimeOut timeOut,
+                       List<WhoIsIn.Live> streams, @JsonInclude(JsonInclude.Include.NON_NULL) TimeOut timeOut,
                        @JsonInclude(JsonInclude.Include.NON_NULL) Boolean admin,
                        @JsonInclude(JsonInclude.Include.NON_NULL) Restriction restriction) {
 

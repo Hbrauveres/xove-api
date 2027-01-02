@@ -5164,6 +5164,83 @@
         "tags" : [ "inside-controller" ]
       }
     },
+    "/api/rooms/{room}/streams/{kind}/preview" : {
+      "put" : {
+        "description" : "Its person. Off, the last one is gone at once, none is asked for or taken, and only this turns it on again. The room's members are told (preview, in room.now).",
+        "operationId" : "preview",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Preview"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "OK, also when it was so already"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "An unknown kind, or no on"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "I don't have that stream"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Whether the others' Home may show small pictures of my live stream",
+        "tags" : [ "stills-controller" ]
+      }
+    },
     "/api/rooms/{room}/streams/{kind}/settings" : {
       "post" : {
         "description" : "Its person.",
@@ -5295,7 +5372,7 @@
                 }
               }
             },
-            "description" : "It's live, and none came yet"
+            "description" : "It's live, and none came yet, or its person turned this off"
           },
           "304" : {
             "content" : {
@@ -5409,7 +5486,7 @@
                 }
               }
             },
-            "description" : "Nobody looks (reason: unwanted), I don't have that stream, or no seat"
+            "description" : "Nobody looks or I turned this off (reason: unwanted), I don't have that stream, or no seat"
           },
           "413" : {
             "content" : {
@@ -6584,21 +6661,11 @@
           "code" : {
             "type" : "string"
           },
-          "cover" : {
-            "type" : "string"
-          },
           "kind" : {
             "type" : "string"
           },
-          "name" : {
-            "type" : "string"
-          },
-          "picture" : {
-            "type" : "string"
-          },
-          "since" : {
-            "type" : "string",
-            "format" : "date-time"
+          "preview" : {
+            "type" : "boolean"
           }
         }
       },
@@ -6922,6 +6989,15 @@
           }
         }
       },
+      "Preview" : {
+        "type" : "object",
+        "properties" : {
+          "on" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "on" ]
+      },
       "Problem" : {
         "type" : "object",
         "description" : "RFC 9457 problem details; the web app shows detail",
@@ -7202,7 +7278,7 @@
           "streams" : {
             "type" : "array",
             "items" : {
-              "$ref" : "#/components/schemas/Share"
+              "$ref" : "#/components/schemas/Live"
             }
           },
           "timeOut" : {
@@ -7334,6 +7410,10 @@
           "participantSid" : {
             "type" : "string",
             "description" : "The LiveKit connection it comes from"
+          },
+          "preview" : {
+            "type" : "boolean",
+            "description" : "In a room people created: false when Home may show no small picture of it. Missing: as it was, and true for a new stream"
           },
           "quality" : {
             "type" : "string",
