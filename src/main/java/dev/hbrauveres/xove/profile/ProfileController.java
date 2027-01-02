@@ -21,11 +21,13 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -88,6 +90,27 @@ public class ProfileController {
     @PutMapping("/api/me/profile")
     public MyProfileView save(@AuthenticationPrincipal OidcUser google, @RequestBody ProfileUpdate update) {
         return profiles.save(currentUser.member(google), update);
+    }
+
+    @Operation(summary = "Save everything that changed in my profile at once, or nothing",
+            description = "Members. What's left out of profile stays as it is; an empty about or list of accounts removes "
+                    + "it. picture and banner are each a new file (the part of the same name, PNG or JPEG, up to 5 MB) "
+                    + "with its crop, one of my originals with its crop, or remove. bannerLook counts after banner. "
+                    + "Refused, field says where: name, about, accounts, picture, banner or bannerLook.")
+    @ApiResponse(responseCode = "200", description = "All of it is saved")
+    @ApiResponse(responseCode = "400", description = "A crop, a banner's look, or a picture or banner sent in more than one way")
+    @ApiResponse(responseCode = "404", description = "Not one of my originals")
+    @ApiResponse(responseCode = "413", description = "A file over 5 MB, or too large in pixels")
+    @ApiResponse(responseCode = "415", description = "Not a PNG or JPEG image")
+    @ApiResponse(responseCode = "422", description = "A rule broken; the detail says which")
+    @ApiResponse(responseCode = "429", description = "A 4th rename within 30 minutes; retryAt says when")
+    @PatchMapping(path = "/api/me/profile", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public MyProfileView saveAll(@AuthenticationPrincipal OidcUser google, @RequestPart("profile") ProfileChange profile,
+                                 @RequestPart(name = "picture", required = false) MultipartFile picture,
+                                 @RequestPart(name = "banner", required = false) MultipartFile banner) throws IOException {
+        User me = currentUser.member(google);
+        return profiles.saveAll(me, profile, picture == null ? null : picture.getBytes(),
+                banner == null ? null : banner.getBytes());
     }
 
     @Operation(summary = "Set up my profile: the first name, free, once", description = "Members.")
@@ -249,6 +272,24 @@ public class ProfileController {
 
     private static ImageKind kindOf(String kind) {
         return "banner".equals(kind) ? ImageKind.BANNER : ImageKind.PICTURE;
+    }
+
+    /** As each is refused on its own, and where. */
+    @ExceptionHandler(FieldRefused.class)
+    ResponseEntity<ProblemDetail> fieldRefused(FieldRefused ex) {
+        ResponseEntity<ProblemDetail> answer = switch (ex.getCause()) {
+            case NameLimitException why -> tooManyRenames(why);
+            case NameRules.RuleBroken why -> ResponseEntity.of(ruleBroken(why)).build();
+            case BannerCheck.Refused why -> ResponseEntity.of(bannerRefused(why)).build();
+            case ImageCheck.Refused why -> ResponseEntity.of(ImageProblems.imageRefused(why)).build();
+            case ImageCrop.Refused why -> ResponseEntity.of(ImageProblems.cropRefused(why)).build();
+            case ResponseStatusException why -> ResponseEntity.of(why.getBody()).build();
+            // Nothing of theirs: the API's own trouble, as anywhere.
+            case RuntimeException why -> throw why;
+            default -> throw ex;
+        };
+        answer.getBody().setProperty("field", ex.field());
+        return answer;
     }
 
     @ExceptionHandler(BannerCheck.Refused.class)

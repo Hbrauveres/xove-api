@@ -22,9 +22,9 @@ spring:
       enabled: true
   servlet:
     multipart:
-      # a picture or a banner, already cropped by the page: never more than 5 MB
+      # a picture or a banner: never more than 5 MB each, and a profile's save can bring both
       max-file-size: 5MB
-      max-request-size: 6MB
+      max-request-size: 11MB
   kafka:
     producer:
       properties:

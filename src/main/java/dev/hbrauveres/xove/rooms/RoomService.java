@@ -4,6 +4,7 @@ import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.events.XoveEvent;
 import dev.hbrauveres.xove.inside.LiveRooms;
 import dev.hbrauveres.xove.profile.PictureCut;
+import dev.hbrauveres.xove.profile.ProfileService;
 import dev.hbrauveres.xove.user.Codes;
 import dev.hbrauveres.xove.user.NameRules;
 import dev.hbrauveres.xove.user.User;
@@ -74,6 +75,20 @@ public class RoomService {
                 .collect(Collectors.toMap(RoomAskRepository.Waiting::room, w -> (int) w.people()));
         return mine.stream().map(m -> viewOf(m.room(), m.role(), m.favorite(),
                 waiting.getOrDefault(m.room().getId(), 0), m.timeOut(clock.instant()))).toList();
+    }
+
+    /**
+     * The rooms this person and I are both in, with their role in each; with my own code, all of mine.
+     *
+     * @throws ResponseStatusException 404 for a code that's no member's
+     */
+    @Transactional(readOnly = true)
+    List<SharedRoom> sharedWith(User me, String typedCode) {
+        User person = Codes.read(typedCode).flatMap(users::findByCode).filter(u -> u.getStatus() == UserStatus.MEMBER)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, ProfileService.NO_ONE));
+        return members.shared(me.getId(), person.getId()).stream()
+                .map(both -> new SharedRoom(both.room().getCode(), both.room().getName(), both.room().picture(), both.role()))
+                .toList();
     }
 
     /** One room, as this person sees it now; empty when they aren't in it. */

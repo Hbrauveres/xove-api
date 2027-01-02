@@ -50,6 +50,11 @@ final class ImageCheck {
      * had (upright): a crop comes in those pixels, and is scaled to the kept ones.
      */
     record Original(Encoded encoded, int width, int height, BufferedImage image, int sourceWidth, int sourceHeight) {
+
+        /** To keep while something else is read: decoded, it's most of the memory. */
+        Original withoutImage() {
+            return new Original(encoded, width, height, null, sourceWidth, sourceHeight);
+        }
     }
 
     /** What was read: the image, upright, and the photo's own size, upright. */
