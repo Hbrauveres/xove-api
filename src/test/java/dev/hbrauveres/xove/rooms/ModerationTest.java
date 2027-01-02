@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.mockingDetails;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -11,11 +13,15 @@ import dev.hbrauveres.xove.MutableClock;
 import dev.hbrauveres.xove.TestcontainersConfiguration;
 import dev.hbrauveres.xove.access.AccessService;
 import dev.hbrauveres.xove.events.EventPublisher;
+import dev.hbrauveres.xove.events.XoveEvent;
+import dev.hbrauveres.xove.profile.TestImages;
 import dev.hbrauveres.xove.user.User;
 import dev.hbrauveres.xove.user.UserService;
+import com.jayway.jsonpath.JsonPath;
 import jakarta.persistence.EntityManager;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -197,14 +203,91 @@ class ModerationTest {
         for (ResultActions way : new ResultActions[] {
                 use(caio, kept),
                 calls.api(caio, "GET", "/api/invites/" + kept, null),
-                calls.api(caio, "GET", "/api/invites/" + kept + "/picture", null),
                 calls.api(caio, "GET", "/api/doors/" + room, null),
-                calls.api(caio, "GET", "/api/doors/" + room + "/picture", null),
                 calls.api(caio, "POST", "/api/doors/" + room + "/ask", "{}")}) {
-            way.andExpect(status().isForbidden()).andExpect(jsonPath("$.detail").value("You're banned from this room."));
+            way.andExpect(status().isForbidden()).andExpect(jsonPath("$.detail").value("You're banned from this room."))
+                    .andExpect(jsonPath("$.banned.reason").value(WHY)).andExpect(jsonPath("$.banned.room.name").value("Sofá"));
         }
         // The invite is as good as it was, for someone else.
         use(people.member("Gui"), kept).andExpect(status().isOk());
+    }
+
+    /** The picture too, also once the invite is used and with asking off: they know the room already. */
+    @Test
+    void whoIsBannedIsToldWhichRoomItWasWithItsPicture() throws Exception {
+        calls.picture(ana, room, TestImages.png(64, 64, false), 0, 0, 64, 64).andExpect(status().isOk());
+        String used = calls.invite(ana, room, "WEEK");
+        use(people.member("Gui"), used).andExpect(status().isOk());
+        ban(bia, caio, null);
+
+        for (String link : List.of("/api/invites/" + used, "/api/doors/" + room)) {
+            String answer = body(calls.api(caio, "GET", link, null).andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.banned.reason").value(nullValue())));
+            String picture = JsonPath.read(answer, "$.banned.room.picture");
+            calls.api(caio, "GET", picture, null).andExpect(status().isOk());
+        }
+        User stranger = people.member("Hugo");
+        calls.api(stranger, "GET", "/api/invites/" + used + "/picture", null).andExpect(status().isGone());
+        calls.api(stranger, "GET", "/api/doors/" + room + "/picture", null).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void whoLooksAfterTheRoomHearsEachTimeItsListIsAnotherAndNobodyElse() throws Exception {
+        for (Call change : List.<Call>of(
+                () -> timeOut(bia, caio, NOW.plusSeconds(3600), WHY),
+                () -> on(bia, "DELETE /members/{person}/time-out", caio),
+                () -> ban(ana, caio, WHY),
+                () -> on(ana, "DELETE /bans/{person}", caio))) {
+            clearInvocations(events);
+            change.make().andExpect(status().isNoContent());
+
+            assertThat(bansToldTo()).containsExactlyInAnyOrder(ana.getCode(), bia.getCode());
+        }
+        clearInvocations(events);
+        on(ana, "DELETE /bans/{person}", caio);
+        on(bia, "DELETE /members/{person}/time-out", davi);
+        assertThat(bansToldTo()).as("nothing was there").isEmpty();
+        ban(ana, davi, null);
+        clearInvocations(events);
+        ban(bia, davi, WHY).andExpect(status().isNoContent());
+        assertThat(bansToldTo()).as("banned already").isEmpty();
+    }
+
+    interface Call {
+        ResultActions make() throws Exception;
+    }
+
+    private List<String> bansToldTo() {
+        return mockingDetails(events).getInvocations().stream().map(told -> told.getArgument(0))
+                .filter(XoveEvent.BansUpdated.class::isInstance).map(XoveEvent.BansUpdated.class::cast)
+                .map(XoveEvent.BansUpdated::person).toList();
+    }
+
+    @Test
+    void onlyAnAdminOfXoveIsToldTheyMayDoMoreInARoom() throws Exception {
+        User admin = admin();
+        people.put(room, admin, Role.MEMBER, 0);
+
+        calls.get(admin, "").andExpect(jsonPath("$[0].admin").value(true));
+        calls.get(ana, "").andExpect(jsonPath("$[0].admin").doesNotExist());
+        on(admin, "POST /members/{person}/disconnect", ana).andExpect(status().isNoContent());
+        on(admin, "POST /members/{person}/disconnect", admin).andExpect(status().isForbidden());
+        on(admin, "PUT /bans/{person}", caio).andExpect(status().isForbidden());
+        on(admin, "PUT /members/{person}/time-out", caio).andExpect(status().isForbidden());
+        // In a room they aren't in, they're as anyone: it says who is there.
+        String another = calls.room(ana, "Outra");
+        calls.post(admin, "/" + another + "/disconnect", "{\"codes\":[\"" + ana.getCode() + "\"]}").andExpect(status().isNotFound());
+    }
+
+    @Test
+    void severalAreFromOneToTwentyAndOfAKnownKind() throws Exception {
+        String many = String.join(",", java.util.Collections.nCopies(21, "\"" + caio.getCode() + "\""));
+        for (String wrong : List.of("{}", "{\"codes\":[]}", "{\"codes\":[null]}", "{\"codes\":[" + many + "]}")) {
+            calls.post(ana, "/" + room + "/disconnect", wrong).andExpect(status().isUnprocessableContent());
+        }
+        for (String wrong : List.of("{}", "{\"streams\":[]}", "{\"streams\":[{\"code\":\"" + caio.getCode() + "\",\"kind\":\"voice\"}]}")) {
+            calls.post(ana, "/" + room + "/streams/stop", wrong).andExpect(status().isUnprocessableContent());
+        }
     }
 
     /** Someone who waits isn't a member, and only a member is banned: here both, as if they had crossed. */

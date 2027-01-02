@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -95,7 +96,7 @@ class WasLiveTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"goes out", "goes into another room", "is no longer a member", "closes the app", "the room is deleted",
-            "is disconnected", "is timed out"})
+            "is disconnected", "is disconnected with others", "is timed out", "is stopped by a moderator"})
     void howeverItEndsItIsToldOnce(String how) {
         Map<String, Consumer<LiveRooms>> ways = Map.of(
                 "goes out", live -> live.exit(SOFA, ANA),
@@ -108,10 +109,23 @@ class WasLiveTest {
                 },
                 "the room is deleted", live -> live.close(SOFA),
                 "is disconnected", live -> live.disconnected(SOFA, ANA),
+                "is disconnected with others", live -> live.disconnected(SOFA, List.of(BIA, ANA)),
+                "is stopped by a moderator", live -> live.stopStreams(SOFA, Map.of(ANA, Set.of(StreamKind.SCREEN))),
                 "is timed out", live -> live.timedOut(SOFA, ANA));
 
         ways.get(how).accept(rooms);
 
+        assertThat(told).containsExactly(new Told(SOFA, ANA, start));
+    }
+
+    @Test
+    void withOneOfTwoStreamsStoppedByAModeratorTheyAreStillLive() {
+        share(ANA, StreamKind.CAMERA);
+
+        rooms.stopStreams(SOFA, Map.of(ANA, Set.of(StreamKind.SCREEN)));
+        assertThat(told).isEmpty();
+
+        rooms.stopStreams(SOFA, Map.of(ANA, Set.of(StreamKind.SCREEN, StreamKind.CAMERA)));
         assertThat(told).containsExactly(new Told(SOFA, ANA, start));
     }
 

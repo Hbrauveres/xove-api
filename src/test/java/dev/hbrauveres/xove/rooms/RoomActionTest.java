@@ -26,6 +26,8 @@ class RoomActionTest {
             entry(RoomAction.HAND_OVER, Set.of(OWNER)),
             entry(RoomAction.DELETE, Set.of(OWNER)),
             entry(RoomAction.DISCONNECT, Set.of(OWNER, MODERATOR)),
+            entry(RoomAction.STOP_STREAMS, Set.of(OWNER, MODERATOR)),
+            entry(RoomAction.MUTE, Set.of(OWNER, MODERATOR)),
             entry(RoomAction.TIME_OUT, Set.of(OWNER, MODERATOR)),
             entry(RoomAction.BAN, Set.of(OWNER, MODERATOR))));
 
@@ -35,5 +37,15 @@ class RoomActionTest {
                 a -> Arrays.stream(Role.values()).filter(a::allowedTo).collect(Collectors.toSet())));
 
         assertThat(inCode).isEqualTo(DECIDED);
+    }
+
+    @Test
+    void anAdminOfXoveAlsoStopsStreamsAndDisconnectsAnyoneAndNothingElse() {
+        for (RoomAction action : RoomAction.values()) {
+            boolean more = action == RoomAction.STOP_STREAMS || action == RoomAction.DISCONNECT;
+            assertThat(action.allowedTo(MEMBER, true)).as("%s", action).isEqualTo(more || DECIDED.get(action).contains(MEMBER));
+            assertThat(action.allowedOn(MEMBER, true, OWNER)).as("%s on the owner", action).isEqualTo(more);
+            assertThat(action.allowedOn(MODERATOR, false, MODERATOR)).as("%s on another moderator", action).isFalse();
+        }
     }
 }

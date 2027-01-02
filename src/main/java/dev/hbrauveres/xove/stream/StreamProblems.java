@@ -17,6 +17,14 @@ class StreamProblems {
         return problem;
     }
 
+    /** {@code reason: "stopped"} tells an app registering its stream again that it was put to an end. */
+    @ExceptionHandler(StreamStoppedException.class)
+    ProblemDetail stopped(StreamStoppedException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setProperty("reason", "stopped");
+        return problem;
+    }
+
     @ExceptionHandler(NotYourStreamException.class)
     ProblemDetail notYours(NotYourStreamException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());

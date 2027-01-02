@@ -169,7 +169,7 @@ class TabTest {
     }
 
     private static RoomView room(String code) {
-        return new RoomView(code, "Sala", null, Role.MEMBER, false, false, Voice.EVERYONE, 0, 0, false, null, List.of(), List.of(), null);
+        return new RoomView(code, "Sala", null, Role.MEMBER, false, false, Voice.EVERYONE, 0, 0, false, null, List.of(), List.of(), null, null);
     }
 
     private static StreamsView view() {

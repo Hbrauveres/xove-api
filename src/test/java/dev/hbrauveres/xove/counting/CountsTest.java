@@ -164,6 +164,29 @@ class CountsTest {
         assertThat(countsOf(bia)).containsEntry("WATCHED", 120_000L).containsEntry("LONGEST_WATCH", 120_000L);
     }
 
+    /** What a moderator does ends the time as anything else does, and what was counted stays. */
+    @ParameterizedTest
+    @CsvSource(quoteCharacter = '`', value = {
+            "POST, streams/stop, `{\"streams\":[{\"code\":\"BIA\",\"kind\":\"screen\"}]}`",
+            "POST, members/BIA/disconnect, ",
+            "POST, disconnect, `{\"codes\":[\"BIA\"]}`",
+            "PUT, members/BIA/time-out, `{\"until\":\"2027-01-02T21:00:00Z\"}`",
+            "PUT, bans/BIA, `{}`"})
+    void whoIsStoppedOrPutOutCountsNoLonger(String method, String path, String body) throws Exception {
+        comeIn();
+        share(bia, "screen");
+        watch(ana, bia);
+        clock.advance(Duration.ofMinutes(1));
+        calls.send(ana, method, "/" + sofa + "/" + path.replace("BIA", bia.getCode()),
+                body == null ? null : body.replace("BIA", bia.getCode())).andExpect(status().is2xxSuccessful());
+        clock.advance(Duration.ofMinutes(1));
+        counts.write();
+
+        assertThat(countsOf(bia)).containsEntry("STREAMED", 60_000L).containsEntry("LONGEST_LIVE", 60_000L)
+                .containsEntry("STREAMS", 1L);
+        assertThat(countsOf(ana)).containsEntry("WATCHED", 60_000L).containsEntry("LONGEST_WATCH", 60_000L);
+    }
+
     @ParameterizedTest
     @CsvSource({"PT5M, 1, 240000", "PT5M1S, 2, 120000"})
     void afterARestartOfTheApiATimeInARowGoesOn(Duration down, long streams, long longest) {

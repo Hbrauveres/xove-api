@@ -2965,6 +2965,80 @@
         "tags" : [ "moderation-controller" ]
       }
     },
+    "/api/rooms/{room}/disconnect" : {
+      "post" : {
+        "description" : "The same people may. Each is checked alone: whom I can't put out, me too, is in refused, and the rest are out. Who had just left is in neither.",
+        "operationId" : "disconnectSeveral",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/People"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Disconnected"
+                }
+              }
+            },
+            "description" : "Who is out now, and whom I can't put out"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Disconnected"
+                }
+              }
+            },
+            "description" : "My role doesn't allow it on anyone"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          },
+          "422" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not 1 to 20 people"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Put several people out of a room now, as one by one",
+        "tags" : [ "moderation-controller" ]
+      }
+    },
     "/api/rooms/{room}/enter" : {
       "post" : {
         "description" : "Its members. Once; then the place and the offer come as events (GET /api/events?for=app). Leaves any other room, streams included.",
@@ -3013,7 +3087,7 @@
                 }
               }
             },
-            "description" : "X-Xove-Move isn't written as it should be"
+            "description" : "X-Xove-Move isn't written as it should be, or utcOffset is out of range"
           },
           "401" : {
             "description" : "Not signed in (no body)"
@@ -3618,7 +3692,7 @@
     },
     "/api/rooms/{room}/members/{person}/disconnect" : {
       "post" : {
-        "description" : "Its owner anyone, its moderators its members. They're still a member and may come back. Not being in it is fine.",
+        "description" : "Its owner anyone, its moderators its members, an admin of Xovê who is a member of it anyone. They're still a member and may come back. Not being in it is fine.",
         "operationId" : "disconnect",
         "parameters" : [ {
           "in" : "path",
@@ -3660,6 +3734,120 @@
           "session" : [ ]
         } ],
         "summary" : "Put someone out of a room now: their seat or place, and their streams",
+        "tags" : [ "moderation-controller" ]
+      }
+    },
+    "/api/rooms/{room}/members/{person}/microphone/off" : {
+      "post" : {
+        "description" : "Its owner anyone's, its moderators its members'. Off already is fine.",
+        "operationId" : "turnOffMicrophone",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "person",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Off"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "My role doesn't allow it on them, or that's me"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine, or they aren't a member of it"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "They have no seat in it now"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Turn off someone's microphone; they may turn it on again",
+        "tags" : [ "moderation-controller" ]
+      }
+    },
+    "/api/rooms/{room}/members/{person}/streams/screen/mute" : {
+      "post" : {
+        "description" : "Its owner anyone's, its moderators its members'. No sound, or no screen, is fine.",
+        "operationId" : "muteScreen",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "person",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Without sound"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "My role doesn't allow it on them, or that's me"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine, or they aren't a member of it"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "They have no seat in it now"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Turn off the sound of someone's screen; they may turn it on again",
         "tags" : [ "moderation-controller" ]
       }
     },
@@ -4436,7 +4624,7 @@
                 }
               }
             },
-            "description" : "Every stream place is taken (reason: full), or no seat"
+            "description" : "Every stream place is taken (reason: full), a moderator stopped this very track (reason: stopped), or no seat"
           }
         },
         "security" : [ {
@@ -4444,6 +4632,80 @@
         } ],
         "summary" : "Start my screen or camera in a room",
         "tags" : [ "inside-controller" ]
+      }
+    },
+    "/api/rooms/{room}/streams/stop" : {
+      "post" : {
+        "description" : "Its owner anyone's, its moderators its members', an admin of Xovê who is a member of it anyone's. Each is checked alone: whose I can't stop, mine too, is in refused. What had just ended is in neither.",
+        "operationId" : "stopStreams",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Chosen"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Stopped"
+                }
+              }
+            },
+            "description" : "What ended, and whose I can't stop"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Stopped"
+                }
+              }
+            },
+            "description" : "My role doesn't allow it on anyone"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          },
+          "422" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not 1 to 20, or an unknown kind"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Stop people's streams now; they may share again",
+        "tags" : [ "moderation-controller" ]
       }
     },
     "/api/rooms/{room}/streams/{kind}/cover" : {
@@ -5277,6 +5539,18 @@
           }
         }
       },
+      "Chosen" : {
+        "type" : "object",
+        "properties" : {
+          "streams" : {
+            "type" : "array",
+            "description" : "1 to 20: each a person's code, and screen or camera; without a kind, both",
+            "items" : {
+              "$ref" : "#/components/schemas/Which"
+            }
+          }
+        }
+      },
       "CommentView" : {
         "type" : "object",
         "properties" : {
@@ -5360,6 +5634,23 @@
           }
         }
       },
+      "Disconnected" : {
+        "type" : "object",
+        "properties" : {
+          "disconnected" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "refused" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
       "Door" : {
         "type" : "object",
         "properties" : {
@@ -5410,6 +5701,13 @@
           "participantSid" : {
             "type" : "string",
             "description" : "From an app already in the room's video: confirms its seat after an API restart"
+          },
+          "utcOffset" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "How many minutes ahead of UTC the clock of this computer is (-180 in São Paulo), to know which day it is, and if it's night, where I am. Kept in memory only",
+            "maximum" : 840,
+            "minimum" : -720
           }
         }
       },
@@ -5877,6 +6175,18 @@
           }
         }
       },
+      "People" : {
+        "type" : "object",
+        "properties" : {
+          "codes" : {
+            "type" : "array",
+            "description" : "1 to 20 people's codes",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
       "Person" : {
         "type" : "object",
         "properties" : {
@@ -6139,6 +6449,9 @@
       "RoomView" : {
         "type" : "object",
         "properties" : {
+          "admin" : {
+            "type" : "boolean"
+          },
           "asking" : {
             "type" : "boolean"
           },
@@ -6326,6 +6639,23 @@
         },
         "required" : [ "kind", "participantSid", "trackSid" ]
       },
+      "Stopped" : {
+        "type" : "object",
+        "properties" : {
+          "refused" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "stopped" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Share"
+            }
+          }
+        }
+      },
       "StreamSettings" : {
         "type" : "object",
         "properties" : {
@@ -6453,6 +6783,17 @@
             "type" : "boolean"
           },
           "sharerCode" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Which" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "kind" : {
             "type" : "string"
           }
         }
