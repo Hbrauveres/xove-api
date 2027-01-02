@@ -31,7 +31,7 @@ import org.springframework.test.json.JsonCompareMode;
 
 /** Going into rooms through HTTP, with their streams and the pass to their video (workspace spec 0448). */
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, RoomPeople.class, RoomCalls.class})
+@Import(TestcontainersConfiguration.class)
 @TestPropertySource(properties = {
         "xove.livekit.url=ws://localhost:1",
         "xove.livekit.api-key=APItest",

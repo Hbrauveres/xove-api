@@ -15,13 +15,11 @@ import org.junit.jupiter.api.RepeatedTest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /** An invite, when two things happen to it at the same moment. Nothing here is rolled back: everyone is only this test's. */
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, RoomPeople.class, RoomCalls.class})
-@TestPropertySource(properties = "xove.admin-emails=admin@example.com")
+@Import(TestcontainersConfiguration.class)
 class InviteRaceTest {
 
     @Autowired RoomPeople people;

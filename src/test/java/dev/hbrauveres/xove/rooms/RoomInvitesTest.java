@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Making, listing, revoking, seeing and using an invite (workspace spec 0449). */
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, RoomPeople.class, RoomCalls.class})
+@Import(TestcontainersConfiguration.class)
 @Transactional
 class RoomInvitesTest {
 

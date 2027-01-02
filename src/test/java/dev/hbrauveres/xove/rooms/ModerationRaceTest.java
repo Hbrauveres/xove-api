@@ -18,7 +18,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /** What's done about someone at the same moment as something else. Nothing is rolled back: everyone is only this test's. */
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, RoomPeople.class, RoomCalls.class})
+@Import(TestcontainersConfiguration.class)
 class ModerationRaceTest {
 
     @Autowired RoomPeople people;

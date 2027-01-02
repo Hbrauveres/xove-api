@@ -19,15 +19,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 /** The rooms two people share, for the profile page: never one the reader isn't in (workspace #436). */
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, RoomPeople.class, RoomCalls.class})
-@TestPropertySource(properties = "xove.admin-emails=admin@example.com")
+@Import(TestcontainersConfiguration.class)
 @Transactional
 class SharedRoomsTest {
 

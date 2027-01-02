@@ -3,40 +3,26 @@ package dev.hbrauveres.xove;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * V3 on today's data: a fresh database of its own is taken to V2, given rows shaped like
  * production's, then migrated, and every person and request must keep their links.
  */
-@SpringBootTest
-@Import(TestcontainersConfiguration.class)
 class MigrationTest {
-
-    @Autowired PostgreSQLContainer postgres;
 
     private String url;
 
     @BeforeEach
     void freshDatabaseAtV2() throws SQLException {
-        String name = "migration_" + UUID.randomUUID().toString().replace("-", "");
-        try (Connection admin = connect(postgres.getJdbcUrl())) {
-            admin.createStatement().execute("create database " + name);
-        }
-        url = postgres.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + name + "$1");
+        url = SharedContainers.newDatabase();
         flyway("2").migrate();
-        try (Connection db = connect(url)) {
+        try (Connection db = SharedContainers.connect(url)) {
             db.createStatement().execute("""
                     insert into users (email, name, status, google_subject) values
                       ('ana@x.com', 'Ana Lima', 'MEMBER', 'g-ana'),
@@ -60,7 +46,7 @@ class MigrationTest {
     void v3KeepsPeopleRequestsAndLinks() throws SQLException {
         flyway("3").migrate();
 
-        try (Connection db = connect(url)) {
+        try (Connection db = SharedContainers.connect(url)) {
             assertThat(rows(db, "select email || ' ' || name || ' ' || status from users order by email")).containsExactly(
                     "ana@x.com Ana Lima MEMBER",
                     "bia@x.com Member PENDING",
@@ -87,7 +73,7 @@ class MigrationTest {
     void everyUserGetsAUniqueValidCode() throws SQLException {
         flyway("3").migrate();
 
-        try (Connection db = connect(url)) {
+        try (Connection db = SharedContainers.connect(url)) {
             List<String> codes = rows(db, "select code from users");
             assertThat(codes).hasSize(5).doesNotHaveDuplicates()
                     .allSatisfy(code -> assertThat(code).matches("[0-9A-HJKMNP-TV-Z]{8}"));
@@ -97,7 +83,7 @@ class MigrationTest {
     @Test
     void v6MakesEverySavedImageItsOwnOriginalCroppedWhole() throws SQLException {
         flyway("5").migrate();
-        try (Connection db = connect(url)) {
+        try (Connection db = SharedContainers.connect(url)) {
             db.createStatement().execute("""
                     insert into profile_images (user_id, kind, bytes, content_type)
                       select id, 'PICTURE', '\\x0102'::bytea, 'image/jpeg' from users where email = 'ana@x.com';
@@ -109,7 +95,7 @@ class MigrationTest {
 
         flyway("6").migrate();
 
-        try (Connection db = connect(url)) {
+        try (Connection db = SharedContainers.connect(url)) {
             assertThat(rows(db, """
                     select o.kind || ' ' || o.width || 'x' || o.height || ' ' || o.crop_x || ',' || o.crop_y || ' '
                       || o.crop_w || 'x' || o.crop_h || ' ' || o.content_type || ' ' || (o.bytes = i.bytes)
@@ -127,7 +113,7 @@ class MigrationTest {
 
         flyway("7").migrate();
 
-        try (Connection db = connect(url)) {
+        try (Connection db = SharedContainers.connect(url)) {
             assertThat(rows(db, "select email || ' ' || (set_up_at is not null) from users order by email"))
                     .containsExactly("ana@x.com true", "bia@x.com false", "caio@x.com false", "dora@x.com true",
                             "eli@x.com true");
@@ -139,13 +125,13 @@ class MigrationTest {
     void v12LetsEveryoneSpeakInTheRoomsThereAreAndInThoseMadeWithoutSaying() throws SQLException {
         flyway("11").migrate();
         String room = "insert into rooms (id, code, name, asking, created_at) values (gen_random_uuid(), '%s', 'Sala', false, now())";
-        try (Connection db = connect(url)) {
+        try (Connection db = SharedContainers.connect(url)) {
             db.createStatement().execute(room.formatted("S0FA0001"));
         }
 
         flyway("12").migrate();
 
-        try (Connection db = connect(url)) {
+        try (Connection db = SharedContainers.connect(url)) {
             db.createStatement().execute(room.formatted("S0FA0002"));
             assertThat(rows(db, "select code || ' ' || voice from rooms order by code"))
                     .containsExactly("S0FA0001 EVERYONE", "S0FA0002 EVERYONE");
@@ -157,13 +143,13 @@ class MigrationTest {
     void v13LeavesTheRoomsThereAreAndThoseMadeWithoutSayingWithNoDescription() throws SQLException {
         flyway("12").migrate();
         String room = "insert into rooms (id, code, name, asking, created_at) values (gen_random_uuid(), '%s', 'Sala', false, now())";
-        try (Connection db = connect(url)) {
+        try (Connection db = SharedContainers.connect(url)) {
             db.createStatement().execute(room.formatted("S0FA0001"));
         }
 
         flyway("13").migrate();
 
-        try (Connection db = connect(url)) {
+        try (Connection db = SharedContainers.connect(url)) {
             db.createStatement().execute(room.formatted("S0FA0002"));
             assertThat(rows(db, "select code || ' ' || (description is null) from rooms order by code"))
                     .containsExactly("S0FA0001 true", "S0FA0002 true");
@@ -212,12 +198,8 @@ class MigrationTest {
     }
 
     private Flyway flyway(String target) {
-        return Flyway.configure().dataSource(url, postgres.getUsername(), postgres.getPassword())
+        return Flyway.configure().dataSource(url, SharedContainers.user(), SharedContainers.password())
                 .target(target).load();
-    }
-
-    private Connection connect(String jdbcUrl) throws SQLException {
-        return DriverManager.getConnection(jdbcUrl, postgres.getUsername(), postgres.getPassword());
     }
 
     private static List<String> rows(Connection db, String sql) throws SQLException {
