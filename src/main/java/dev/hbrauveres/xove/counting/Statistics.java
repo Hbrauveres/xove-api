@@ -44,12 +44,15 @@ public class Statistics {
     private StatisticsView of(User person) {
         UUID id = person.getId();
         Map<Count, Long> counts = new HashMap<>();
-        db.sql("select what, amount from person_counts where user_id = :person").param("person", id)
+        // A newer version, rolled back, may have counted what this one doesn't know.
+        db.sql("select what, amount from person_counts where user_id = :person and what in (:known)").param("person", id)
+                .param("known", Arrays.stream(Count.values()).map(Enum::name).toList())
                 .query(row -> {
                     counts.put(Count.valueOf(row.getString("what")), row.getLong("amount"));
                 });
         Map<Achievement, Instant> earned = new HashMap<>();
-        db.sql("select what, earned_at from person_achievements where user_id = :person").param("person", id)
+        db.sql("select what, earned_at from person_achievements where user_id = :person and what in (:known)").param("person", id)
+                .param("known", Arrays.stream(Achievement.values()).map(Enum::name).toList())
                 .query(row -> {
                     earned.put(Achievement.valueOf(row.getString("what")),
                             row.getObject("earned_at", OffsetDateTime.class).toInstant());

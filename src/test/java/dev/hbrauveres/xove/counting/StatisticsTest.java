@@ -119,6 +119,17 @@ class StatisticsTest {
                 Map.of("what", "MARATHON", "goal", 21_600, "have", 7_200));
     }
 
+    /** As after going back to an earlier version. */
+    @Test
+    void whatANewerVersionCountedIsLeftOut() throws Exception {
+        count("MESSAGES", 3);
+        count("SOMETHING_NEW", 5);
+        db.update("insert into person_achievements values (?, 'SOMETHING_NEW', now())", ana.getId());
+
+        of(ana, ana).andExpect(status().isOk()).andExpect(jsonPath("$.messages").value(3))
+                .andExpect(jsonPath("$.achievements.length()").value(24));
+    }
+
     @Test
     void allOfThemAreThereInThePagesOrderWithTheirGoals() throws Exception {
         List<Map<String, Object>> all = JsonPath.read(text(of(bia, bia)), "$.achievements");
