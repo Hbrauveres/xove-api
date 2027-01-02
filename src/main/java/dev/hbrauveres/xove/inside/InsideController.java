@@ -190,7 +190,7 @@ public class InsideController {
     }
 
     @Operation(summary = "Give my stream in a room its cover",
-            description = "Its person. It's all that members outside the room get of the stream.")
+            description = "Its person. It's what the room looked at from outside shows of the stream.")
     @ApiResponse(responseCode = "204", description = "OK")
     @ApiResponse(responseCode = "400", description = "An unknown kind, or not 32 x 18 colours")
     @ApiResponse(responseCode = "404", description = "Not a room of mine")

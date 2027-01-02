@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -94,7 +95,7 @@ public class Streams {
             throw new StreamsFullException(places);
         }
         toldStopped.remove(keyOf(code, kind.id()));
-        Stream stream = new Stream(code, kind, connection, settings, clock.instant(), null);
+        Stream stream = new Stream(code, kind, connection, settings, clock.instant(), null, null);
         streams.add(stream);
         return stream;
     }
@@ -119,6 +120,34 @@ public class Streams {
             throw new NotYourStreamException();
         }
         streams.set(mine, streams.get(mine).with(cover));
+    }
+
+    /** This person's live stream of that kind. */
+    public synchronized Optional<Stream> find(String code, StreamKind kind) {
+        int theirs = indexOf(code, kind);
+        return theirs < 0 ? Optional.empty() : Optional.of(streams.get(theirs));
+    }
+
+    /**
+     * A new still of {@code of}, in place of its last.
+     *
+     * @throws NotYourStreamException when that stream ended meanwhile, even if another of its kind started
+     */
+    public synchronized void still(Stream of, Still still) {
+        int mine = indexOf(of.code(), of.kind());
+        if (mine < 0 || !streams.get(mine).since().equals(of.since())
+                || !streams.get(mine).connection().equals(of.connection())) {
+            throw new NotYourStreamException();
+        }
+        streams.set(mine, streams.get(mine).with(still));
+    }
+
+    /** Nobody looks at it any more. */
+    public synchronized void noStill(String code, StreamKind kind) {
+        int theirs = indexOf(code, kind);
+        if (theirs >= 0) {
+            streams.set(theirs, streams.get(theirs).with((Still) null));
+        }
     }
 
     public synchronized void stop(String code, StreamKind kind) {
