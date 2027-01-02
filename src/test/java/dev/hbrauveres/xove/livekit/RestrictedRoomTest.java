@@ -210,7 +210,9 @@ class RestrictedRoomTest {
         await().atMost(SOON).until(() -> maySend(bia).getLast().equals(ALL));
         assertThat(live.outside(sofa).streams()).isEmpty();
         assertThat(ASKED).noneMatch(one -> one.method().equals("MutePublishedTrack"));
-        calls.post(bia, "/" + sofa + "/streams", SCREEN).andExpect(status().isOk());
+        calls.post(bia, "/" + sofa + "/streams", SCREEN).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.reason").value("stopped"));
+        calls.post(bia, "/" + sofa + "/streams", SCREEN.replace("TR_1", "TR_2")).andExpect(status().isOk());
     }
 
     /** Saved between the moment they were let share and the moment their stream is there. */

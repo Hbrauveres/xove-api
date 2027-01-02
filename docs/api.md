@@ -85,7 +85,7 @@ A room's owner may do these to anyone in it, a moderator only to members, and no
 
 Where someone is told that it wasn't their choice, `byAdmin: true` says that an admin of Xovê did it, and never who:
 
-- **In place of `byModerator`**, when an admin stopped my stream; and beside `disconnected`, when one put me out. An admin who also looks after the room, and may do it by that, does it as a moderator.
+- **In place of `byModerator`**, when an admin stopped my stream; and beside `disconnected`, when one put me out. An admin who also looks after the room, and may do it by that, does it as a moderator. The very track that was stopped isn't taken again either, also once a restriction is over.
 - **In `room.updated`**, for everyone in a room an admin handed over, and **in `room.gone`**, for everyone in one an admin deleted.
 
 ## A restricted room

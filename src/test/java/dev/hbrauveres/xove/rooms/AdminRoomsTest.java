@@ -171,7 +171,7 @@ class AdminRoomsTest {
 
         transfer(older.getCode()).andExpect(status().isNoContent());
 
-        calls.get(older, "").andExpect(jsonPath("$[0].role").value("OWNER")).andExpect(jsonPath("$[0].timeOut").isEmpty())
+        calls.get(older, "").andExpect(jsonPath("$[0].role").value("OWNER")).andExpect(jsonPath("$[0].timeOut").doesNotExist())
                 .andExpect(jsonPath("$[0].restriction.kind").value("sharing"));
         calls.get(ana, "").andExpect(jsonPath("$[0].role").value("MEMBER"));
         calls.api(people.member("Outside"), "POST", "/api/invites/" + invite + "/use", null).andExpect(status().isGone());
