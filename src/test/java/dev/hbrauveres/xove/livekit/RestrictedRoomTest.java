@@ -10,6 +10,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpServer;
 import dev.hbrauveres.xove.MutableClock;
+import dev.hbrauveres.xove.TestClock;
 import dev.hbrauveres.xove.TestcontainersConfiguration;
 import dev.hbrauveres.xove.events.EventHub;
 import dev.hbrauveres.xove.events.EventPublisher;
@@ -46,13 +47,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ConfigurableApplicationContext;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.kafka.test.utils.ContainerTestUtils;
@@ -72,10 +70,9 @@ import tools.jackson.databind.json.JsonMapper;
  * LiveKit's place. Nothing is rolled back: all are told from other threads, which see only what's saved.
  */
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, RoomPeople.class, RoomCalls.class})
+@Import({TestcontainersConfiguration.class, TestClock.class})
 @ExtendWith(OutputCaptureExtension.class)
 @TestPropertySource(properties = {
-        "xove.admin-emails=admin@example.com",
         "xove.room.seats=2",
         "xove.livekit.url=ws://localhost:1",
         "xove.livekit.api-key=APItest",
@@ -96,15 +93,6 @@ class RestrictedRoomTest {
 
     static final List<Asked> ASKED = new CopyOnWriteArrayList<>();
     static final HttpServer LIVEKIT = liveKit();
-
-    @TestConfiguration
-    static class TimeInTheTestsHands {
-        @Bean
-        @Primary
-        MutableClock testClock() {
-            return new MutableClock(NOW);
-        }
-    }
 
     @Autowired RoomPeople people;
     @Autowired RoomCalls calls;

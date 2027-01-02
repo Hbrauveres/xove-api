@@ -132,6 +132,12 @@ public class RoomService {
         return inside(me, code, RoomAction.SEE).room.getCode();
     }
 
+    /** Both by their codes, asked of the database now. */
+    @Transactional(readOnly = true)
+    public boolean isMember(String person, String room) {
+        return members.roomOf(person, room).isPresent();
+    }
+
     /** Whether my role in the room lets me act on this person. Who is no longer in it counts as a Member. */
     @Transactional(readOnly = true)
     public boolean mayActOn(User me, String code, String person) {
@@ -159,11 +165,17 @@ public class RoomService {
         return viewOf(room, Role.OWNER, false, null, isAdmin(me));
     }
 
-    /** What isn't given stays as it is. */
+    /**
+     * What isn't given stays as it is. The name it has already is no change; another one is its owner's alone, and
+     * then nothing else is saved either.
+     */
     @Transactional
     RoomView change(User me, String code, String name, String description, Boolean asking, Voice voice) {
         Inside inside = holding(me, code, RoomAction.CHANGE);
-        if (name != null) {
+        if (name != null && !name.equals(inside.room.getName())) {
+            if (!RoomAction.RENAME.allowedTo(inside.me.getRole())) {
+                throw notAllowed();
+            }
             inside.room.rename(NameRules.name(name));
         }
         if (description != null) {
@@ -243,7 +255,11 @@ public class RoomService {
     @Transactional
     List<RoomMemberView> remove(User me, String code, String person) {
         Inside inside = holding(me, code, RoomAction.REMOVE_MEMBER);
-        takeOut(inside.room, other(inside, person), Codes.read(person).orElseThrow());
+        RoomMember other = other(inside, person);
+        if (!RoomAction.mayActOn(inside.me.getRole(), other.getRole())) {
+            throw notAllowed();
+        }
+        takeOut(inside.room, other, Codes.read(person).orElseThrow());
         return membersOf(inside.room);
     }
 

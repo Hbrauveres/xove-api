@@ -25,7 +25,7 @@ import dev.hbrauveres.xove.events.EventPublisher;
 
 /** Creating a room, what it holds, and its picture (workspace spec 0169). */
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, RoomPeople.class, RoomCalls.class})
+@Import(TestcontainersConfiguration.class)
 @Transactional
 class RoomsControllerTest {
 

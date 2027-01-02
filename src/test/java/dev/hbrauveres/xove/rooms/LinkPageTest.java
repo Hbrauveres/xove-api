@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import dev.hbrauveres.xove.TestcontainersConfiguration;
 import dev.hbrauveres.xove.user.Codes;
 import dev.hbrauveres.xove.user.User;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -24,7 +25,7 @@ import org.springframework.web.context.WebApplicationContext;
 
 /** The pages of the links people send, for whoever isn't signed in (workspace spec 0450). */
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, RoomPeople.class, RoomCalls.class})
+@Import(TestcontainersConfiguration.class)
 @TestPropertySource(properties = "xove.app-link=xove-test")
 @Transactional
 class LinkPageTest {
@@ -52,7 +53,8 @@ class LinkPageTest {
         assertThat(room.getContentAsString()).contains("href=\"xove-test://room?code=K7Q2PX9M\"");
         assertThat(invite.getHeader("Content-Security-Policy")).contains("default-src 'none'", "frame-ancestors 'none'");
         assertThat(invite.getHeader("Cache-Control")).contains("no-store");
-        assertThat(invite.getCookies()).isEmpty();
+        // Spring may add its CSRF token to any answer; whoever opens a link gets no session.
+        assertThat(invite.getCookies()).extracting(Cookie::getName).isSubsetOf("XSRF-TOKEN");
     }
 
     @Test

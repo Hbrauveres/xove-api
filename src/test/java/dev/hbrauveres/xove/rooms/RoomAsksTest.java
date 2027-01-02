@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** A room's fixed link, asking to join by it, the answers, and who hears of it (workspace spec 0449). */
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, RoomPeople.class, RoomCalls.class})
+@Import(TestcontainersConfiguration.class)
 @Transactional
 class RoomAsksTest {
 

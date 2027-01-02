@@ -23,8 +23,13 @@ public final class TestImages {
         return write(image, "png");
     }
 
+    /** Left half red, right half black. */
+    public static byte[] jpeg(int width, int height) {
+        return write(redLeftHalf(width, height), "jpeg");
+    }
+
     /** A JPEG with an EXIF segment holding a location, as a phone's photo would. */
-    static byte[] jpegWithLocation(int width, int height) {
+    public static byte[] jpegWithLocation(int width, int height) {
         byte[] plain = write(new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), "jpeg");
         byte[] exif = ("Exif\0\0" + SECRET).getBytes(StandardCharsets.ISO_8859_1);
         int length = exif.length + 2;
@@ -91,7 +96,7 @@ public final class TestImages {
         return png;
     }
 
-    static boolean holdsSecret(byte[] bytes) {
+    public static boolean holdsSecret(byte[] bytes) {
         return new String(bytes, StandardCharsets.ISO_8859_1).contains(SECRET);
     }
 

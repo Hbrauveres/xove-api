@@ -20,15 +20,13 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Who is told when a room changes, and what happens to the rooms of someone removed from Xovê. */
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, RoomPeople.class, RoomCalls.class})
-@TestPropertySource(properties = "xove.admin-emails=admin@example.com")
+@Import(TestcontainersConfiguration.class)
 @Transactional
 class RoomsEventsTest {
 
@@ -65,6 +63,19 @@ class RoomsEventsTest {
                     .containsExactly(new XoveEvent.RoomChanged(room, List.of(), false));
             assertThat(told().getFirst().people()).containsExactlyInAnyOrder(ana.getCode(), bia.getCode(), caio.getCode());
         }
+    }
+
+    @Test
+    void whatAModeratorChangesIsToldToTheSamePeople() throws Exception {
+        User davi = people.in(room, "Davi", Role.MODERATOR, 5);
+        String[] everyone = {ana.getCode(), bia.getCode(), caio.getCode(), davi.getCode()};
+
+        calls.put(davi, "/" + room, "{\"asking\":true}").andExpect(status().isOk());
+        calls.delete(davi, "/" + room + "/members/" + caio.getCode()).andExpect(status().isOk());
+
+        assertThat(told()).extracting(XoveEvent.RoomChanged::members).containsExactly(false, true);
+        assertThat(told()).allSatisfy(change -> assertThat(change.people()).containsExactlyInAnyOrder(everyone));
+        assertThat(roles(caio)).isEmpty();
     }
 
     @Test

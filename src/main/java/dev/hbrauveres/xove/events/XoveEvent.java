@@ -213,7 +213,7 @@ public sealed interface XoveEvent {
      */
     @Name("room.now")
     record RoomNow(String code, int people, boolean live, long version, List<WhoIsIn.Face> here,
-                   List<WhoIsIn.Share> streams) implements XoveEvent {
+                   List<WhoIsIn.Live> streams) implements XoveEvent {
         static RoomNow of(String code, WhoIsIn now, long version) {
             return new RoomNow(code, now.people(), now.live(), version, now.here(), now.streams());
         }
@@ -332,6 +332,16 @@ public sealed interface XoveEvent {
     /** The answer to what I asked: whether I'm in that room now. */
     @Name("room.answered")
     record RoomAnswered(@JsonIgnore String person, String code, String name, boolean in) implements XoveEvent {
+        public Audience audience() { return Audience.person(person).on(Program.APP); }
+    }
+
+    /**
+     * Someone looks at my live {@code kind} in this room from Home: my app sends a still of it now, and then one
+     * every 10 to 15 seconds, for {@code seconds} from when it hears this; 0: it stops. Only of what's live
+     * already. It doesn't say who looks, and the stills themselves are in no event.
+     */
+    @Name("still.wanted")
+    record StillWanted(@JsonIgnore String person, String room, String kind, long seconds) implements XoveEvent {
         public Audience audience() { return Audience.person(person).on(Program.APP); }
     }
 

@@ -2924,7 +2924,7 @@
         "tags" : [ "rooms-controller" ]
       },
       "put" : {
-        "description" : "Its owner. voice counts at once: a microphone that's no longer allowed is cut. description is one line of up to 80 characters; an empty one removes it.",
+        "description" : "Its owner and moderators; another name, only its owner. What's left out stays. voice counts at once: a microphone that's no longer allowed is cut. description is one line of up to 80 characters; an empty one removes it.",
         "operationId" : "change",
         "parameters" : [ {
           "in" : "path",
@@ -2969,7 +2969,14 @@
             "description" : "Not signed in (no body)"
           },
           "403" : {
-            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RoomView"
+                }
+              }
+            },
+            "description" : "My role doesn't allow it: nothing is saved"
           },
           "404" : {
             "content" : {
@@ -4079,7 +4086,7 @@
     },
     "/api/rooms/{room}/members/{person}" : {
       "delete" : {
-        "description" : "Its owner. Answers who is in it now.",
+        "description" : "Its owner anyone, its moderators its members. Answers who is in it now.",
         "operationId" : "remove",
         "parameters" : [ {
           "in" : "path",
@@ -4114,7 +4121,17 @@
             "description" : "Not signed in (no body)"
           },
           "403" : {
-            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/RoomMemberView"
+                  }
+                }
+              }
+            },
+            "description" : "My role doesn't allow it on them"
           },
           "404" : {
             "content" : {
@@ -4876,7 +4893,7 @@
     },
     "/api/rooms/{room}/picture" : {
       "delete" : {
-        "description" : "Its owner.",
+        "description" : "Its owner and moderators.",
         "operationId" : "noPicture",
         "parameters" : [ {
           "in" : "path",
@@ -4967,7 +4984,7 @@
         "tags" : [ "rooms-controller" ]
       },
       "put" : {
-        "description" : "Its owner. Cut from the photo at the crop: a square of 64 pixels or more, in the photo's pixels, upright. The photo itself isn't kept.",
+        "description" : "Its owner and moderators. Cut from the photo at the crop: a square of 64 pixels or more, in the photo's pixels, upright. The photo itself isn't kept.",
         "operationId" : "newPicture",
         "parameters" : [ {
           "in" : "path",
@@ -5259,7 +5276,7 @@
     },
     "/api/rooms/{room}/streams/{kind}/cover" : {
       "put" : {
-        "description" : "Its person. It's all that members outside the room get of the stream.",
+        "description" : "Its person. It's what the room looked at from outside shows of the stream.",
         "operationId" : "cover",
         "parameters" : [ {
           "in" : "path",
@@ -5332,6 +5349,83 @@
         } ],
         "summary" : "Give my stream in a room its cover",
         "tags" : [ "inside-controller" ]
+      }
+    },
+    "/api/rooms/{room}/streams/{kind}/preview" : {
+      "put" : {
+        "description" : "Its person. Off, the last one is gone at once, none is asked for or taken, and only this turns it on again. The room's members are told (preview, in room.now).",
+        "operationId" : "preview",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Preview"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "OK, also when it was so already"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "An unknown kind, or no on"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "I don't have that stream"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Whether the others' Home may show small pictures of my live stream",
+        "tags" : [ "stills-controller" ]
       }
     },
     "/api/rooms/{room}/streams/{kind}/settings" : {
@@ -5415,6 +5509,218 @@
         } ],
         "summary" : "Change how my stream in a room is sent",
         "tags" : [ "inside-controller" ]
+      }
+    },
+    "/api/rooms/{room}/streams/{kind}/still" : {
+      "get" : {
+        "description" : "Its members, in it or not. Asking keeps it coming: the sharer's app sends for 30 seconds more. Ask every 10 to 15 seconds, only while Home is open.",
+        "operationId" : "still",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The code of who shares it",
+          "in" : "query",
+          "name" : "of",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "image/jpeg" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "binary"
+                }
+              }
+            },
+            "description" : "The picture, never cached; its ETag is the same for the same picture"
+          },
+          "204" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "byte"
+                }
+              }
+            },
+            "description" : "It's live, and none came yet, or its person turned this off"
+          },
+          "304" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "byte"
+                }
+              }
+            },
+            "description" : "Still the one in If-None-Match"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "An unknown kind"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Not allowed: problem details for a member call from a non-member; Spring's error body for an admin call"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine, or that isn't live"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "The newest small picture of a live stream in a room of mine",
+        "tags" : [ "stills-controller" ]
+      },
+      "put" : {
+        "description" : "Its person, while still.wanted says someone looks. Up to 200 KB, 640 pixels on its longer side. 10 a minute for each kind. Kept in memory, in place of the last, until the stream ends.",
+        "operationId" : "send",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "room",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "kind",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "image/jpeg" : {
+              "schema" : {
+                "type" : "string",
+                "format" : "binary"
+              }
+            }
+          },
+          "description" : "The JPEG itself",
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "An unknown kind"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a room of mine"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Nobody looks or I turned this off (reason: unwanted), I don't have that stream, or no seat"
+          },
+          "413" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Over 200 KB, or over 640 pixels on a side"
+          },
+          "415" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not a JPEG image"
+          },
+          "422" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Under 16 pixels on a side"
+          },
+          "429" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Over 10 in a minute: Retry-After and retryAt say when again"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Give my live stream in a room its newest small picture",
+        "tags" : [ "stills-controller" ]
       }
     },
     "/api/rooms/{room}/streams/{kind}/stop" : {
@@ -5786,6 +6092,28 @@
         } ],
         "summary" : "What's on my stage in a room, or {} for an empty stage",
         "tags" : [ "inside-controller" ]
+      }
+    },
+    "/api/stills" : {
+      "delete" : {
+        "description" : "Members. Without it, they stop 30 seconds after I last asked for one.",
+        "operationId" : "closed",
+        "responses" : {
+          "204" : {
+            "description" : "OK"
+          },
+          "401" : {
+            "description" : "Not signed in (no body)"
+          },
+          "403" : {
+            "description" : "Without the CSRF token (Spring's error body), or not allowed (problem details for a member call)"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "My Home is closed: nobody sends small pictures for me any more",
+        "tags" : [ "stills-controller" ]
       }
     },
     "/api/streams" : {
@@ -6626,21 +6954,11 @@
           "code" : {
             "type" : "string"
           },
-          "cover" : {
-            "type" : "string"
-          },
           "kind" : {
             "type" : "string"
           },
-          "name" : {
-            "type" : "string"
-          },
-          "picture" : {
-            "type" : "string"
-          },
-          "since" : {
-            "type" : "string",
-            "format" : "date-time"
+          "preview" : {
+            "type" : "boolean"
           }
         }
       },
@@ -6964,6 +7282,15 @@
           }
         }
       },
+      "Preview" : {
+        "type" : "object",
+        "properties" : {
+          "on" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "on" ]
+      },
       "Problem" : {
         "type" : "object",
         "description" : "RFC 9457 problem details; the web app shows detail",
@@ -7247,7 +7574,7 @@
           "streams" : {
             "type" : "array",
             "items" : {
-              "$ref" : "#/components/schemas/Share"
+              "$ref" : "#/components/schemas/Live"
             }
           },
           "timeOut" : {
@@ -7379,6 +7706,10 @@
           "participantSid" : {
             "type" : "string",
             "description" : "The LiveKit connection it comes from"
+          },
+          "preview" : {
+            "type" : "boolean",
+            "description" : "In a room people created: false when Home may show no small picture of it. Missing: as it was, and true for a new stream"
           },
           "quality" : {
             "type" : "string",

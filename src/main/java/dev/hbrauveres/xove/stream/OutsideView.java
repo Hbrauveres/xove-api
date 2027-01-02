@@ -18,8 +18,9 @@ public record OutsideView(int total, int taken, int waiting, List<Present> peopl
     public record Present(String code, String name, String picture, Instant since) {
     }
 
-    /** Someone's screen or camera; no {@code cover} until their app gives one. */
-    public record Live(String kind, String code, String name, String picture, Instant since, Cover cover) {
+    /** Someone's screen or camera; no {@code cover} until their app gives one. {@code preview}: Home may show a picture of it. */
+    public record Live(String kind, String code, String name, String picture, Instant since, Cover cover,
+                       boolean preview) {
     }
 
     /** A room of this many seats that nobody went into. */
@@ -40,7 +41,7 @@ public record OutsideView(int total, int taken, int waiting, List<Present> peopl
         List<Live> live = streams.all().stream()
                 .sorted(Comparator.comparing(Stream::since).thenComparing(Stream::code).thenComparing(Stream::kind))
                 .map(s -> new Live(s.kind().id(), s.code(), people.nameOf(s.code()), people.pictureOf(s.code()),
-                        s.since(), s.cover()))
+                        s.since(), s.cover(), s.preview()))
                 .toList();
         return new OutsideView(occupancy.total(), occupancy.taken(), occupancy.waiting(), here, live);
     }

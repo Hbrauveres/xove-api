@@ -24,7 +24,7 @@ class Room {
     @Column(nullable = false)
     private String name;
 
-    /** What it's for, in its owner's words; or null. */
+    /** What it's for, in one line; or null. */
     private String description;
 
     /** Whether people can ask to join. */

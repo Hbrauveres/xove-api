@@ -20,7 +20,6 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,7 +27,6 @@ import org.springframework.web.context.WebApplicationContext;
 
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
-@TestPropertySource(properties = "xove.admin-emails=admin@example.com")
 @Transactional
 class AuthTest {
 
@@ -172,13 +170,14 @@ class AuthTest {
         var first = userService.recordGoogleLogin("sub-3", "c@example.com", "Google name", null);
         first.rename("Chosen");
         users.saveAndFlush(first);
+        long accounts = users.count();
 
         userService.recordGoogleLogin("sub-3", "c@example.com", "Google name again", null);
 
         var again = users.findByGoogleSubject("sub-3").orElseThrow();
         assertThat(again.getName()).isEqualTo("Chosen");
         assertThat(again.getCode()).isEqualTo(first.getCode());
-        assertThat(users.count()).isEqualTo(1);
+        assertThat(users.count()).as("no second account").isEqualTo(accounts);
     }
 
     @Test

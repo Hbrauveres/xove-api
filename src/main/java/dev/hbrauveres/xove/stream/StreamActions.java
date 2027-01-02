@@ -37,7 +37,7 @@ public class StreamActions {
         if (!room.seats().isSeated(me)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Enter the room first.");
         }
-        room.streams().start(me, kind, request.connection(), settings);
+        room.streams().start(me, kind, request.connection(), settings, request.preview());
         return changed(room, me);
     }
 

@@ -25,7 +25,7 @@ import org.springframework.kafka.test.utils.ContainerTestUtils;
 
 /** A room seen from everywhere at once, through Kafka: from inside, from outside, by no member, and by the web. */
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, RoomPeople.class, RoomCalls.class})
+@Import(TestcontainersConfiguration.class)
 class InsideFlowTest {
 
     static final Duration KAFKA = Duration.ofSeconds(20);
@@ -94,7 +94,7 @@ class InsideFlowTest {
         assertThat(inside.has("stream.updated", "\"room\":\"" + sofa + "\"", ana.getCode())
                 || inside.has("snapshot", "\"kind\":\"screen\"")).isTrue();
         assertThat(outside.has("room.now", "\"here\":[{\"code\":\"" + ana.getCode() + "\",\"name\":\"Ana\",\"picture\":null}]",
-                "\"streams\":[{\"code\":\"" + ana.getCode() + "\",\"kind\":\"screen\"}]")).isTrue();
+                "\"streams\":[{\"code\":\"" + ana.getCode() + "\",\"kind\":\"screen\",\"preview\":true}]")).isTrue();
         assertThat(outside.lines).noneMatch(line -> line.startsWith("stream.") || line.startsWith("person.") || line.startsWith("seat"));
         assertThat(noMember.lines).noneMatch(line -> line.contains(sofa) || line.contains(ana.getCode()));
         assertThat(web.lines).noneMatch(line -> line.contains(sofa) || line.contains(ana.getCode()));

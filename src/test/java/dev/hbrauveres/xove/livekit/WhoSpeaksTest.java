@@ -45,7 +45,7 @@ import tools.jackson.databind.json.JsonMapper;
  * its place. Nothing is rolled back: LiveKit is told from another thread, which sees only what's saved.
  */
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, RoomPeople.class, RoomCalls.class})
+@Import(TestcontainersConfiguration.class)
 @TestPropertySource(properties = {
         "xove.livekit.url=ws://localhost:1",
         "xove.livekit.api-key=APItest",
@@ -122,6 +122,16 @@ class WhoSpeaksTest {
         voice("everyone");
         await().until(() -> told(ana).equals(List.of(false, true)) && told(bia).equals(List.of(false, true)));
         assertThat(passOf(bia)).contains("microphone");
+    }
+
+    @Test
+    void aModeratorsChoiceCountsAtOnceToo() throws Exception {
+        User caio = people.in(sofa, "Caio", Role.MODERATOR, 0);
+
+        calls.put(caio, "/" + sofa, "{\"voice\":\"nobody\"}").andExpect(status().isOk());
+
+        await().until(() -> told(ana).equals(List.of(false)) && told(bia).equals(List.of(false)));
+        assertThat(passOf(bia)).doesNotContain("microphone").contains("screen_share", "camera");
     }
 
     @Test
