@@ -111,6 +111,12 @@ public class RoomService {
         return inside(me, code, RoomAction.SEE).room.getCode();
     }
 
+    /** Both by their codes, asked of the database now. */
+    @Transactional(readOnly = true)
+    public boolean isMember(String person, String room) {
+        return members.roomOf(person, room).isPresent();
+    }
+
     /** Whether my role in the room lets me act on this person. Who is no longer in it counts as a Member. */
     @Transactional(readOnly = true)
     public boolean mayActOn(User me, String code, String person) {

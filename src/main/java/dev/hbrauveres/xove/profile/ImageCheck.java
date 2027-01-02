@@ -17,6 +17,8 @@ import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.ImageOutputStream;
+import javax.imageio.stream.MemoryCacheImageInputStream;
+import javax.imageio.stream.MemoryCacheImageOutputStream;
 
 /**
  * What the API does with an uploaded image: it must really be a PNG or a JPEG (read from its
@@ -99,6 +101,39 @@ final class ImageCheck {
         }
         BufferedImage image = read(upload, kind);
         return image.getColorModel().hasAlpha() ? png(image) : jpeg(image);
+    }
+
+    /**
+     * A still of someone's screen ({@link StillPicture}): a JPEG of its own small size, drawn again. Everything
+     * is read and written in memory; ImageIO's own choice would pass it through a file.
+     */
+    static byte[] still(byte[] upload) {
+        if (upload.length > StillPicture.MAX_BYTES) {
+            throw new Refused("tooBig", "A still can be up to 200 KB.");
+        }
+        if (!startsWith(upload, JPEG)) {
+            throw new Refused("notAnImage", "A still is a JPEG image.");
+        }
+        ImageReader reader = ImageIO.getImageReadersByFormatName("jpeg").next();
+        try (ImageInputStream in = new MemoryCacheImageInputStream(new ByteArrayInputStream(upload))) {
+            reader.setInput(in, true, true);
+            int width = reader.getWidth(0);
+            int height = reader.getHeight(0);
+            if (Math.max(width, height) > StillPicture.LONGEST) {
+                throw new Refused("tooBig", "A still can be up to 640 pixels on a side.");
+            }
+            if (Math.min(width, height) < StillPicture.SHORTEST) {
+                throw new Refused("wrongSize", "A still is at least 16 pixels on a side.");
+            }
+            return jpeg(reader.read(0)).bytes();
+        } catch (IOException | RuntimeException e) {
+            if (e instanceof Refused refused) {
+                throw refused;
+            }
+            throw new Refused("notAnImage", "A still is a JPEG image.");
+        } finally {
+            reader.dispose();
+        }
     }
 
     /** A photo of any size, up to 5 MB, kept as an original. */
@@ -236,7 +271,7 @@ final class ImageCheck {
         rgb.createGraphics().drawImage(image, 0, 0, null);
         ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
         var out = new ByteArrayOutputStream();
-        try (ImageOutputStream stream = ImageIO.createImageOutputStream(out)) {
+        try (ImageOutputStream stream = new MemoryCacheImageOutputStream(out)) {
             writer.setOutput(stream);
             ImageWriteParam param = writer.getDefaultWriteParam();
             param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
