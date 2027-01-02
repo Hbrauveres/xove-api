@@ -222,9 +222,10 @@ public class InsideController {
         return streams.stop(inside.insideOf(me, room), me.getCode(), kind);
     }
 
-    @Operation(summary = "What's on my stage in a room, or {} for an empty stage", description = "Its members.")
+    @Operation(summary = "What's on my stage in a room, or {} for an empty stage",
+            description = "Its members. also, fullScreen and over are only counted, for me and whoever shares: the room is told of the stage alone.")
     @ApiResponse(responseCode = "204", description = "OK")
-    @ApiResponse(responseCode = "400", description = "A wrong kind, or no sharer")
+    @ApiResponse(responseCode = "400", description = "A wrong kind, no sharer, or over 20 in also")
     @ApiResponse(responseCode = "404", description = "Not a room of mine")
     @ApiResponse(responseCode = "409", description = "No seat in it")
     @PutMapping("/watching")
@@ -234,6 +235,29 @@ public class InsideController {
         User me = currentUser.member(google);
         inside.seatedIn(me, room);
         streams.watching(inside.insideOf(me, room), me.getCode(), request);
+    }
+
+    record Talked(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0",
+                    description = "How long I talked since I last said so, or came in")
+            Long seconds) {
+    }
+
+    @Operation(summary = "For how long I talked in a room, since I last said so",
+            description = "With a seat in it. Once a minute while I talk, and before I go out. No more counts than the time "
+                    + "since then, or since I may speak there, and 2 minutes at most; nothing while I may not speak. "
+                    + "It doesn't say how much counted.")
+    @ApiResponse(responseCode = "204", description = "OK")
+    @ApiResponse(responseCode = "400", description = "No seconds, or less than 0")
+    @ApiResponse(responseCode = "404", description = "Not a room of mine")
+    @ApiResponse(responseCode = "409", description = "No seat in it")
+    @PostMapping("/talked")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void talked(@AuthenticationPrincipal OidcUser google, @PathVariable String room, @RequestBody Talked talked) {
+        if (talked.seconds() == null || talked.seconds() < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Say for how many seconds: 0 or more.");
+        }
+        inside.talked(currentUser.member(google), room, talked.seconds());
     }
 
     @ExceptionHandler(OutdatedMoveException.class)

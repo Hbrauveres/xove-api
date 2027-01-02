@@ -230,7 +230,7 @@ It also forgets who moved when, so a request to go into a room that says it was 
 
 Sessions are in the database, so nobody is signed out.
 
-**Counting what people do.** Each room says what goes on in it whenever something may have changed, and between two changes nothing was different: so `Counting` gives the time since the last one to whoever it belongs to. The API measures it all itself.
+**Counting what people do.** Each room says what goes on in it whenever something may have changed, and between two changes nothing was different: so `Counting` gives the time since the last one to whoever it belongs to. The API measures it all itself, but for how long someone talked.
 
 - **Streamed** is being live while someone else in the room watches; **watched** is having someone else's stream on. A screen with a camera, or ten people watching, count once. Someone whose program isn't connected counts nothing, and nobody is watched by them.
 - **A time in a row** goes on after up to 5 minutes without it, which aren't counted. Being live again within them is the same stream.
@@ -239,7 +239,8 @@ Sessions are in the database, so nobody is signed out.
 - **A founder** had their account made within a month from the day of the first one. It's worked out each time (`Founders`), never written.
 - **Only added, never replaced,** so two copies can write at once while one takes over.
 - No step adds more than 2 minutes, whatever the clock does.
-- Today an app says one stream on each person's stage, so someone watching several side by side counts for the main one's sharer only.
+- **What only the app knows, it says:** which other streams play beside the one on the stage (`also`), whether the room is in full screen and whether its small picture is over another program. They're used for counting alone (`Watched`): the room hears of the stage, as before. An app that says none of it counts as if there were none.
+- **For how long someone talked is the app's word,** as the API isn't told who is speaking (`POST …/talked`). So it's held to the time there was for it: since they last said so, came in, came back from a cut connection or may speak, whichever was last, and 2 minutes at most. While they may not speak, nothing. Whether they may is learnt as LiveKit is told (`LiveRooms.toldMaySend`), and asked again each time.
 
 **Names and pictures without the database.** Each stream and each seated person comes with their current name and picture, from `PeopleDirectory`: filled when someone enters the room and updated when they save their profile. A save sends `person.changed` and `profile.changed` at once, so a rename or a new picture reaches every page the moment it's saved, and no event reads the database for it.
 

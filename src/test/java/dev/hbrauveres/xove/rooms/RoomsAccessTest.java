@@ -87,6 +87,7 @@ class RoomsAccessTest {
                 new Address("DELETE /{room}/messages/{message}", null, 409, 409, 409),
                 new Address("PUT /{room}/typing", "{\"on\":true}", 409, 409, 409),
                 new Address("GET /{room}/outside", null, 200, 200, 200),
+                new Address("POST /{room}/talked", "{\"seconds\":1}", 409, 409, 409),
                 new Address("PUT /{room}/watching", "{}", 409, 409, 409));
     }
 

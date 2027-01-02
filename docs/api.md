@@ -248,7 +248,8 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `PUT /api/rooms/{room}/messages/{message}/reactions` | With a seat in it | Adds or takes away my reaction (204): `emoji` and `on`. 404 for a message no longer known, 422 for anything but one emoji, 429 past 20 in 10 seconds, 403 while I'm timed out |
 | `DELETE /api/rooms/{room}/messages/{message}` | With a seat in it: who wrote it, its owner, or a moderator for a member's | Deletes a message (204). 404 for one no longer known |
 | `PUT /api/rooms/{room}/typing` | With a seat in it | Says that I'm writing, or stopped (204): `on`. 429 past 10 in 10 seconds, 403 while I'm timed out |
-| `PUT /api/rooms/{room}/watching` | In the room | What's on my stage |
+| `PUT /api/rooms/{room}/watching` | With a seat in it | What's on my stage: `sharerCode` and `kind`, or `{}` for nothing. Only to be counted, and told to nobody: `also`, the other streams that play here (each `sharerCode` and `kind`, up to 20), `fullScreen`, and `over`, when the small picture is over another program. What isn't live, and my own, don't count |
+| `POST /api/rooms/{room}/talked` | With a seat in it | For how many `seconds` I talked since I last said so: once a minute while I talk, and before going out (204). What counts is never more than the time since then or since I may speak there, and 2 minutes at most |
 | `POST /api/livekit/token` | Members with a seat | A token to join the video room |
 | `POST /api/livekit/webhook` | LiveKit | The video room's events |
 

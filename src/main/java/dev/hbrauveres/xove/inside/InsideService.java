@@ -123,7 +123,13 @@ class InsideService {
         if (!video.isConfigured()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Video isn't set up on this server yet.");
         }
-        return video.pass(room, me.getCode(), me.getName(), live.maySend(room, me.getCode()));
+        return video.pass(room, me.getCode(), me.getName(), live.toldMaySend(room, me.getCode()));
+    }
+
+    /** How long I talked there since I last said so, in seconds: no more of it counts than could be. */
+    void talked(User me, String code, long seconds) {
+        String room = seatedIn(me, code);
+        counting.talked(room, me.getCode(), seconds, live.maySend(room, me.getCode()).voice());
     }
 
     /** After my screen or camera started there. */

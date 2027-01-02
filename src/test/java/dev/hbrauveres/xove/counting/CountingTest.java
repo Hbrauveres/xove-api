@@ -8,11 +8,14 @@ import dev.hbrauveres.xove.MutableClock;
 import dev.hbrauveres.xove.counting.Done.Run;
 import dev.hbrauveres.xove.stream.RoomMoment;
 import dev.hbrauveres.xove.stream.StreamKind;
+import dev.hbrauveres.xove.stream.Watched;
+import dev.hbrauveres.xove.stream.Watched.Playing;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -42,7 +45,10 @@ class CountingTest {
     final Set<String> seated = new TreeSet<>();
     final Set<String> away = new TreeSet<>();
     final Map<String, Set<StreamKind>> live = new HashMap<>();
+    /** Whose screen is on each one's stage. */
     final Map<String, String> watching = new HashMap<>();
+    /** For more than that: all that plays at theirs. */
+    final Map<String, Watched> playing = new HashMap<>();
 
     @BeforeEach
     void everyoneIsBack() {
@@ -283,6 +289,160 @@ class CountingTest {
     }
 
     @Test
+    void whoPlaysBesideTheStageIsWatchedToo() {
+        live.putAll(Map.of(ANA, Set.of(SCREEN), CAIO, Set.of(CAMERA)));
+        seated.add(CAIO);
+        playing.put(BIA, new Watched(Set.of(new Playing(ANA, SCREEN), new Playing(CAIO, CAMERA)), false, false));
+        during(Duration.ofMinutes(1));
+
+        Map<String, Done> all = counting.take();
+        assertThat(counted(all, ANA, Count.STREAMED)).isEqualTo(60_000);
+        assertThat(counted(all, CAIO, Count.STREAMED)).isEqualTo(60_000);
+        assertThat(counted(all, BIA, Count.WATCHED)).as("two at once count once").isEqualTo(60_000);
+    }
+
+    /** Mine is beside them, and isn't one of them; a screen and a camera of the same person are two. */
+    @ParameterizedTest
+    @CsvSource({"true, 60000", "false, 0"})
+    void fourOfOthersAtOnceAreSeveral(boolean fourth, long counted) {
+        Set<Playing> streams = new HashSet<>(Set.of(new Playing(BIA, CAMERA), new Playing(ANA, SCREEN),
+                new Playing(ANA, CAMERA), new Playing(CAIO, SCREEN)));
+        if (fourth) {
+            streams.add(new Playing(DUDA, SCREEN));
+        }
+        playing.put(BIA, new Watched(streams, false, false));
+        during(Duration.ofMinutes(1));
+
+        assertThat(counted(counting.take(), BIA, Count.SEVERAL_AT_ONCE)).isEqualTo(counted);
+    }
+
+    @Test
+    void fullScreenAndOverAnotherProgramCountOnlyWhileSomeoneElseIsWatched() {
+        playing.put(ANA, new Watched(Set.of(new Playing(ANA, SCREEN)), true, true));
+        playing.put(BIA, new Watched(Set.of(new Playing(ANA, SCREEN)), true, false));
+        during(Duration.ofMinutes(1));
+        playing.put(BIA, new Watched(Set.of(new Playing(ANA, SCREEN)), false, true));
+        during(Duration.ofMinutes(1));
+
+        Map<String, Done> all = counting.take();
+        assertThat(counted(all, ANA, Count.FULL_SCREEN)).isZero();
+        assertThat(counted(all, BIA, Count.FULL_SCREEN)).isEqualTo(60_000);
+        assertThat(all.getOrDefault(ANA, new Done()).earned).doesNotContainKey(Achievement.SIDE_BY_SIDE);
+        assertThat(all.get(BIA).earned).containsEntry(Achievement.SIDE_BY_SIDE,
+                START.plus(Counting.EVERYONE_COMES_BACK).plus(Duration.ofMinutes(1)));
+    }
+
+    /** What they say, what there was time for, and what counts. */
+    @ParameterizedTest
+    @CsvSource({"41, 60, 41000", "60, 60, 60000", "61, 60, 60000", "9223372036854775807, 60, 60000", "0, 60, 0",
+            "500, 119, 119000", "500, 121, 120000", "500, 86400, 120000"})
+    void noOneTalksForLongerThanThereWasTimeNorThanTwoMinutes(long says, long since, long counts) {
+        tell();
+        clock.advance(Duration.ofSeconds(since));
+        counting.talked(SOFA, ANA, says, true);
+
+        assertThat(talked(ANA)).isEqualTo(counts);
+    }
+
+    @Test
+    void saidTwiceTheSecondHasNoTimeLeftEvenWhenTheFirstWasShort() {
+        tell();
+        clock.advance(Duration.ofMinutes(1));
+        counting.talked(SOFA, ANA, 20, true);
+        counting.talked(SOFA, ANA, 20, true);
+        assertThat(talked(ANA)).isEqualTo(20_000);
+
+        clock.advance(Duration.ofSeconds(5));
+        counting.talked(SOFA, ANA, 20, true);
+        assertThat(talked(ANA)).as("the 40 seconds not said are gone").isEqualTo(5_000);
+    }
+
+    @Test
+    void justAfterComingInThereWasNoTime() {
+        counting.talked(SOFA, ANA, 60, true);
+        tell();
+        counting.talked(SOFA, ANA, 60, true);
+        clock.advance(Duration.ofSeconds(3));
+        counting.talked(SOFA, ANA, 60, true);
+
+        assertThat(talked(ANA)).isEqualTo(3_000);
+    }
+
+    /** Out of the room, or with the connection cut, and back: the time in between was no time to talk. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void awayAndBackItStartsAgain(boolean onlyTheConnection) {
+        tell();
+        clock.advance(Duration.ofMinutes(1));
+        Set<String> gone = onlyTheConnection ? away : seated;
+        if (onlyTheConnection) {
+            gone.add(ANA);
+        } else {
+            gone.remove(ANA);
+        }
+        tell();
+        counting.talked(SOFA, ANA, 60, true);
+        clock.advance(Duration.ofMinutes(1));
+        away.clear();
+        seated.add(ANA);
+        tell();
+        clock.advance(Duration.ofSeconds(10));
+        counting.talked(SOFA, ANA, 60, true);
+
+        assertThat(talked(ANA)).isEqualTo(10_000);
+    }
+
+    @Test
+    void inAnotherRoomThereWasNoTimeHere() {
+        tell();
+        clock.advance(Duration.ofMinutes(1));
+        counting.talked(GAMES, ANA, 60, true);
+        counting.talked(SOFA, CAIO, 60, true);
+
+        assertThat(counting.take().values()).allSatisfy(done -> assertThat(done.counts).doesNotContainKey(Count.TALKED));
+    }
+
+    @Test
+    void whileTheyMayNotSpeakNothingCountsNorIsItSavedForLater() {
+        tell();
+        clock.advance(Duration.ofMinutes(1));
+        counting.talked(SOFA, ANA, 60, false);
+        clock.advance(Duration.ofMinutes(1));
+        // Nobody told that they may again: when that was isn't known.
+        counting.talked(SOFA, ANA, 60, true);
+        assertThat(talked(ANA)).isZero();
+
+        clock.advance(Duration.ofSeconds(10));
+        counting.talked(SOFA, ANA, 60, true);
+        assertThat(talked(ANA)).isEqualTo(10_000);
+    }
+
+    /** As a time-out that came and went between two reports, or a voice that was given. */
+    @Test
+    void onlyTheTimeSinceTheyMaySpeakCounts() {
+        tell();
+        counting.maySpeak(SOFA, ANA, false);
+        clock.advance(Duration.ofSeconds(80));
+        counting.maySpeak(SOFA, ANA, true);
+        clock.advance(Duration.ofSeconds(10));
+        // Told again, and in another room: nothing changes.
+        counting.maySpeak(SOFA, ANA, true);
+        counting.maySpeak(GAMES, ANA, false);
+        counting.talked(SOFA, ANA, 60, true);
+
+        assertThat(talked(ANA)).isEqualTo(10_000);
+    }
+
+    @Test
+    void aClockThatGoesBackGivesNoTimeToTalk() {
+        tell();
+        clock.advance(Duration.ofHours(-1));
+        counting.talked(SOFA, ANA, 60, true);
+
+        assertThat(talked(ANA)).isZero();
+    }
+
+    @Test
     void messagesAnswersAndTheMostReactions() {
         counting.wrote(ANA, false);
         counting.wrote(ANA, true);
@@ -317,10 +477,16 @@ class CountingTest {
         assertThat(both.earned).containsEntry(Achievement.FIRST_STREAM, START.plus(Counting.EVERYONE_COMES_BACK));
     }
 
+    private long talked(String person) {
+        return counted(counting.take(), person, Count.TALKED);
+    }
+
     private void tell() {
         Set<String> present = new TreeSet<>(seated);
         present.removeAll(away);
-        counting.in(SOFA, new RoomMoment(Set.copyOf(seated), present, Map.copyOf(live), Map.copyOf(watching)));
+        Map<String, Watched> all = new HashMap<>(playing);
+        watching.forEach((who, whose) -> all.put(who, new Watched(Set.of(new Playing(whose, SCREEN)), false, false)));
+        counting.in(SOFA, new RoomMoment(Set.copyOf(seated), present, Map.copyOf(live), all));
     }
 
     /** The room is like this for so long, said again every minute as the writing does. */

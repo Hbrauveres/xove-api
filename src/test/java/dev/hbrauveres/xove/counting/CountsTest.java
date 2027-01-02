@@ -18,6 +18,7 @@ import dev.hbrauveres.xove.rooms.RoomCalls;
 import dev.hbrauveres.xove.rooms.RoomPeople;
 import dev.hbrauveres.xove.stream.RoomMoment;
 import dev.hbrauveres.xove.stream.StreamKind;
+import dev.hbrauveres.xove.stream.Watched;
 import dev.hbrauveres.xove.user.User;
 import dev.hbrauveres.xove.user.UserRepository;
 import dev.hbrauveres.xove.user.UserService;
@@ -247,7 +248,10 @@ class CountsTest {
             "MESSAGES, 999, 1, CHATTERBOX",
             "REPLIES, 99, 1, GOOD_ANSWER",
             "ARRIVALS, 9, 1, EARLY_BIRD",
-            "REACTIONS, 9, 10, CROWD_PLEASER"})
+            "REACTIONS, 9, 10, CROWD_PLEASER",
+            "TALKED, 35999999, 1, ON_THE_AIR",
+            "FULL_SCREEN, 35999999, 1, BIG_SCREEN",
+            "SEVERAL_AT_ONCE, 3599999, 1, MULTI_VIEWER"})
     void eachIsEarnedAtItsGoalAndNotOneShortOfIt(Count what, long almost, long more, String achievement) {
         write(done -> done.count(what, almost));
         assertThat(earned(ana)).isEmpty();
@@ -381,7 +385,8 @@ class CountsTest {
     private void tell(Counting counting, boolean watched) {
         Set<String> both = Set.of(ana.getCode(), bia.getCode());
         counting.in(sofa, new RoomMoment(both, both, Map.of(ana.getCode(), Set.of(StreamKind.SCREEN)),
-                watched ? Map.of(bia.getCode(), ana.getCode()) : Map.of()));
+                watched ? Map.of(bia.getCode(),
+                        new Watched(Set.of(new Watched.Playing(ana.getCode(), StreamKind.SCREEN)), false, false)) : Map.of()));
     }
 
     private Counts writer(Counting counting, TransactionTemplate in) {

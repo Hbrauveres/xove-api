@@ -1,6 +1,8 @@
 package dev.hbrauveres.xove.stream;
 
 import dev.hbrauveres.xove.user.Codes;
+import java.util.HashSet;
+import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -14,6 +16,8 @@ public class StreamActions {
 
     private static final String UNKNOWN_KIND = "A stream is a screen or a camera.";
     private static final String WHOSE = "Say whose stream you're watching.";
+    /** More than any room has places for. */
+    private static final int MOST_BESIDE = 20;
 
     private final RoomViews views;
 
@@ -68,11 +72,29 @@ public class StreamActions {
         StreamKind kind = kindOf(request.kind());
         // Only a seated person's watch is kept: anyone else's would never be listed anyway.
         if (room.seats().isSeated(me)) {
-            room.watching().watch(me, sharer, kind);
+            room.watching().watch(me, sharer, kind, also(request), Boolean.TRUE.equals(request.fullScreen()),
+                    Boolean.TRUE.equals(request.over()));
         } else {
             room.watching().clear(me);
         }
         room.changed().run();
+    }
+
+    private static Set<Watched.Playing> also(WatchRequest request) {
+        if (request.also() == null) {
+            return Set.of();
+        }
+        if (request.also().size() > MOST_BESIDE) {
+            throw refused("Up to " + MOST_BESIDE + " streams play beside the one on the stage.");
+        }
+        Set<Watched.Playing> beside = new HashSet<>();
+        for (WatchRequest.Also one : request.also()) {
+            if (one == null) {
+                throw refused(WHOSE);
+            }
+            beside.add(new Watched.Playing(Codes.read(one.sharerCode()).orElseThrow(() -> refused(WHOSE)), kindOf(one.kind())));
+        }
+        return beside;
     }
 
     private StreamsView changed(InsideRoom room, String me) {
