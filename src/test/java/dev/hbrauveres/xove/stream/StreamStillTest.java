@@ -62,6 +62,17 @@ class StreamStillTest {
     }
 
     @Test
+    void turnedOffItHasNoneAndTakesNone() {
+        streams.preview(ANA, StreamKind.SCREEN, false);
+        assertThat(kept()).isNull();
+
+        assertThat(streams.still(screen, still)).isFalse();
+        start(ANOTHER);
+        assertThat(streams.still(streams.find(ANA, StreamKind.SCREEN).orElseThrow(), still)).isFalse();
+        assertThat(kept()).isNull();
+    }
+
+    @Test
     void theSamePictureHasTheSameTag() {
         assertThat(new Still(new byte[] {1, 2, 3}, clock.instant().plusSeconds(9)).tag()).isEqualTo(still.tag());
         assertThat(new Still(new byte[] {1, 2, 4}, clock.instant()).tag()).isNotEqualTo(still.tag());

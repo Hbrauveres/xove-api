@@ -15,7 +15,7 @@ import java.util.List;
  * @param asks     how many people wait to be let in; 0 for someone who can't answer them
  * @param people   how many people are in it now
  * @param live     whether someone in it is sharing
- * @param description what it's for, in its owner's words, or null
+ * @param description what it's for, in one line, or null
  * @param here     who those people are, the first to arrive first
  * @param streams  each live screen or camera, by its person's code, the oldest first
  * @param timeOut  mine, while it lasts; else it isn't there
@@ -24,7 +24,7 @@ import java.util.List;
  */
 public record RoomView(String code, String name, String picture, Role role, boolean favorite, boolean asking,
                        Voice voice, int asks, int people, boolean live, String description, List<WhoIsIn.Face> here,
-                       List<WhoIsIn.Share> streams, @JsonInclude(JsonInclude.Include.NON_NULL) TimeOut timeOut,
+                       List<WhoIsIn.Live> streams, @JsonInclude(JsonInclude.Include.NON_NULL) TimeOut timeOut,
                        @JsonInclude(JsonInclude.Include.NON_NULL) Boolean admin,
                        @JsonInclude(JsonInclude.Include.NON_NULL) Restriction restriction) {
 

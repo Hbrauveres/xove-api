@@ -97,8 +97,26 @@ public class Streams {
             throw new StreamsFullException(places);
         }
         toldStopped.remove(keyOf(code, kind.id()));
-        Stream stream = new Stream(code, kind, connection, settings, clock.instant(), null, null);
+        Stream stream = new Stream(code, kind, connection, settings, clock.instant(), null, null, true);
         streams.add(stream);
+        return stream;
+    }
+
+    /** With whether Home may show a picture of it, or null for as it was: a new stream's may be shown. */
+    public synchronized Stream start(String code, StreamKind kind, SharingConnection connection,
+                                     StreamSettings settings, Boolean preview) {
+        Stream stream = start(code, kind, connection, settings);
+        return preview == null ? stream : preview(code, kind, preview);
+    }
+
+    /** Its person lets Home show a picture of it, or doesn't. */
+    public synchronized Stream preview(String code, StreamKind kind, boolean on) {
+        int mine = indexOf(code, kind);
+        if (mine < 0) {
+            throw new NotYourStreamException();
+        }
+        Stream stream = streams.get(mine).with(on);
+        streams.set(mine, stream);
         return stream;
     }
 
@@ -133,15 +151,20 @@ public class Streams {
     /**
      * A new still of {@code of}, in place of its last.
      *
+     * @return false, and it isn't kept, when its person turned that off meanwhile
      * @throws NotYourStreamException when that stream ended meanwhile, even if another of its kind started
      */
-    public synchronized void still(Stream of, Still still) {
+    public synchronized boolean still(Stream of, Still still) {
         int mine = indexOf(of.code(), of.kind());
         if (mine < 0 || !streams.get(mine).since().equals(of.since())
                 || !streams.get(mine).connection().equals(of.connection())) {
             throw new NotYourStreamException();
         }
+        if (!streams.get(mine).preview()) {
+            return false;
+        }
         streams.set(mine, streams.get(mine).with(still));
+        return true;
     }
 
     /** Nobody looks at it any more. */

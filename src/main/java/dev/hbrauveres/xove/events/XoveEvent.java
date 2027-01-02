@@ -213,7 +213,7 @@ public sealed interface XoveEvent {
      */
     @Name("room.now")
     record RoomNow(String code, int people, boolean live, long version, List<WhoIsIn.Face> here,
-                   List<WhoIsIn.Share> streams) implements XoveEvent {
+                   List<WhoIsIn.Live> streams) implements XoveEvent {
         static RoomNow of(String code, WhoIsIn now, long version) {
             return new RoomNow(code, now.people(), now.live(), version, now.here(), now.streams());
         }

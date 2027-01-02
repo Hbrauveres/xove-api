@@ -35,6 +35,8 @@ import org.springframework.web.server.ResponseStatusException;
  * unless someone looks: asking for a stream's still is looking at it for {@link #LOOKING} more, and its person's
  * app is told to send for as long. So it stops by itself when Home closes, an app crashes or an event is lost.
  *
+ * <p>Whoever shares may turn it off for a stream ({@link #preview}): then nobody looks at it, and none is taken.
+ *
  * <p>The newest is kept with its stream ({@link Still}), in memory, and is gone with it.
  */
 @Service
@@ -46,7 +48,7 @@ class Stills implements RoomPresence {
     /** Each kind of stream, for each person: an app sends 4 to 6. */
     static final int MOST_A_MINUTE = 10;
 
-    /** Nobody who may see that stream looks at it now: nothing is taken. */
+    /** Nobody who may see that stream looks at it now, or its person turned that off: nothing is taken. */
     static final class Unwanted extends RuntimeException {
         Unwanted() {
             super("Nobody is looking at that stream.");
@@ -96,6 +98,9 @@ class Stills implements RoomPresence {
         String room = rooms.mustBeIn(me, code);
         Stream stream = streamOf(room, sharer, kind)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "That isn't live."));
+        if (!stream.preview()) {
+            return Optional.empty();
+        }
         Instant now = clock.instant();
         if (looking(new Place(room, sharer, kind), me.getCode(), now)) {
             publisher.publishNow(new XoveEvent.StillWanted(sharer, room, kind.id(), LOOKING.toSeconds()));
@@ -140,7 +145,7 @@ class Stills implements RoomPresence {
         String room = inside.seatedIn(me, code);
         Stream stream = streamOf(room, me.getCode(), kind).orElseThrow(NotYourStreamException::new);
         Place place = new Place(room, me.getCode(), kind);
-        if (!isWanted(place)) {
+        if (!stream.preview() || !isWanted(place)) {
             throw new Unwanted();
         }
         sent.take(me.getCode() + " " + kind).ifPresent(again -> {
@@ -150,12 +155,27 @@ class Stills implements RoomPresence {
         byte[] jpeg = StillPicture.from(picture.readNBytes(StillPicture.MAX_BYTES + 1));
         InsideRoom now = live.find(room).orElseThrow(NotYourStreamException::new);
         synchronized (this) {
-            // The last one to look may have gone while it was being drawn.
-            if (!looks.containsKey(place)) {
+            // The last one to look may have gone while it was being drawn, or its person turned this off.
+            if (!looks.containsKey(place) || !now.streams().still(stream, new Still(jpeg, clock.instant()))) {
                 throw new Unwanted();
             }
-            now.streams().still(stream, new Still(jpeg, clock.instant()));
         }
+    }
+
+    /**
+     * Whether Home may show a picture of my own live stream. Off, the one it showed is gone at once, and only
+     * this turns it on again: never a still, which can be one that was sent before and comes late.
+     */
+    void preview(User me, String code, StreamKind kind, boolean on) {
+        String where = rooms.mustBeIn(me, code);
+        InsideRoom room = live.find(where).orElseThrow(NotYourStreamException::new);
+        room.streams().preview(me.getCode(), kind, on);
+        if (!on) {
+            synchronized (this) {
+                looks.remove(new Place(where, me.getCode(), kind));
+            }
+        }
+        room.changed().run();
     }
 
     /** Someone looks who is still a member of the room, which the database says. */
