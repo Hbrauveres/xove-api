@@ -77,7 +77,16 @@ A room's owner may do these to anyone in it, a moderator only to members, and no
   ```
 
   Banning someone banned already changes nothing: the first reason stays. With `messages: true`, everything of theirs that the chat still knows is deleted, and everyone in the room gets `message.deleted` for each; who bans needs no seat for it. Unbanned, they're a stranger to the room, who can come in as anyone.
+
+  They're told once, also when no app of theirs was open: the ban is in `bans` of every [snapshot](events.md#the-desktop-apps-stream) until their app says that it showed it (`PUT /api/me/bans/{room}/shown`). Unbanned before that, it's never shown.
 - **`reason`** is one line of up to 200 characters, or nothing. Only its person and the room's owner and moderators can read it.
+
+## What an admin of Xovê did
+
+Where someone is told that it wasn't their choice, `byAdmin: true` says that an admin of Xovê did it, and never who:
+
+- **In place of `byModerator`**, when an admin stopped my stream; and beside `disconnected`, when one put me out. An admin who also looks after the room, and may do it by that, does it as a moderator.
+- **In `room.updated`**, for everyone in a room an admin handed over, and **in `room.gone`**, for everyone in one an admin deleted.
 
 ## A restricted room
 
@@ -135,8 +144,10 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `POST /api/admin/access-requests/{code}/decline` | Admins | Declines the person's request; they may ask again |
 | `GET /api/admin/members` | Admins | The members |
 | `DELETE /api/admin/members/{code}` | Admins | Removes a member (by their code) and ends all their sessions |
-| `GET /api/admin/rooms` | Admins | Every room, the newest first: `code`, `name`, `picture`, `owner` (`code`, `name`, `picture`), how many `people` and `streams` are in it now, when it was `created` and its `restriction` (`kind`, `until`), if any. Counts only: never who is inside, what they share, or a restriction's reason |
+| `GET /api/admin/rooms` | Admins | Every room, the newest first: `code`, `name`, `picture`, `owner` (`code`, `name`, `picture`), how many `people` and `streams` are in it now, when it was `created` its `restriction` (`kind`, `until`, `reason`), if any, and `next` (`code`, `name`, `picture`): who would own it without its owner, absent with nobody else in it. Counts only: never who is inside, or what they share |
 | `GET /api/admin/rooms/{room}/picture` | Admins | Any room's picture |
+| `POST /api/admin/rooms/{room}/transfer` | Admins | Hands it over to who comes `next` (`to`, their code): the moderator who has been in it the longest, or else the member (204). Its owner becomes a member, and their invites are revoked. A restriction stays. 409 when someone else comes next by now, or nobody, and nothing changes |
+| `DELETE /api/admin/rooms/{room}` | Admins | Deletes it, as its owner does (204) |
 | `PUT /api/admin/rooms/{room}/restriction` | Admins | [Restricts the room](#a-restricted-room) now: `kind`, `until` (or null) and `reason` (204). 422 for a time or a reason that can't be |
 | `DELETE /api/admin/rooms/{room}/restriction` | Admins | Lifts it; none there is fine (204) |
 | `POST /api/admin/rooms/{room}/streams/stop` | Admins | Ends every stream in it but my own, and answers how many (`count`). They may share again |
@@ -161,6 +172,7 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `DELETE /api/me/{kind}/originals/{code}` | Members, their own | Forgets an original for good (204); 409 while today's image is cut from it |
 | `DELETE /api/me/{kind}` | Members | Removes my picture or banner; a removed banner shows my colours again, if I kept some |
 | `PUT /api/me/banner-look` | Members | What my banner shows, `image` or `colours`, and the colours kept for it: a type (`spots` or `bars`) and 1 to 3 colours, each `#rrggbb` with a strength and a place from 0 to 100. `pixels`: whether the desktop app shows it in pixels; left out, it stays, and sent alone, only it changes. 400 for anything else, which changes nothing |
+| `PUT /api/me/bans/{room}/shown` | Members | My app showed me that I'm banned from this room: it isn't in the next snapshots. Not being banned, or no such room, is fine (204) |
 | `PUT /api/me/comments` | Members | Turns my profile's comments off (hidden, kept) or on |
 | `DELETE /api/comments/{code}` | Its author, the profile's owner or an admin | Deletes a comment and its replies; 403 for anyone else |
 | `POST /api/room/enter` | Members | Asks for a seat, or my place in the queue; then they come as events |
