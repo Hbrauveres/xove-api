@@ -3,9 +3,12 @@ package dev.hbrauveres.xove.events;
 import dev.hbrauveres.xove.room.RoomSeats;
 import dev.hbrauveres.xove.stream.OutsideView;
 import dev.hbrauveres.xove.stream.Streams;
+import dev.hbrauveres.xove.stream.WasLive;
 import dev.hbrauveres.xove.stream.Watching;
 import dev.hbrauveres.xove.stream.WhoIsIn;
 import dev.hbrauveres.xove.user.PeopleDirectory;
+import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -17,7 +20,7 @@ import org.springframework.scheduling.TaskScheduler;
  * {@link RoomEvents} for one of the rooms people create (workspace spec 0448). The same comparison, told
  * only to those inside; and to all the room's members, who is in and what each one shares, and that how it looks from outside is another ({@link OutsideView}). Someone without a seat has no
  * stream, and is said to {@code seatLost} to be taken out of the video; someone whose last stream ended,
- * to {@code stoppedSharing}.
+ * to {@code stoppedSharing}, and with when they had gone live to {@code wasLive}, however it ended.
  *
  * <p>Where someone stands comes with when they last moved ({@code moves}). Both are read with {@code lock}
  * held, the one going in and out holds: an app must never take an older place for a newer one.
@@ -33,7 +36,10 @@ public class OneRoomEvents extends RoomEvents {
     private final Supplier<Map<String, LastMove>> moves;
     private final Consumer<String> seatLost;
     private final Consumer<String> stoppedSharing;
+    private final WasLive wasLive;
     private final PeopleDirectory people;
+    /** Who is live, since the first of what they have on started. */
+    private final Map<String, Instant> live = new HashMap<>();
     /** How it looked from outside when its members were last told, and how many times it has changed. */
     private OutsideView outside;
     private long version;
@@ -41,7 +47,7 @@ public class OneRoomEvents extends RoomEvents {
     public OneRoomEvents(String room, RoomSeats seats, Streams streams, Watching watching, PeopleDirectory people,
                          EventPublisher publisher, TaskScheduler scheduler, Object lock,
                          Supplier<Map<String, LastMove>> moves, Consumer<String> seatLost,
-                         Consumer<String> stoppedSharing) {
+                         Consumer<String> stoppedSharing, WasLive wasLive) {
         super(seats, streams, watching, people, publisher, scheduler);
         this.room = room;
         this.seats = seats;
@@ -52,6 +58,7 @@ public class OneRoomEvents extends RoomEvents {
         this.moves = moves;
         this.seatLost = seatLost;
         this.stoppedSharing = stoppedSharing;
+        this.wasLive = wasLive;
         this.people = people;
         this.outside = look();
     }
@@ -74,6 +81,7 @@ public class OneRoomEvents extends RoomEvents {
         Set<String> sharing = sharers(now);
         sharers(before).stream().filter(person -> !sharing.contains(person) && now.here().containsKey(person))
                 .forEach(stoppedSharing);
+        whoWasLive(now);
         before.changesTo(now).forEach(event -> publisher.publishNow(new XoveEvent.InRoom(room, event)));
         OutsideView seen = look();
         if (!seen.equals(outside)) {
@@ -81,6 +89,18 @@ public class OneRoomEvents extends RoomEvents {
             version++;
             publisher.publishNow(XoveEvent.RoomNow.of(room, WhoIsIn.of(seen), version));
         }
+    }
+
+    private void whoWasLive(RoomState now) {
+        now.streams().values().forEach(stream -> live.merge(stream.code(), stream.since(),
+                (one, other) -> one.isBefore(other) ? one : other));
+        Set<String> sharing = sharers(now);
+        Map.copyOf(live).forEach((person, since) -> {
+            if (!sharing.contains(person)) {
+                live.remove(person);
+                wasLive.in(room, person, since);
+            }
+        });
     }
 
     private static Set<String> sharers(RoomState state) {

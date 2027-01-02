@@ -61,6 +61,7 @@ The audience says who hears it: **members**, **members not admins**, the **seate
 | `room.asked` | the room's owner and each moderator (app) | `code`, `name`, `asker` (`code`, `name`, `picture`) | Someone asks to join a room I look after |
 | `room.answered` | who asked (app) | `code`, `name`, `in` | The answer: whether I'm in that room now. Also a no when the room is deleted |
 | `room.now` | the room's members (app) | `code`, `people`, `live`, `version`, `here`, `streams` | How many people are in this room of mine and who, whether someone is live and with what, and that how it looks from outside changed |
+| `earlier.changed` | the room's members (app) | `code` | Someone stopped being live in this room: what `GET /api/earlier` answers is another. It doesn't say what, since each member sees it only from when they came in |
 | `members.changed` | each person in the room (app) | `code` | Who is in it, or a role, changed: read its members again. Always after `room.updated` |
 | `member.removed` | admins | `code` | A member was removed |
 
