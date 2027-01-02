@@ -24,6 +24,7 @@ import dev.hbrauveres.xove.stream.StoppedBy;
 import dev.hbrauveres.xove.stream.StreamKind;
 import dev.hbrauveres.xove.stream.Streams;
 import dev.hbrauveres.xove.stream.WasLive;
+import dev.hbrauveres.xove.stream.WhatGoesOn;
 import dev.hbrauveres.xove.stream.Watching;
 import dev.hbrauveres.xove.stream.WhoIsIn;
 import dev.hbrauveres.xove.user.PeopleDirectory;
@@ -82,6 +83,7 @@ public class LiveRooms implements RoomPresence {
     /** Which requests are too old to be done. */
     private final Moves moves;
     private volatile WasLive wasLive = (room, person, since) -> { };
+    private volatile WhatGoesOn goesOn = (room, now) -> { };
     private volatile Consumer<String> emptied = room -> { };
 
     public LiveRooms(XoveProperties properties, Clock clock, PeopleDirectory people, EventPublisher publisher,
@@ -104,6 +106,12 @@ public class LiveRooms implements RoomPresence {
     @Autowired
     void tellWhoWasLive(WasLive to) {
         wasLive = to;
+    }
+
+    /** Who counts what people do; until it's given, nobody does. */
+    @Autowired
+    void tellWhatGoesOn(WhatGoesOn to) {
+        goesOn = to;
     }
 
     /** Told of each room the moment nobody has a seat in it, as {@link RoomSeats} says. */
@@ -514,7 +522,8 @@ public class LiveRooms implements RoomPresence {
         Watching watching = new Watching();
         OneRoomEvents events = new OneRoomEvents(room, seats, streams, watching, people, publisher, scheduler,
                 this, moves::all, person -> video.takeOut(room, person, () -> isInside(room, person)),
-                person -> permit(room, person), (code, person, since) -> wasLive.in(code, person, since));
+                person -> permit(room, person), (code, person, since) -> wasLive.in(code, person, since),
+                (code, now) -> goesOn.in(code, now));
         return new InsideRoom(seats, streams, watching, events::changed);
     }
 }

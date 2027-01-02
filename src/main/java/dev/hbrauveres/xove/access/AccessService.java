@@ -1,6 +1,7 @@
 package dev.hbrauveres.xove.access;
 
 import dev.hbrauveres.xove.config.XoveProperties;
+import dev.hbrauveres.xove.counting.Counts;
 import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.events.XoveEvent;
 import dev.hbrauveres.xove.rooms.RoomInvites;
@@ -30,10 +31,12 @@ public class AccessService {
     private final EventPublisher events;
     private final RoomService rooms;
     private final RoomInvites invites;
+    private final Counts counts;
 
     public AccessService(AccessRequestRepository requests, UserRepository users, XoveProperties properties,
                          FindByIndexNameSessionRepository<? extends Session> sessions, EventPublisher events,
-                         RoomService rooms, RoomInvites invites) {
+                         RoomService rooms, RoomInvites invites, Counts counts) {
+        this.counts = counts;
         this.invites = invites;
         this.rooms = rooms;
         this.events = events;
@@ -97,7 +100,7 @@ public class AccessService {
                 .toList();
     }
 
-    /** Takes access away and signs the person out everywhere. */
+    /** Takes access away, signs the person out everywhere, and forgets what was counted of them. */
     @Transactional
     public void removeMember(String code, User admin) {
         requireAdmin(admin);
@@ -111,6 +114,7 @@ public class AccessService {
         // Written now: a room they're making at this moment is made before this, and found below, or refused.
         users.saveAndFlush(member);
         rooms.leaveAll(member);
+        counts.forget(member.getId());
         events.publish(new XoveEvent.AccessUpdated(member.getCode(), UserStatus.NONE));
         events.publish(new XoveEvent.MemberRemoved(member.getCode()));
 

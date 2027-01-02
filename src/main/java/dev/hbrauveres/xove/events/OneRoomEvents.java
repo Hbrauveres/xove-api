@@ -2,13 +2,17 @@ package dev.hbrauveres.xove.events;
 
 import dev.hbrauveres.xove.room.RoomSeats;
 import dev.hbrauveres.xove.stream.OutsideView;
+import dev.hbrauveres.xove.stream.RoomMoment;
+import dev.hbrauveres.xove.stream.StreamKind;
 import dev.hbrauveres.xove.stream.Streams;
 import dev.hbrauveres.xove.stream.WasLive;
 import dev.hbrauveres.xove.stream.Watching;
+import dev.hbrauveres.xove.stream.WhatGoesOn;
 import dev.hbrauveres.xove.stream.WhoIsIn;
 import dev.hbrauveres.xove.user.PeopleDirectory;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -21,6 +25,7 @@ import org.springframework.scheduling.TaskScheduler;
  * only to those inside; and to all the room's members, who is in and what each one shares, and that how it looks from outside is another ({@link OutsideView}). Someone without a seat has no
  * stream, and is said to {@code seatLost} to be taken out of the video; someone whose last stream ended,
  * to {@code stoppedSharing}, and with when they had gone live to {@code wasLive}, however it ended.
+ * {@code goesOn} hears what goes on in it each time, told or not.
  *
  * <p>Where someone stands comes with when they last moved ({@code moves}). Both are read with {@code lock}
  * held, the one going in and out holds: an app must never take an older place for a newer one.
@@ -37,6 +42,7 @@ public class OneRoomEvents extends RoomEvents {
     private final Consumer<String> seatLost;
     private final Consumer<String> stoppedSharing;
     private final WasLive wasLive;
+    private final WhatGoesOn goesOn;
     private final PeopleDirectory people;
     /** Who is live, since the first of what they have on started. */
     private final Map<String, Instant> live = new HashMap<>();
@@ -47,7 +53,7 @@ public class OneRoomEvents extends RoomEvents {
     public OneRoomEvents(String room, RoomSeats seats, Streams streams, Watching watching, PeopleDirectory people,
                          EventPublisher publisher, TaskScheduler scheduler, Object lock,
                          Supplier<Map<String, LastMove>> moves, Consumer<String> seatLost,
-                         Consumer<String> stoppedSharing, WasLive wasLive) {
+                         Consumer<String> stoppedSharing, WasLive wasLive, WhatGoesOn goesOn) {
         super(seats, streams, watching, people, publisher, scheduler);
         this.room = room;
         this.seats = seats;
@@ -59,6 +65,7 @@ public class OneRoomEvents extends RoomEvents {
         this.seatLost = seatLost;
         this.stoppedSharing = stoppedSharing;
         this.wasLive = wasLive;
+        this.goesOn = goesOn;
         this.people = people;
         this.outside = look();
     }
@@ -82,6 +89,7 @@ public class OneRoomEvents extends RoomEvents {
         sharers(before).stream().filter(person -> !sharing.contains(person) && now.here().containsKey(person))
                 .forEach(stoppedSharing);
         whoWasLive(now);
+        goesOn.in(room, moment(now));
         before.changesTo(now).forEach(event -> {
             if (event instanceof XoveEvent.StreamEnded ended) {
                 // First, so that its person's apps know why before they hear it with everyone.
@@ -108,6 +116,18 @@ public class OneRoomEvents extends RoomEvents {
                 wasLive.in(room, person, since);
             }
         });
+    }
+
+    /** Not the one that's told: nobody hears from it who is connected. */
+    private RoomMoment moment(RoomState now) {
+        Map<String, Set<StreamKind>> live = now.streams().values().stream().collect(Collectors.groupingBy(
+                XoveEvent.StreamUpdated::code, Collectors.mapping(s -> StreamKind.of(s.kind()).orElseThrow(), Collectors.toSet())));
+        Map<String, String> watching = now.watching().values().stream()
+                .filter(watch -> watch.sharerCode() != null)
+                .collect(Collectors.toMap(XoveEvent.WatchUpdated::code, XoveEvent.WatchUpdated::sharerCode));
+        Set<String> present = new HashSet<>(seats.present());
+        present.retainAll(now.here().keySet());
+        return new RoomMoment(Set.copyOf(now.here().keySet()), Set.copyOf(present), live, watching);
     }
 
     private static Set<String> sharers(RoomState state) {
