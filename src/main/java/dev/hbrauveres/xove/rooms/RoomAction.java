@@ -28,4 +28,9 @@ enum RoomAction {
     boolean allowedTo(Role role) {
         return roles.contains(role);
     }
+
+    /** Who acts on whom: the owner on anyone, a moderator on members. Never on oneself, which no role says. */
+    static boolean mayActOn(Role mine, Role theirs) {
+        return mine == Role.OWNER || (mine == Role.MODERATOR && theirs == Role.MEMBER);
+    }
 }

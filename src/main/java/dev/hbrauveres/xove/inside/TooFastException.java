@@ -3,14 +3,18 @@ package dev.hbrauveres.xove.inside;
 import java.time.Duration;
 import java.time.Instant;
 
-/** Too many messages in a few seconds. This one wasn't sent. */
+/** Too many messages, reactions or such in a few seconds. This one didn't count. */
 public class TooFastException extends RuntimeException {
 
     private final Instant retryAt;
     private final Duration wait;
 
     TooFastException(Instant retryAt, Duration wait) {
-        super("Too many messages. Try again in a moment.");
+        this("messages", retryAt, wait);
+    }
+
+    TooFastException(String what, Instant retryAt, Duration wait) {
+        super("Too many " + what + ". Try again in a moment.");
         this.retryAt = retryAt;
         this.wait = wait;
     }

@@ -247,11 +247,41 @@ public sealed interface XoveEvent {
      *
      * @param message the message's own code
      * @param mark    the sender's app's word for it, told only to the sender
+     * @param answers the message it answers, or null
      */
     @Name("message.sent")
     record MessageSent(@JsonIgnore String person, String room, String message, String code, String name,
                        String picture, String text, Instant at,
-                       @JsonInclude(JsonInclude.Include.NON_NULL) String mark) implements XoveEvent {
+                       @JsonInclude(JsonInclude.Include.NON_NULL) String mark,
+                       @JsonInclude(JsonInclude.Include.NON_NULL) Answered answers) implements XoveEvent {
+        /** A message that's answered: its code, who wrote it, and how it starts. */
+        public record Answered(String message, String code, String name, String text) {
+        }
+        public Audience audience() { return Audience.person(person).on(Program.APP); }
+    }
+
+    /** All the reactions of a message now, each kind in the order it first came. Told as {@link MessageSent}. */
+    @Name("message.reacted")
+    record MessageReacted(@JsonIgnore String person, String room, String message, List<Reaction> reactions)
+            implements XoveEvent {
+        /** One emoji, and who reacted with it, in the order they came. */
+        public record Reaction(String emoji, List<Who> people) {
+        }
+        public record Who(String code, String name) {
+        }
+        public Audience audience() { return Audience.person(person).on(Program.APP); }
+    }
+
+    /** A message was deleted. Told as {@link MessageSent}. */
+    @Name("message.deleted")
+    record MessageDeleted(@JsonIgnore String person, String room, String message) implements XoveEvent {
+        public Audience audience() { return Audience.person(person).on(Program.APP); }
+    }
+
+    /** {@code code} is writing in a room, or stopped. Told as {@link MessageSent}, but never to them. */
+    @Name("person.typing")
+    record PersonTyping(@JsonIgnore String person, String room, String code, String name, boolean on)
+            implements XoveEvent {
         public Audience audience() { return Audience.person(person).on(Program.APP); }
     }
 

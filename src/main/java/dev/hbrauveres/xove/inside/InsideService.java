@@ -67,6 +67,11 @@ class InsideService {
         return room;
     }
 
+    /** Whether my role lets me act on someone of this room. */
+    boolean mayActOn(User me, String room, String person) {
+        return rooms.mayActOn(me, room, person);
+    }
+
     /** What goes on in a room I'm a member of and that I went into. */
     InsideRoom insideOf(User me, String code) {
         return live.find(rooms.mustBeIn(me, code)).orElseThrow(InsideService::noSeat);
@@ -85,7 +90,7 @@ class InsideService {
         live.startedSharing(rooms.mustBeIn(me, code), me.getCode());
     }
 
-    private static ResponseStatusException noSeat() {
+    static ResponseStatusException noSeat() {
         return new ResponseStatusException(HttpStatus.CONFLICT, "Enter the room first.");
     }
 }

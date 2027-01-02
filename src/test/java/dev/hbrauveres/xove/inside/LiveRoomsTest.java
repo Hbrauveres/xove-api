@@ -383,6 +383,22 @@ class LiveRoomsTest {
         verify(video, never()).permit(any(), any(), any());
     }
 
+    @Test
+    void itSaysWhichRoomEmptied() {
+        List<String> emptied = new CopyOnWriteArrayList<>();
+        rooms.whenEmpty(emptied::add);
+        go(ANA, SOFA);
+        go(BIA, SOFA);
+        go(CAU, GAMES);
+
+        go(ANA, GAMES);
+        assertThat(emptied).isEmpty();
+        rooms.exit(SOFA, BIA);
+        assertThat(emptied).containsExactly(SOFA);
+        rooms.close(GAMES);
+        assertThat(emptied).as("deleted").containsExactly(SOFA, GAMES);
+    }
+
     private List<String> speakers(String room) {
         return List.of(ANA, BIA, CAU).stream().filter(person -> rooms.maySpeak(room, person)).toList();
     }

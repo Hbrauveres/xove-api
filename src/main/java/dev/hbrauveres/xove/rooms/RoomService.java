@@ -85,6 +85,13 @@ public class RoomService {
         return inside(me, code, RoomAction.SEE).room.getCode();
     }
 
+    /** Whether my role in the room lets me act on this person. Who is no longer in it counts as a Member. */
+    @Transactional(readOnly = true)
+    public boolean mayActOn(User me, String code, String person) {
+        Role theirs = members.roomOf(person, code).map(RoomMemberRepository.Mine::role).orElse(Role.MEMBER);
+        return RoomAction.mayActOn(inside(me, code, RoomAction.SEE).me.getRole(), theirs);
+    }
+
     /**
      * Does this while they're a member of the room for sure: anyone taking them out, or deleting it, waits.
      * Its room is given by its code.

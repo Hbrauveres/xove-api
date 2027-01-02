@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.hbrauveres.xove.MutableClock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -405,5 +407,40 @@ class RoomSeatsTest {
 
         assertThat(seats.standings()).containsOnlyKeys(ANA, BRUNO, CAIO);
         assertThat(seats.standings().get(CAIO)).isEqualTo(SeatStatus.waiting(1));
+    }
+
+    // ---- emptied, and what needs a seat (spec 0102) ----
+
+    @Test
+    void itSaysWhenTheLastSeatIsGivenUpHoweverItWas() {
+        List<String> emptied = new ArrayList<>();
+        seats = new RoomSeats(2, clock, () -> emptied.add("empty"));
+        fillTheRoom();
+        seats.enter(CAIO);
+
+        seats.leave(ANA);
+        seats.leave(CAIO);
+        assertThat(emptied).as("Bruno is still there").isEmpty();
+        seats.leave(BRUNO);
+        assertThat(emptied).hasSize(1);
+        seats.leave(BRUNO);
+        assertThat(emptied).as("it was empty already").hasSize(1);
+
+        seats.enter(ANA);
+        seats.disconnected(ANA);
+        wait(30);
+        seats.occupancy();
+        assertThat(emptied).as("nobody came back in time").hasSize(2);
+    }
+
+    @Test
+    void onlySomeoneWithASeatDoesWhatNeedsOne() {
+        fillTheRoom();
+        seats.enter(CAIO);
+
+        assertThat(seats.whileSeated(ANA, () -> "done")).contains("done");
+        assertThat(seats.<String>whileSeated(CAIO, () -> {
+            throw new AssertionError("only waiting");
+        })).isEmpty();
     }
 }

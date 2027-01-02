@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Component;
@@ -67,6 +68,7 @@ public class LiveRooms implements RoomPresence {
     private final Set<String> here = new HashSet<>();
     /** Which requests are too old to be done. */
     private final Moves moves;
+    private volatile Consumer<String> emptied = room -> { };
 
     public LiveRooms(XoveProperties properties, Clock clock, PeopleDirectory people, EventPublisher publisher,
                      @Qualifier("eventsScheduler") TaskScheduler scheduler, VideoRooms video, RoomViews views,
@@ -80,6 +82,11 @@ public class LiveRooms implements RoomPresence {
         this.views = views;
         this.voices = voices;
         this.moves = new Moves(clock);
+    }
+
+    /** Told of each room the moment nobody has a seat in it, as {@link RoomSeats} says. */
+    void whenEmpty(Consumer<String> emptied) {
+        this.emptied = emptied;
     }
 
     /**
@@ -344,7 +351,7 @@ public class LiveRooms implements RoomPresence {
     }
 
     private InsideRoom empty(String room) {
-        RoomSeats seats = new RoomSeats(settings.seats(), clock);
+        RoomSeats seats = new RoomSeats(settings.seats(), clock, () -> emptied.accept(room));
         Streams streams = Streams.of(settings, clock);
         Watching watching = new Watching();
         OneRoomEvents events = new OneRoomEvents(room, seats, streams, watching, people, publisher, scheduler,
