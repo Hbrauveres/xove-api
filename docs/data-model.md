@@ -18,6 +18,10 @@ erDiagram
   users ||--o{ room_members : "in rooms"
   rooms ||--|{ room_members : "who is in it"
   room_members ||--o{ room_lives : "was live in it"
+  room_members ||--o| person_room_days : "on how many days"
+  users ||--o{ person_counts : "what they did, in all"
+  users ||--o{ person_runs : "live or watching, in a row"
+  users ||--o{ person_achievements : "earned"
   rooms ||--o| room_pictures : "its picture"
   rooms ||--o{ room_invites : "ways in"
   rooms ||--o{ room_asks : "who asks to join"
@@ -131,6 +135,30 @@ erDiagram
     timestamptz started_at PK
     timestamptz ended_at
   }
+  person_counts {
+    uuid user_id PK, FK
+    varchar what PK "STREAMED, WATCHED, STREAMS, MESSAGES…"
+    bigint amount "a total, or the most so far; time in milliseconds"
+    date last_day "of what counts once a day"
+  }
+  person_runs {
+    uuid user_id PK, FK
+    varchar what PK "LIVE, WATCHING"
+    bigint millis "without its gaps"
+    timestamptz seen_at
+    boolean watched "someone watched during it"
+  }
+  person_room_days {
+    uuid room_id PK, FK
+    uuid user_id PK, FK
+    int days
+    date last_day
+  }
+  person_achievements {
+    uuid user_id PK, FK
+    varchar what PK
+    timestamptz earned_at
+  }
   room_invites {
     uuid id PK
     varchar code UK "8 characters"
@@ -201,6 +229,10 @@ erDiagram
 | `room_members` | Who is in each room, with their role, since when, and whether it's a favorite of theirs. The owner is a row like any other | `V10` |
 | `room_pictures` | Each room's picture, as the API re-encoded it; the photo it was cut from isn't kept | `V10` |
 | `room_lives` | When each person was live in each room, for 14 days and at most the last 200 of a room. Who joined isn't here: it's `room_members.since` | `V15` |
+| `person_counts` | What each person did in the rooms people create, one row for each thing counted (`Count`): only totals, or the most there has been. Nothing gives it out yet | `V16` |
+| `person_runs` | How long each person's time live, and watching, is so far, or was the last time: it goes on after a gap of up to 5 minutes, so also after a restart of the API | `V16` |
+| `person_room_days` | On how many days each person was in each room, by the day where they were. Never given out | `V16` |
+| `person_achievements` | What each person earned (`Achievement`), and when. It stays, whatever the counts do | `V16` |
 | `room_invites` | Ways into a room, each for one person. What became of one is read from its dates and people, never kept apart | `V11` |
 | `room_asks` | Who asked to join a room by its fixed link. Let in, theirs is deleted; turned away, it stays, and asking again a day later writes over it | `V11` |
 | `room_bans` | Who can't come back into a room. Unbanning deletes the row | `V14` |
@@ -230,6 +262,7 @@ The code checks these too, but the database is the last word, even with two requ
 | **Never two owners in a room** | A partial unique index: `one_owner_per_room on room_members (room_id) where role = 'OWNER'`. That there's always one is the code's part: every change to who is in a room locks its row first (`RoomRepository.hold`) |
 | A room's members and picture go with it | `room_members.room_id` and `room_pictures.room_id`, `on delete cascade` |
 | **When someone was live goes with them as they leave the room**, or with the room | `room_lives (room_id, user_id)` references `room_members`, `on delete cascade` |
+| What someone did goes with them, and the days in a room as they leave it | `person_counts`, `person_runs` and `person_achievements`: `user_id`, `on delete cascade`; `person_room_days (room_id, user_id)` references `room_members`, `on delete cascade`. Taken out of Xovê, the code deletes all four |
 | A room's and a person's bans and time-outs go with them; those they made stay, with nobody's name | `room_bans` and `room_time_outs`: `room_id` and `user_id` `on delete cascade`, `made_by` `on delete set null` |
 | A user's requests go with them | `access_requests.user_id … on delete cascade` |
 | **One code per person, and only letters of the alphabet** | `users.code` is `unique`, with a `check` on `^[0-9A-HJKMNP-TV-Z]{8}$` |

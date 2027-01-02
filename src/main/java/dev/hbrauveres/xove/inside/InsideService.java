@@ -1,5 +1,6 @@
 package dev.hbrauveres.xove.inside;
 
+import dev.hbrauveres.xove.counting.Counting;
 import dev.hbrauveres.xove.livekit.LiveKitAccess;
 import dev.hbrauveres.xove.livekit.VideoRooms;
 import dev.hbrauveres.xove.rooms.RoomService;
@@ -8,6 +9,7 @@ import dev.hbrauveres.xove.stream.InsideRoom;
 import dev.hbrauveres.xove.stream.OutsideView;
 import dev.hbrauveres.xove.user.PeopleDirectory;
 import dev.hbrauveres.xove.user.User;
+import java.time.ZoneOffset;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -21,17 +23,20 @@ class InsideService {
     private final PeopleDirectory people;
     private final VideoRooms video;
     private final Sanctions sanctions;
+    private final Counting counting;
 
     InsideService(RoomService rooms, LiveRooms live, PeopleDirectory people, VideoRooms video,
-                  Sanctions sanctions) {
+                  Sanctions sanctions, Counting counting) {
         this.sanctions = sanctions;
+        this.counting = counting;
         this.rooms = rooms;
         this.live = live;
         this.people = people;
         this.video = video;
     }
 
-    LiveRooms.Entered enter(User me, String code, String participantSid, Move move) {
+    /** @param offset what time it is where they are, or null when their app doesn't say */
+    LiveRooms.Entered enter(User me, String code, String participantSid, ZoneOffset offset, Move move) {
         // How the others learn this person's name and picture.
         people.remember(me.getCode(), me.getName(), me.getPictureVersion());
         // With the room held: someone being taken out of it right now is refused, or put out after this.
@@ -42,6 +47,7 @@ class InsideService {
             live.refused(me.getCode(), move);
             throw notTheirs;
         }
+        counting.isAt(me.getCode(), offset);
         entered.tell();
         return entered;
     }

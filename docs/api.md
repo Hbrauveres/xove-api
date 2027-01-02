@@ -194,7 +194,7 @@ A map of the description; the shapes and errors are in [`openapi.json`](openapi.
 | `GET /api/doors/{room}/picture` | Members | The room's picture, the same way; for someone banned from the room, always |
 | `POST /api/doors/{room}/ask` | Members | Asks to join, with an optional `message` |
 | `GET /api/rooms/{room}/outside` | In the room | How it looks without going into it: `total`, `taken`, `waiting`, its `people` and its `streams`, each stream with its `cover` only. Takes no seat, and nobody is told |
-| `POST /api/rooms/{room}/enter` | In the room | Goes into it: a seat, or a place in its queue; then they come as events. Leaves any other room, streams included. 412 when it's [older than my last choice](#requests-that-arrive-late) |
+| `POST /api/rooms/{room}/enter` | In the room | Goes into it: a seat, or a place in its queue; then they come as events. Leaves any other room, streams included. `utcOffset`, optional: how many minutes ahead of UTC the computer's clock is, from -720 to 840 (400 otherwise); kept in memory only, to know which day or night it is where I am. 412 when it's [older than my last choice](#requests-that-arrive-late) |
 | `POST /api/rooms/{room}/accept` | In the room | Takes the seat offered. 412 as above |
 | `POST /api/rooms/{room}/exit` | In the room | Goes out of it: my seat, place or offer, and my streams there (204). I'm still a member. 412 when I went in after it |
 | `POST /api/rooms/{room}/video` | With a seat in it | A pass to its video, to connect within 2 minutes; with a microphone only if I may speak now, and to send nothing while I'm timed out |
