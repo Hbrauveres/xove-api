@@ -246,7 +246,7 @@ erDiagram
 | `room_asks` | Who asked to join a room by its fixed link. Let in, theirs is deleted; turned away, it stays, and asking again a day later writes over it | `V11` |
 | `room_bans` | Who can't come back into a room. Unbanning deletes the row | `V14` |
 | `room_time_outs` | Who can't write, speak or share in a room, and until when. It follows the person and not their membership, so leaving and coming back doesn't end it. The row goes when it ends | `V14` |
-| `room_restrictions` | What an admin of Xovê keeps a whole room from, one thing at a time, and until when. It's over at its end by the clock, and then the row goes | `V16` |
+| `room_restrictions` | What an admin of Xovê keeps a whole room from, one thing at a time, and until when. It's over at its end by the clock, and then the row goes | `V17` |
 | `spring_session`, `spring_session_attributes` | Server-side sessions, in [Spring Session JDBC](https://docs.spring.io/spring-session/reference/)'s official schema | `V2` |
 | `app_sign_ins` | The one-time codes that hand a sign-in from the browser to the desktop app ([Security](security.md#signing-in-to-the-desktop-app)). A row goes with its first use; the ones that ran out go when the next is made | `V8` |
 
