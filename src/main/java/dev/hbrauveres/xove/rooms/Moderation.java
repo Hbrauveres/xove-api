@@ -156,18 +156,21 @@ public class Moderation {
     void timeOut(User me, String code, String person, Instant until, String reason) {
         RoomService.Acted on = rooms.actingOn(me, code, person, RoomAction.TIME_OUT);
         Instant now = clock.instant();
-        if (until == null || until.isBefore(now.plus(SHORTEST).minus(LEEWAY))
-                || until.isAfter(now.plus(LONGEST).plus(LEEWAY))) {
+        if (until == null || !mayLastUntil(until, now)) {
             throw new NameRules.RuleBroken("A time-out lasts from 1 minute to 1 year.");
         }
         timeOuts.saveAndFlush(new RoomTimeOut(on.room().getId(), on.member().getUserId(), me.getId(), now, until,
                 NameRules.reason(reason)));
         RoomService.onceSaved(() -> {
-            live.timedOut(on.room().getCode(), on.person());
+            live.maySendLess(on.room().getCode(), on.person());
             ends.at(on.room().getCode(), on.person(), until);
         });
         events.publish(new XoveEvent.TimeOutChanged(on.room().getCode(), on.person()));
         rooms.tellBansChanged(on.room());
+    }
+
+    static boolean mayLastUntil(Instant until, Instant now) {
+        return !until.isBefore(now.plus(SHORTEST).minus(LEEWAY)) && !until.isAfter(now.plus(LONGEST).plus(LEEWAY));
     }
 
     /** Before its time. With none there, nothing happens. */

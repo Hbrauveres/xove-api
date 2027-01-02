@@ -339,6 +339,23 @@ class ModerationTest {
         use(bia, calls.invite(ana, room, "HOUR")).andExpect(status().isOk()).andExpect(jsonPath("$.role").value("MEMBER"));
     }
 
+    /** Wanted so: whoever looks after the room may look again at what another one did. */
+    @Test
+    void aModeratorUndoesWhatTheOwnerOrAnotherModeratorDid() throws Exception {
+        User edu = people.in(room, "Edu", Role.MODERATOR, 5);
+        for (User by : new User[] {ana, edu}) {
+            timeOut(by, caio, NOW.plusSeconds(3600), WHY).andExpect(status().isNoContent());
+            ban(by, davi, WHY).andExpect(status().isNoContent());
+
+            on(bia, "DELETE /members/{person}/time-out", caio).andExpect(status().isNoContent());
+            on(bia, "DELETE /bans/{person}", davi).andExpect(status().isNoContent());
+
+            calls.get(ana, "/" + room + "/bans").andExpect(jsonPath("$.bans", hasSize(0)))
+                    .andExpect(jsonPath("$.timeOuts", hasSize(0)));
+            use(davi, calls.invite(ana, room, "HOUR")).andExpect(status().isOk());
+        }
+    }
+
     @Test
     void bansAreListedTheNewestFirstAndASecondBanKeepsTheFirstsReason() throws Exception {
         ban(bia, caio, WHY);

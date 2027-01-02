@@ -37,6 +37,7 @@ public class AccessRequestController {
     @ApiResponse(responseCode = "404", description = "No such invite")
     @ApiResponse(responseCode = "410", description = "The invite was used, ended or was revoked; the detail says which")
     @ApiResponse(responseCode = "429", description = "Too many invites that don't exist")
+    @ApiResponse(responseCode = "423", description = "The invite's room isn't taking new people, or is closed: restriction says until when")
     @PostMapping("/api/access-requests")
     @ResponseStatus(HttpStatus.CREATED)
     public void requestAccess(@AuthenticationPrincipal OidcUser google,

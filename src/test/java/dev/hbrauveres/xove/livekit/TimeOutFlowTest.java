@@ -200,6 +200,7 @@ class TimeOutFlowTest {
         context.publishEvent(new ApplicationReadyEvent(new SpringApplication(), new String[0], context, Duration.ZERO));
 
         await().atMost(SOON).until(() -> told().size() > before && told().getLast().equals(ALL));
+        bias.waitFor("time-out.updated {\"room\":\"" + sofa + "\",\"until\":null,\"reason\":null}");
         // In this hour nobody joined the video, so the seat wasn't kept.
         calls.post(bia, "/" + sofa + "/enter", null).andExpect(status().isOk());
         calls.post(bia, "/" + sofa + "/messages", "{\"text\":\"oi\"}").andExpect(status().isOk());

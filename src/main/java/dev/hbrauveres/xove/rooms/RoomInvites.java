@@ -1,5 +1,6 @@
 package dev.hbrauveres.xove.rooms;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import dev.hbrauveres.xove.user.Codes;
 import dev.hbrauveres.xove.user.ImageAddress;
 import dev.hbrauveres.xove.user.User;
@@ -61,8 +62,10 @@ public class RoomInvites {
      *
      * @param by   the name of who made it, or null
      * @param room the room's code, only when I'm in it already
+     * @param restriction what the whole room can't do for now, never with why; else it isn't there
      */
-    public record InvitedTo(String name, String picture, String by, Instant endsAt, String room) {
+    public record InvitedTo(String name, String picture, String by, Instant endsAt, String room,
+                            @JsonInclude(JsonInclude.Include.NON_NULL) Restriction restriction) {
     }
 
     private final RoomInviteRepository invites;
@@ -88,6 +91,7 @@ public class RoomInvites {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An invite lasts an HOUR, a DAY or a WEEK.");
         }
         Room room = rooms.held(me, code, RoomAction.INVITE);
+        rooms.mustTakePeople(room, true);
         Instant now = clock.instant();
         invites.forgetOver(room.getId(), now.minus(REMEMBERED));
         String drawn = codes.draw();
@@ -123,7 +127,8 @@ public class RoomInvites {
             mustBeUsable(it, me);
         }
         String picture = room.pictureAt(pictureOf(it.getCode()));
-        return new InvitedTo(room.getName(), picture, rooms.nameOf(it.getMadeBy()), it.getEndsAt(), mine);
+        return new InvitedTo(room.getName(), picture, rooms.nameOf(it.getMadeBy()), it.getEndsAt(), mine,
+                rooms.restrictionFromOutside(room));
     }
 
     private static String pictureOf(String invite) {
@@ -149,6 +154,7 @@ public class RoomInvites {
         }
         rooms.mustNotBeBanned(room, person, pictureOf(Codes.read(invite).orElseThrow()));
         RoomInvite it = usable(invite, person);
+        rooms.mustTakePeople(room, false);
         it.use(person.getId(), clock.instant());
         invites.flush();
         return rooms.comesIn(room, person);
@@ -157,10 +163,13 @@ public class RoomInvites {
     /** Someone asks for access and brings an invite: until that's decided it's theirs only. */
     @Transactional
     public void holdFor(User person, String invite) {
-        rooms.mustNotBeBanned(held(invite), person, pictureOf(Codes.read(invite).orElseThrow()));
+        Room room = held(invite);
+        rooms.mustNotBeBanned(room, person, pictureOf(Codes.read(invite).orElseThrow()));
         // One of an earlier request that was never let go, if there is.
         invites.letGoOf(person.getId());
-        usable(invite, person).holdFor(person.getId());
+        RoomInvite it = usable(invite, person);
+        rooms.mustTakePeople(room, false);
+        it.holdFor(person.getId());
         invites.flush();
     }
 
@@ -171,6 +180,10 @@ public class RoomInvites {
                 invites.findByHeldBy(person.getId()).ifPresent(it -> {
                     if (rooms.isBanned(room, person)) {
                         it.letGo();
+                        return;
+                    }
+                    if (!rooms.takesPeople(room)) {
+                        // It stays theirs, to use once the room takes people again.
                         return;
                     }
                     it.use(person.getId(), clock.instant());

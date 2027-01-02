@@ -82,6 +82,7 @@ public class InsideController {
     @ApiResponse(responseCode = "400", description = "X-Xove-Move isn\'t written as it should be, or utcOffset is out of range")
     @ApiResponse(responseCode = "404", description = "Not a room of mine")
     @ApiResponse(responseCode = "412", description = "With X-Xove-Move: I chose something newer. Nothing was done")
+    @ApiResponse(responseCode = "423", description = "The room is closed: restriction says until when, and why")
     @PostMapping("/enter")
     public SeatStatus enter(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
                             @RequestBody(required = false) EnterRoom request,
@@ -111,6 +112,7 @@ public class InsideController {
     @ApiResponse(responseCode = "404", description = "Not a room of mine")
     @ApiResponse(responseCode = "409", description = "No offer: it ran out")
     @ApiResponse(responseCode = "412", description = "With X-Xove-Move: I chose something newer. Nothing was done")
+    @ApiResponse(responseCode = "423", description = "The room is closed: restriction says until when, and why")
     @PostMapping("/accept")
     public SeatStatus accept(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
                              @Parameter(description = A_MOVE)
@@ -151,6 +153,7 @@ public class InsideController {
     @ApiResponse(responseCode = "404", description = "Not a room of mine")
     @ApiResponse(responseCode = "409", description = "No seat in it")
     @ApiResponse(responseCode = "503", description = "Video isn't set up on this server")
+    @ApiResponse(responseCode = "423", description = "The room is closed: restriction says until when, and why")
     @PostMapping("/video")
     public LiveKitAccess video(@AuthenticationPrincipal OidcUser google, @PathVariable String room) {
         return inside.videoOf(currentUser.member(google), room);
@@ -163,6 +166,7 @@ public class InsideController {
     @ApiResponse(responseCode = "403", description = "I'm timed out in it: until says when it ends, and reason why")
     @ApiResponse(responseCode = "404", description = "Not a room of mine")
     @ApiResponse(responseCode = "409", description = "Every stream place is taken (reason: full), a moderator stopped this very track (reason: stopped), or no seat")
+    @ApiResponse(responseCode = "423", description = "Nobody may share in the room, or it's closed: restriction says until when, and why")
     @PostMapping("/streams")
     public StreamsView start(@AuthenticationPrincipal OidcUser google, @PathVariable String room,
                              @RequestBody(required = false) StartRequest request) {
