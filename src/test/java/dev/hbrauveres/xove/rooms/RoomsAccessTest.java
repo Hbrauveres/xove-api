@@ -7,6 +7,7 @@ import dev.hbrauveres.xove.TestcontainersConfiguration;
 import dev.hbrauveres.xove.events.EventPublisher;
 import dev.hbrauveres.xove.inside.ChatController;
 import dev.hbrauveres.xove.inside.InsideController;
+import dev.hbrauveres.xove.inside.StillsController;
 import dev.hbrauveres.xove.profile.TestImages;
 import dev.hbrauveres.xove.user.User;
 import java.time.Instant;
@@ -38,6 +39,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 class RoomsAccessTest {
 
     private static final String PICTURE = "PUT /{room}/picture";
+    private static final String STILL = "PUT /{room}/streams/{kind}/still";
 
     /** An address, what's sent to it, and what the owner, a moderator and a member get. */
     record Address(String call, String body, int owner, int moderator, int member) {
@@ -77,6 +79,8 @@ class RoomsAccessTest {
                 new Address("POST /{room}/streams/{kind}/settings", "{\"quality\":\"720p\",\"mode\":\"smooth\"}", 409, 409, 409),
                 new Address("POST /{room}/streams/{kind}/stop", null, 409, 409, 409),
                 new Address("PUT /{room}/streams/{kind}/cover", "{\"cover\":\"" + "A".repeat(2304) + "\"}", 409, 409, 409),
+                new Address("GET /{room}/streams/{kind}/still", null, 404, 404, 404),
+                new Address(STILL, null, 409, 409, 409),
                 new Address("POST /{room}/messages", "{\"text\":\"oi\"}", 409, 409, 409),
                 new Address("PUT /{room}/messages/{message}/reactions", "{\"emoji\":\"👍\",\"on\":true}", 409, 409, 409),
                 new Address("DELETE /{room}/messages/{message}", null, 409, 409, 409),
@@ -159,7 +163,7 @@ class RoomsAccessTest {
     @Test
     void everyAddressIsHere() {
         TreeSet<String> inCode = addresses.getHandlerMethods().entrySet().stream()
-                .filter(e -> Set.of(RoomsController.class, InsideController.class, ChatController.class,
+                .filter(e -> Set.of(RoomsController.class, InsideController.class, StillsController.class, ChatController.class,
                         ModerationController.class).contains(e.getValue().getBeanType()))
                 .flatMap(e -> e.getKey().getPatternValues().stream()
                         .map(path -> e.getKey().getMethodsCondition().getMethods().iterator().next() + " "
@@ -189,6 +193,9 @@ class RoomsAccessTest {
     }
 
     private MockHttpServletResponse answer(Address address, Setting s, User me) throws Exception {
+        if (STILL.equals(address.call)) {
+            return calls.still(me, s.room, "screen", TestImages.jpeg(64, 36)).andReturn().getResponse();
+        }
         var answer = PICTURE.equals(address.call)
                 ? calls.picture(me, s.room, TestImages.png(64, 64, false), 0, 0, 64, 64)
                 : calls.send(me, address.call.split(" ")[0], filled(address.call.split(" ")[1], s), filled(address.body, s));

@@ -336,6 +336,16 @@ public sealed interface XoveEvent {
     }
 
     /**
+     * Someone looks at my live {@code kind} in this room from Home: my app sends a still of it now, and then one
+     * every 10 to 15 seconds, for {@code seconds} from when it hears this; 0: it stops. Only of what's live
+     * already. It doesn't say who looks, and the stills themselves are in no event.
+     */
+    @Name("still.wanted")
+    record StillWanted(@JsonIgnore String person, String room, String kind, long seconds) implements XoveEvent {
+        public Audience audience() { return Audience.person(person).on(Program.APP); }
+    }
+
+    /**
      * {@code code} wrote to everyone in a room. {@code person} had a seat there when it was passed on; each
      * gets their own, and it never goes through Kafka ({@link EventPublisher#passOn}).
      *
