@@ -26,6 +26,7 @@ A page opens it once and keeps it; when it drops, the browser opens it again and
 - **`room.gone` is also being out of it**, whatever I had there.
 - **The chat is heard from the moment I have a seat, and never again:** `message.sent` goes to the open apps of those with a seat in the room right then, the sender's too. It isn't in any snapshot, so what was said before I came in, or while my stream was down, is gone. `message.reacted` and `message.deleted` go the same way: an app ignores them for a message it doesn't have. So does `person.typing`, to everyone but who writes: it has no end of its own, so an app takes the person away when their message comes, when they leave, or a few seconds after the last one. An app that sent a `mark` with its message ([API](api.md#the-chat)) gets it back in the event, and so knows its own; nobody else gets the mark.
 - **Put out by someone:** `seat.updated` with `out` and `disconnected: true` comes first, then the snapshot. An app that goes back in by itself after losing its seat shouldn't after this one.
+- **Stopped by someone:** my own `stream.ended` comes with `byModerator: true` first, and then as everyone gets it. Nobody else is told that a moderator did it, and nobody is told who.
 - **Being here counts apart:** an open app keeps a seat in the rooms, an open page one in today's room. Together they're the 5 a person may have.
 
 ## Every event
@@ -36,7 +37,7 @@ The audience says who hears it: **members**, **members not admins**, the **seate
 | --- | --- | --- | --- |
 | `snapshot` | the stream's person | the web's: `me`, `seat`, `room`, `admin`; the app's: `me`, `admin`, `rooms`, `inside`, `moved`, `by`, `started` | Everything they may see now; first on every stream |
 | `stream.updated` | members (web) | `kind`, `code`, `name`, `picture`, `since`, `settings` | This stream is live, with these settings |
-| `stream.ended` | members (web) | `code`, `kind` | This stream ended |
+| `stream.ended` | members (web) | `code`, `kind`; on the app's, to its person, `byModerator` when a moderator stopped it | This stream ended |
 | `seats.updated` | members (web) | `total`, `taken`, `waiting` | How full the room is |
 | `watch.updated` | seated | `code`, `sharerCode`, `kind` | This person watches that stream |
 | `watch.cleared` | seated | `code` | This person watches nothing |
@@ -54,6 +55,9 @@ The audience says who hears it: **members**, **members not admins**, the **seate
 | `room.updated` | each person in the room (app) | `room` | A room I'm in, as `GET /api/rooms` answers: I made it, came into it, or its name, description, picture, asking, voice, my role or how many wait to be let in changed. Also my own favorite and my time-out (`timeOut`, while it lasts), told only to me |
 | `room.gone` | the person (app) | `code`; when I was banned also `banned` (`reason`, or null in it) | I'm no longer in this room: I left, was taken out or banned, or it was deleted |
 | `time-out.updated` | the person (app) | `room`, `until`, `reason` | I can't write, speak or share in this room until then, and why (or null). Ended early, both are null. Nothing comes when it runs out by itself: `until` said it |
+| `microphone.off` | the person (app) | `room` | A moderator turned off my microphone in this room. I may turn it on again |
+| `stream.muted` | the person (app) | `room`, `kind` (always `screen`) | A moderator turned off the sound of my stream in this room. I may turn it on again |
+| `bans.updated` | the room's owner and each moderator (app) | `room` | Someone was banned, unbanned or timed out in this room, or a time-out ended, also by itself: read `GET /api/rooms/{room}/bans` again |
 | `message.sent` | each person with a seat in the room right then (app) | `room`, `message`, `code`, `name`, `picture`, `text`, `at`; to the sender also `mark`, when their app sent one; for an answer, `answers` (`message`, `code`, `name`, `text`) | Someone (`code`) wrote this to everyone in the room. `message` is the message's own code; `answers` is the message it answers, with its first 200 characters in one line |
 | `message.reacted` | as `message.sent` (app) | `room`, `message`, `reactions` (each `emoji` with its `people`: `code`, `name`) | All the reactions this message has now, in the order each kind first came, and each one's people in the order they came. Empty when the last one went |
 | `message.deleted` | as `message.sent` (app) | `room`, `message` | This message was deleted: its words go, also where an answer repeats them |
@@ -80,6 +84,7 @@ a change (a request, LiveKit, a deadline, a stream closing)
 - **Events are classes.** Each is a record in `XoveEvent`, named with `@Name` and with its `audience()`.
 - **The room's events come from a comparison.** Whatever changes the room calls `RoomEvents.changed()`: it reads the room again, compares it with what it last published (`RoomState`), and publishes only the differences. A change nobody told it about still goes out at the next one.
 - **A room people created is told by its change, not its contents.** `RoomChanged` says which room and whom to tell, once per change however many people are in it. When it comes back from Kafka, `EventHub` reads the room for each of them (`Snapshots.room`) and sends `room.updated`, or `room.gone`. So two changes at the same moment can arrive in any order, and each app still ends with the room as it is. It never leaves the API itself (`@Internal`).
+- **A microphone or a sound turned off by a moderator is told once LiveKit did it**, and only when it was on.
 - **A time-out is told the same way**, by `TimeOutChanged`, and why someone was banned is read only as `room.gone` is made. So a reason never goes through Kafka, which would keep it for that hour.
 - **Each room people create has its own** `RoomEvents` (`OneRoomEvents`): the same comparison, sent as `InRoom`, which adds the room and names who may hear it.
 - **Deadlines run out on time.** A kept seat, an offer or a seat never used ends at its time: `RoomEvents` schedules the next one and publishes what changed then. Nothing runs on an interval.

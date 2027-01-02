@@ -15,6 +15,7 @@ import dev.hbrauveres.xove.MutableClock;
 import dev.hbrauveres.xove.config.XoveProperties;
 import dev.hbrauveres.xove.events.Audience;
 import dev.hbrauveres.xove.events.EventPublisher;
+import dev.hbrauveres.xove.events.Program;
 import dev.hbrauveres.xove.events.XoveEvent;
 import dev.hbrauveres.xove.livekit.MaySend;
 import dev.hbrauveres.xove.livekit.VideoRooms;
@@ -38,7 +39,9 @@ import dev.hbrauveres.xove.user.PeopleDirectory;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -461,6 +464,51 @@ class LiveRoomsTest {
         rooms.disconnected(SOFA, ANA);
 
         assertThatThrownBy(() -> rooms.enter(SOFA, ANA, null, move)).isInstanceOf(OutdatedMoveException.class);
+    }
+
+    /** Bia and Cau wait: neither is offered the seat of who goes out with them. */
+    @Test
+    void severalAreOutInOneStepAndWhoWasntThereIsntNamed() {
+        go(ANA, SOFA);
+        go("DAV1D004", SOFA);
+        go(BIA, SOFA);
+        go(CAU, SOFA);
+        told.clear();
+
+        assertThat(rooms.disconnected(SOFA, List.of(ANA, "DAV1D004", BIA, "N0B0DY05"))).containsExactly(ANA, "DAV1D004", BIA);
+
+        assertThat(seatsToldTo(BIA)).extracting(XoveEvent.SeatUpdated::status).containsExactly("out");
+        assertThat(seatsToldTo(ANA)).singleElement().extracting(XoveEvent.SeatUpdated::disconnected).isEqualTo(true);
+        assertThat(seatsToldTo(CAU)).extracting(XoveEvent.SeatUpdated::status).containsExactly("offered");
+    }
+
+    @Test
+    void aStreamStoppedByAModeratorEndsForEveryoneAndOnlyItsPersonHearsWhy() {
+        go(ANA, SOFA);
+        go(BIA, SOFA);
+        share(ANA, SOFA);
+        told.clear();
+
+        assertThat(rooms.stopStreams(SOFA, Map.of(ANA, Set.of(StreamKind.SCREEN, StreamKind.CAMERA), BIA, Set.of(StreamKind.SCREEN))))
+                .as("only what was live").containsExactly(screen(ANA));
+
+        List<XoveEvent> ended = told.stream().filter(event -> event.type().equals("stream.ended")).toList();
+        assertThat(ended).extracting(XoveEvent::audience).containsExactly(
+                Audience.person(ANA).on(Program.APP), Audience.inside(SOFA));
+        assertThat(ended).extracting(event -> ((XoveEvent.StreamEnded) ((XoveEvent.InRoom) event).event()).byModerator())
+                .containsExactly(true, null);
+        verify(video).cut(eq(SOFA), eq(ANA), eq(List.of(StreamKind.SCREEN)), any());
+        verify(video, never()).cut(eq(SOFA), eq(BIA), any(), any());
+        assertThat(rooms.isInside(SOFA, ANA)).isTrue();
+
+        told.clear();
+        var sofa = rooms.find(SOFA).orElseThrow();
+        sofa.streams().start(ANA, StreamKind.SCREEN, new SharingConnection("PA_1", "TR_2"), StreamSettings.defaultFor(StreamKind.SCREEN));
+        sofa.changed().run();
+        sofa.streams().stop(ANA, StreamKind.SCREEN);
+        sofa.changed().run();
+        assertThat(told.stream().filter(event -> event.type().equals("stream.ended")))
+                .as("another share, ended by herself").singleElement().extracting(XoveEvent::audience).isEqualTo(Audience.inside(SOFA));
     }
 
     @Test

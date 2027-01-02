@@ -1,14 +1,17 @@
 package dev.hbrauveres.xove.livekit;
 
+import dev.hbrauveres.xove.stream.StreamKind;
 import dev.hbrauveres.xove.user.Codes;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -22,11 +25,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The video of the rooms people create (workspace spec 0448, ADR-0165): one LiveKit room each. Tells
- * LiveKit to take someone out, what someone may send, or to close a room. The calls run on a thread of their own, with a few
+ * LiveKit to take someone out, what someone may send, to cut or mute what they send, or to close a room. The calls run on a thread of their own, with a few
  * tries, so a slow LiveKit never holds a request or the room's events.
  */
 @Component
@@ -96,7 +100,8 @@ public class VideoRooms {
 
     private void takeOut(String room, String person, BooleanSupplier back, Duration wait) {
         Map<String, Object> body = Map.of("room", nameOf(room), "identity", person);
-        call(new Call("RemoveParticipant", nameOf(room), () -> body, back, () -> { }), 0, wait);
+        call(new Call("RemoveParticipant", nameOf(room), did("RemoveParticipant", nameOf(room), () -> body), back,
+                () -> { }), 0, wait);
     }
 
     /**
@@ -130,17 +135,67 @@ public class VideoRooms {
                 permits.remove(key, settled);
                 return false;
             };
-            call(new Call("UpdateParticipant", nameOf(room), () -> Map.of("room", nameOf(room), "identity", person,
-                    "permission", LiveKitTokens.permission(may.get())), starting,
+            call(new Call("UpdateParticipant", nameOf(room), permitted(room, person, may), starting,
                     () -> settled.complete(null)), 0, wait);
             return settled;
         });
     }
 
+    private BooleanSupplier permitted(String room, String person, Supplier<MaySend> may) {
+        return did("UpdateParticipant", nameOf(room), () -> Map.of("room", nameOf(room), "identity", person,
+                "permission", LiveKitTokens.permission(may.get())));
+    }
+
+    /**
+     * Cuts what this person sends of these streams, and nothing else of theirs: LiveKit ends whatever someone may
+     * no longer send. Right after, they may again what they {@code may}, for when they choose to share anew.
+     */
+    public void cut(String room, String person, Collection<StreamKind> streams, Supplier<MaySend> may) {
+        call(new Call("UpdateParticipant", nameOf(room),
+                permitted(room, person, () -> may.get().withoutStreams(streams)), () -> false,
+                // Only now, so that it's after any that was waiting, which would leave them without it.
+                () -> permit(room, person, may)), 0, Duration.ZERO);
+    }
+
+    /** Turns off this person's microphone, which only they can turn on again. {@code muted}: told if it was on. */
+    public void muteMicrophone(String room, String person, Runnable muted) {
+        mute(room, person, MaySend.MICROPHONE, muted);
+    }
+
+    /** The same with the sound of the screen they share. */
+    public void muteScreen(String room, String person, Runnable muted) {
+        mute(room, person, MaySend.SCREEN_SOUND, muted);
+    }
+
+    private void mute(String room, String person, String source, Runnable muted) {
+        String video = nameOf(room);
+        call(new Call("MutePublishedTrack", video, () -> {
+            HttpResponse<String> who = ask("GetParticipant", video, Map.of("room", video, "identity", person));
+            if (who.statusCode() != 200) {
+                return settles(who);
+            }
+            boolean all = true;
+            boolean any = false;
+            for (JsonNode track : json.readTree(who.body()).path("tracks")) {
+                if (source.equalsIgnoreCase(track.path("source").asString("")) && !track.path("muted").asBoolean(false)) {
+                    // Always true: nobody is ever unmuted from here.
+                    HttpResponse<String> answer = ask("MutePublishedTrack", video, Map.of("room", video,
+                            "identity", person, "track_sid", track.path("sid").asString(""), "muted", true));
+                    any |= answer.statusCode() == 200;
+                    all &= settles(answer);
+                }
+            }
+            if (any) {
+                muted.run();
+            }
+            return all;
+        }, () -> false, () -> { }), 0, Duration.ZERO);
+    }
+
     /** Ends the room's video for everyone. */
     public void close(String room) {
-        call(new Call("DeleteRoom", nameOf(room), () -> Map.of("room", nameOf(room)), () -> false, () -> { }), 0,
-                Duration.ZERO);
+        call(new Call("DeleteRoom", nameOf(room), did("DeleteRoom", nameOf(room), () -> Map.of("room", nameOf(room))),
+                () -> false, () -> { }), 0, Duration.ZERO);
     }
 
     /** A room's name in LiveKit: the environment's, and the room's code. */
@@ -156,10 +211,10 @@ public class VideoRooms {
     }
 
     /**
-     * @param body    read at each try
+     * @param work    done at each try: whether it's done for good
      * @param settled told once it's done, or given up
      */
-    private record Call(String method, String video, Supplier<Map<String, Object>> body, BooleanSupplier notNeeded,
+    private record Call(String method, String video, BooleanSupplier work, BooleanSupplier notNeeded,
                         Runnable settled) {
     }
 
@@ -182,27 +237,43 @@ public class VideoRooms {
         calls.schedule(work, Instant.now().plus(wait));
     }
 
-    /** True once LiveKit did it, or says there was nothing to do: they, or the room, weren't there. */
     private boolean answered(Call call) {
-        String method = call.method();
-        String video = call.video();
+        try {
+            return call.work().getAsBoolean();
+        } catch (RuntimeException e) {
+            log.debug("LiveKit {} for {} failed", call.method(), call.video(), e);
+            // Interrupted, the API is stopping: nothing is tried again.
+            return Thread.currentThread().isInterrupted();
+        }
+    }
+
+    /** One request; its body is read at each try. */
+    private BooleanSupplier did(String method, String video, Supplier<Map<String, Object>> body) {
+        return () -> settles(ask(method, video, body.get()));
+    }
+
+    /** LiveKit did it, or says there was nothing to do: they, or the room, weren't there. */
+    private static boolean settles(HttpResponse<?> answer) {
+        return answer.statusCode() == 200 || answer.statusCode() == 404;
+    }
+
+    private HttpResponse<String> ask(String method, String video, Map<String, Object> body) {
         try {
             HttpRequest request = HttpRequest.newBuilder(
                             URI.create(properties.apiUrl() + "/twirp/livekit.RoomService/" + method))
                     .timeout(PATIENCE)
                     .header("Authorization", "Bearer " + tokens.forServer(video))
                     .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(call.body().get())))
+                    .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)))
                     .build();
-            int status = http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
-            log.debug("LiveKit {} for {}: {}", method, video, status);
-            return status == 200 || status == 404;
-        } catch (IOException | RuntimeException e) {
-            log.debug("LiveKit {} for {} failed", method, video, e);
-            return false;
+            HttpResponse<String> answer = http.send(request, HttpResponse.BodyHandlers.ofString());
+            log.debug("LiveKit {} for {}: {}", method, video, answer.statusCode());
+            return answer;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return true;
+            throw new IllegalStateException("stopped", e);
         }
     }
 

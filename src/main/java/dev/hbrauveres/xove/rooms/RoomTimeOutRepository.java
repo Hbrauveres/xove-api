@@ -45,8 +45,8 @@ interface RoomTimeOutRepository extends JpaRepository<RoomTimeOut, RoomMember.Ke
             """)
     List<End> ends();
 
-    /** One that's over, by its person's code. */
+    /** One that's over, by its person's code; how many that was. */
     @Modifying
     @Query("delete from RoomTimeOut t where t.roomId = :room and t.userId = (select u.id from User u where u.code = :person)")
-    void forget(UUID room, String person);
+    int forget(UUID room, String person);
 }

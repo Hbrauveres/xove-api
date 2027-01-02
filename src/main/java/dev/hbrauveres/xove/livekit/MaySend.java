@@ -1,24 +1,35 @@
 package dev.hbrauveres.xove.livekit;
 
+import dev.hbrauveres.xove.stream.StreamKind;
+import java.util.Collection;
 import java.util.List;
 
-/** What someone may send into the video of a room people created. Seeing and hearing the others is always allowed. */
-public enum MaySend {
-    EVERYTHING(LiveKitTokens.PUBLISH_SOURCES),
+/**
+ * What someone may send into the video of a room people created. Seeing and hearing the others is always allowed.
+ *
+ * @param sources as LiveKit names them, in the order of {@link LiveKitTokens#PUBLISH_SOURCES}
+ */
+public record MaySend(List<String> sources) {
+
+    static final String MICROPHONE = "microphone";
+    static final String SCREEN_SOUND = "screen_share_audio";
+
+    public static final MaySend EVERYTHING = new MaySend(LiveKitTokens.PUBLISH_SOURCES);
     /** Screens, their sound and cameras. */
-    NO_MICROPHONE(LiveKitTokens.PUBLISH_SOURCES.stream().filter(source -> !source.equals("microphone")).toList()),
+    public static final MaySend NO_MICROPHONE = EVERYTHING.without(List.of(MICROPHONE));
     /** Timed out. */
-    NOTHING(List.of());
+    public static final MaySend NOTHING = new MaySend(List.of());
 
-    private final List<String> sources;
-
-    MaySend(List<String> sources) {
-        this.sources = sources;
+    /** The same but for these streams, a screen with its sound. */
+    public MaySend withoutStreams(Collection<StreamKind> kinds) {
+        return without(kinds.stream().flatMap(kind -> (switch (kind) {
+            case SCREEN -> List.of("screen_share", SCREEN_SOUND);
+            case CAMERA -> List.of("camera");
+        }).stream()).toList());
     }
 
-    /** As LiveKit names them. */
-    List<String> sources() {
-        return sources;
+    private MaySend without(List<String> these) {
+        return new MaySend(sources.stream().filter(source -> !these.contains(source)).toList());
     }
 
     /** LiveKit takes an empty list of sources for all of them: it's this that says none. */
